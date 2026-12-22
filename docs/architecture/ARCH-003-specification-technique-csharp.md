@@ -1,12 +1,14 @@
 # ARCH-003 — Spécification technique C# du socle
 
-**Version :** 0.1  
-**Statut :** Proposé — validation du porteur du projet requise  
+**Version :** 1.0  
+**Statut :** Validé  
 **Documents parents :** ARCH-001 v1.0 et ARCH-002 v1.0  
 **Décisions de référence :** ADR-0001, ADR-0002 et ADR-0003  
 **Branche de travail :** `docs/arch-003-specification-csharp`
 
-> Ce document traduit les décisions déjà validées en contrats C# concrets. Il ne les remplace pas. Les éléments marqués « à confirmer par prototype » ne sont pas des décisions acquises.
+ > Ce document traduit les décisions déjà validées en contrats C# concrets. Il ne les remplace pas. Les éléments marqués « à confirmer par prototype » ne sont pas des décisions acquises.
+>
+> ARCH-003 a été validé par le porteur du projet le 2026-12-22. Les points explicitement réservés au prototype restent à confirmer par l'implémentation et les tests.
 
 ## 1. Objet et périmètre
 
@@ -449,7 +451,7 @@ Aucun test ne doit nécessiter de démarrer Godot.
 
 ## 9. Critères d'acceptation d'ARCH-003
 
-ARCH-003 pourra être proposé à validation lorsque :
+Les critères suivants encadrent la réalisation et la vérification du socle :
 1. les projets et références compilent sous .NET 10 ;
 2. les contrats de Core sont implémentés sans dépendance Godot ;
 3. les tests de résultats et nullabilité passent ;
@@ -473,7 +475,7 @@ ARCH-003 pourra être proposé à validation lorsque :
 
 ## 11. Suite proposée
 
-Après validation d'ARCH-003 :
+À la suite de la validation d'ARCH-003 :
 1. créer la solution et les deux bibliothèques ;
 2. créer les deux projets de tests ;
 3. implémenter les contrats de Core ;
