@@ -70,7 +70,16 @@ public sealed class SimulationLoopTests
 
         Assert.True(second.IsSuccess);
         Assert.Equal(2, second.Value.TicksExecuted);
-        Assert.False(second.Value.IsBehind);
+        Assert.True(second.Value.IsBehind);
+        Assert.Equal(TimeSpan.TicksPerSecond, second.Value.PendingDuration.Ticks);
+
+        var third = loop.Update(TimeSpan.Zero, _ => Result.Success());
+
+        Assert.True(third.IsSuccess);
+        Assert.Equal(1, third.Value.TicksExecuted);
+        Assert.False(third.Value.TickLimitReached);
+        Assert.False(third.Value.IsBehind);
+        Assert.Equal(SimulationDuration.Zero, third.Value.PendingDuration);
         Assert.Equal(5, loop.NextTickIndex);
         Assert.Equal(5 * TimeSpan.TicksPerSecond, clock.CurrentInstant.Ticks);
     }
