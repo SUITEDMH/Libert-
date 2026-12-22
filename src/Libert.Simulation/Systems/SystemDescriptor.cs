@@ -1,0 +1,57 @@
+using Libert.Core.Identity;
+using Libert.Core.Time;
+
+namespace Libert.Simulation.Systems;
+
+/// <summary>
+/// Immutable scheduling metadata. A zero interval means execute on every eligible tick.
+/// Runtime-time budgets are deliberately not represented until their measurement and
+/// enforcement semantics are validated by profiling.
+/// </summary>
+public sealed class SystemDescriptor
+{
+    private readonly IReadOnlyList<ContentId> _dependencies;
+
+    public ContentId Id { get; }
+    public int ContractVersion { get; }
+    public SimulationPhase Phase { get; }
+    public int Priority { get; }
+    public SimulationDuration MinimumInterval { get; }
+    public bool IsCritical { get; }
+    public IReadOnlyList<ContentId> Dependencies => _dependencies;
+
+    public SystemDescriptor(
+        ContentId id,
+        int contractVersion,
+        SimulationPhase phase,
+        int priority,
+        SimulationDuration minimumInterval,
+        IEnumerable<ContentId>? dependencies = null,
+        bool isCritical = false)
+    {
+        if (string.IsNullOrWhiteSpace(id.Value))
+            throw new ArgumentException("A valid system content ID is required.", nameof(id));
+        if (contractVersion <= 0)
+            throw new ArgumentOutOfRangeException(nameof(contractVersion));
+        if (!Enum.IsDefined(phase))
+            throw new ArgumentOutOfRangeException(nameof(phase));
+        if (minimumInterval.IsNegative)
+            throw new ArgumentOutOfRangeException(nameof(minimumInterval));
+
+        var dependencyArray = dependencies?.ToArray() ?? [];
+        if (dependencyArray.Any(dependency => string.IsNullOrWhiteSpace(dependency.Value)))
+            throw new ArgumentException("Dependencies must contain valid content IDs.", nameof(dependencies));
+        if (dependencyArray.Distinct().Count() != dependencyArray.Length)
+            throw new ArgumentException("Dependencies cannot contain duplicates.", nameof(dependencies));
+        if (dependencyArray.Contains(id))
+            throw new ArgumentException("A system cannot depend on itself.", nameof(dependencies));
+
+        Id = id;
+        ContractVersion = contractVersion;
+        Phase = phase;
+        Priority = priority;
+        MinimumInterval = minimumInterval;
+        IsCritical = isCritical;
+        _dependencies = Array.AsReadOnly(dependencyArray);
+    }
+}
