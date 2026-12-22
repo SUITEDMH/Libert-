@@ -24,6 +24,14 @@ public sealed class DomainEventDispatcher
         ArgumentException.ThrowIfNullOrWhiteSpace(subscriberId);
         ArgumentNullException.ThrowIfNull(handler);
 
+        if (_subscriptions.Any(subscription =>
+                subscription.EventType == typeof(TEvent) &&
+                string.Equals(subscription.SubscriberId, subscriberId, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException(
+                $"Subscriber '{subscriberId}' is already registered for {typeof(TEvent).Name}.");
+        }
+
         var subscription = new Subscription(
             typeof(TEvent),
             subscriberId,
