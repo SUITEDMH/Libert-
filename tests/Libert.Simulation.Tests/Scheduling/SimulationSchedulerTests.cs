@@ -1,0 +1,160 @@
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Core.Time;
+using Libert.Simulation.Scheduling;
+using Libert.Simulation.Systems;
+
+namespace Libert.Simulation.Tests.Scheduling;
+
+public sealed class SimulationSchedulerTests
+{
+    [Fact]
+    public async Task InitializeAndExecute_UsesPhasePriorityAndDependencyOrder()
+    {
+        var scheduler = new SimulationScheduler();
+        var calls = new List<string>();
+        var low = CreateSystem("test.low", SimulationPhase.ScheduledSystems, 1, calls);
+        var high = CreateSystem("test.high", SimulationPhase.ScheduledSystems, 10, calls);
+        var dependent = CreateSystem("test.dependent", SimulationPhase.ScheduledSystems, 100, calls,
+            [ContentId.Parse("test.low")]);
+        var critical = CreateSystem("test.critical", SimulationPhase.CriticalSystems, -5, calls);
+
+        Assert.True(scheduler.Register(low).IsSuccess);
+        Assert.True(scheduler.Register(high).IsSuccess);
+        Assert.True(scheduler.Register(dependent).IsSuccess);
+        Assert.True(scheduler.Register(critical).IsSuccess);
+
+        Assert.True((await scheduler.InitializeAsync()).IsSuccess);
+        calls.Clear();
+        var records = scheduler.Execute(Context(0));
+
+        Assert.Equal(new[] { "test.critical", "test.high", "test.low", "test.dependent" }, calls);
+        Assert.Equal(4, records.Count);
+    }
+
+    [Fact]
+    public async Task Execute_RespectsMinimumSimulationInterval()
+    {
+        var scheduler = new SimulationScheduler();
+        var calls = new List<string>();
+        var system = CreateSystem("test.periodic", SimulationPhase.ScheduledSystems, 0, calls,
+            interval: new SimulationDuration(10));
+
+        scheduler.Register(system);
+        Assert.True((await scheduler.InitializeAsync()).IsSuccess);
+        calls.Clear();
+
+        scheduler.Execute(Context(0));
+        scheduler.Execute(Context(9));
+        scheduler.Execute(Context(10));
+
+        Assert.Equal(2, calls.Count);
+    }
+
+    [Fact]
+    public async Task FailedSystem_IsFaultedAndOtherSystemsContinue()
+    {
+        var scheduler = new SimulationScheduler();
+        var calls = new List<string>();
+        var failed = CreateSystem("test.failed", SimulationPhase.ScheduledSystems, 10, calls,
+            execute: _ => SystemExecutionResult.Failed(
+                new Error("test.failure", "Expected test failure.", ErrorSeverity.Error)));
+        var following = CreateSystem("test.following", SimulationPhase.ScheduledSystems, 0, calls);
+
+        scheduler.Register(failed);
+        scheduler.Register(following);
+        Assert.True((await scheduler.InitializeAsync()).IsSuccess);
+        calls.Clear();
+
+        var records = scheduler.Execute(Context(0));
+
+        Assert.Equal(new[] { "test.failed", "test.following" }, calls);
+        Assert.Equal(SystemLifecycleState.Faulted, scheduler.States[failed.Descriptor.Id]);
+        Assert.Equal(2, records.Count);
+    }
+
+    [Fact]
+    public async Task Initialize_RejectsMissingDependency()
+    {
+        var scheduler = new SimulationScheduler();
+        scheduler.Register(CreateSystem("test.dependent", SimulationPhase.ScheduledSystems, 0,
+            [], [ContentId.Parse("test.missing")]));
+
+        var result = await scheduler.InitializeAsync();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("scheduler.missing_dependency", result.Error?.Code);
+    }
+
+    [Fact]
+    public async Task Stop_UsesReverseExecutionOrder()
+    {
+        var scheduler = new SimulationScheduler();
+        var calls = new List<string>();
+        var first = CreateSystem("test.first", SimulationPhase.CriticalSystems, 0, calls);
+        var second = CreateSystem("test.second", SimulationPhase.ScheduledSystems, 0, calls,
+            [ContentId.Parse("test.first")]);
+
+        scheduler.Register(first);
+        scheduler.Register(second);
+        Assert.True((await scheduler.InitializeAsync()).IsSuccess);
+        calls.Clear();
+
+        Assert.True((await scheduler.StopAsync()).IsSuccess);
+
+        Assert.Equal(new[] { "stop:test.second", "stop:test.first" }, calls);
+    }
+
+    [Fact]
+    public void Register_RejectsDuplicateIds()
+    {
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(CreateSystem("test.one", SimulationPhase.ScheduledSystems, 0, [])).IsSuccess);
+        var duplicate = scheduler.Register(CreateSystem("test.one", SimulationPhase.ScheduledSystems, 0, []));
+
+        Assert.True(duplicate.IsFailure);
+        Assert.Equal("scheduler.duplicate_system", duplicate.Error?.Code);
+    }
+
+    private static SimulationStepContext Context(long instant)
+        => new(SessionId.New(), instant, new SimulationInstant(instant), SimulationDuration.Zero);
+
+    private static TestSystem CreateSystem(
+        string id,
+        SimulationPhase phase,
+        int priority,
+        List<string> calls,
+        IEnumerable<ContentId>? dependencies = null,
+        SimulationDuration? interval = null,
+        Func<SimulationStepContext, SystemExecutionResult>? execute = null)
+        => new(
+            new SystemDescriptor(ContentId.Parse(id), 1, phase, priority,
+                interval ?? SimulationDuration.Zero, dependencies),
+            calls, execute);
+
+    private sealed class TestSystem(
+        SystemDescriptor descriptor,
+        List<string> calls,
+        Func<SimulationStepContext, SystemExecutionResult>? execute) : ISimulationSystem
+    {
+        public SystemDescriptor Descriptor { get; } = descriptor;
+
+        public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
+        {
+            calls.Add($"init:{Descriptor.Id}");
+            return ValueTask.FromResult(Result.Success());
+        }
+
+        public SystemExecutionResult Execute(in SimulationStepContext context)
+        {
+            calls.Add(Descriptor.Id.Value);
+            return execute?.Invoke(context) ?? SystemExecutionResult.Completed();
+        }
+
+        public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
+        {
+            calls.Add($"stop:{Descriptor.Id}");
+            return ValueTask.FromResult(Result.Success());
+        }
+    }
+}
