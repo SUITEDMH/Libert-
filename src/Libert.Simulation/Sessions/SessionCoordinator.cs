@@ -150,9 +150,11 @@ public sealed class SessionCoordinator
     /// Feeds monotonic elapsed time to the session loop. The host must reset
     /// its elapsed-time baseline across pause/resume so paused wall time is excluded.
     /// Lifecycle changes asked by other threads wait until this update has ended.
+    /// An unexpected failure faults the session instead of reaching the host.
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(TimeSpan elapsed)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
         if (IsCalledDuringTick)
             return Result<SimulationLoopUpdateResult>.Failure(TickInProgress());
 
@@ -164,26 +166,34 @@ public sealed class SessionCoordinator
                         "A simulation loop update requires a running session.",
                         ErrorSeverity.Warning));
 
-            var updateResult = _loop.Update(elapsed, context =>
+            Result<SimulationLoopUpdateResult> updateResult;
+            try
             {
-                var tickResult = ExecuteTickUnsafe(in context);
-                return tickResult.IsSuccess
-                    ? Result.Success()
-                    : Result.Failure(tickResult.Error
-                        ?? new Error("session.tick_failed",
-                            "The session tick did not complete successfully.",
-                            ErrorSeverity.Critical));
-            }, canContinue: () => _state == SessionState.Running);
-
-            if (updateResult.IsFailure && _state == SessionState.Running)
-            {
-                var error = updateResult.Error
-                    ?? new Error("session.loop_failed",
-                        "The simulation loop failed unexpectedly.",
-                        ErrorSeverity.Critical);
-                _failureReason = error;
-                TransitionUnsafe(SessionState.Faulted);
+                updateResult = _loop.Update(elapsed, context =>
+                {
+                    var tickResult = ExecuteTickUnsafe(in context);
+                    return tickResult.IsSuccess
+                        ? Result.Success()
+                        : Result.Failure(tickResult.Error
+                            ?? new Error("session.tick_failed",
+                                "The session tick did not complete successfully.",
+                                ErrorSeverity.Critical));
+                }, canContinue: () => _state == SessionState.Running);
             }
+            catch (Exception exception)
+            {
+                updateResult = Result<SimulationLoopUpdateResult>.Failure(
+                    new Error("session.loop_exception",
+                        $"The simulation loop failed unexpectedly: {exception.Message}",
+                        ErrorSeverity.Critical));
+            }
+
+            // A failed tick has already faulted the session with its own reason.
+            if (!updateResult.IsSuccess && _state != SessionState.Faulted)
+                Fault(updateResult.Error
+                    ?? new Error("session.loop_failed",
+                        "The simulation loop did not complete successfully.",
+                        ErrorSeverity.Critical));
 
             return updateResult;
         }
@@ -218,7 +228,20 @@ public sealed class SessionCoordinator
                     "The simulation step context belongs to a different session.",
                     ErrorSeverity.Error));
 
-        var records = _scheduler.Execute(in context);
+        IReadOnlyList<SystemExecutionRecord> records;
+        try
+        {
+            records = _scheduler.Execute(in context);
+        }
+        catch (Exception exception)
+        {
+            var error = new Error("session.tick_exception",
+                $"The simulation tick failed unexpectedly: {exception.Message}",
+                ErrorSeverity.Critical);
+            Fault(error);
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(error);
+        }
+
         var criticalFailure = records.FirstOrDefault(record =>
             record.Result.Status == SystemExecutionStatus.Failed
             && _scheduler.IsCritical(record.SystemId));
@@ -229,8 +252,7 @@ public sealed class SessionCoordinator
                 ?? new Error("session.critical_system_failed",
                     $"Critical system '{criticalFailure.SystemId}' failed.",
                     ErrorSeverity.Critical);
-            _failureReason = error;
-            TransitionUnsafe(SessionState.Faulted);
+            Fault(error);
             return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(error);
         }
 

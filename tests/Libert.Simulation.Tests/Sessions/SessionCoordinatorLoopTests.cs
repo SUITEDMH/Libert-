@@ -175,6 +175,54 @@ public sealed class SessionCoordinatorLoopTests
     }
 
     [Fact]
+    public async Task Update_UnexpectedLoopExceptionFaultsSession()
+    {
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(new RecordingSystem("test.session-loop-exception")).IsSuccess);
+        var coordinator = new SessionCoordinator(
+            SessionId.New(), scheduler, timeSource: new BackwardTimeSource());
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var result = coordinator.Update(TimeSpan.FromSeconds(1));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("session.loop_exception", result.Error?.Code);
+        Assert.Equal(result.Error, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+    }
+
+    [Fact]
+    public async Task ExecuteTick_UnexpectedSchedulerExceptionFaultsSession()
+    {
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(new RecordingSystem("test.session-tick-exception")).IsSuccess);
+        var coordinator = new SessionCoordinator(SessionId.New(), scheduler);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.True((await scheduler.StopAsync()).IsSuccess);
+
+        var result = coordinator.ExecuteTick(new SimulationStepContext(
+            coordinator.Id, 0, SimulationInstant.Zero, SimulationClock.DefaultStep));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("session.tick_exception", result.Error?.Code);
+        Assert.Equal(result.Error, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+    }
+
+    [Fact]
+    public async Task Update_NegativeElapsedTimeIsACallerErrorAndLeavesSessionRunning()
+    {
+        var coordinator = CreateCoordinator(new RecordingSystem("test.session-negative-time"));
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => coordinator.Update(TimeSpan.FromTicks(-1)));
+
+        Assert.Equal(SessionState.Running, coordinator.State);
+        Assert.True(coordinator.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+    }
+
+    [Fact]
     public async Task Update_UsesConfiguredSpeedForFutureElapsedTime()
     {
         var system = new RecordingSystem("test.session-speed");
@@ -213,6 +261,16 @@ public sealed class SessionCoordinatorLoopTests
     private sealed class FakeMonotonicTimeSource : IMonotonicTimeSource
     {
         public long GetTimestamp() => 0;
+
+        public TimeSpan GetElapsedTime(long startingTimestamp, long endingTimestamp)
+            => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
+    }
+
+    private sealed class BackwardTimeSource : IMonotonicTimeSource
+    {
+        private long _timestamp;
+
+        public long GetTimestamp() => _timestamp--;
 
         public TimeSpan GetElapsedTime(long startingTimestamp, long endingTimestamp)
             => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
