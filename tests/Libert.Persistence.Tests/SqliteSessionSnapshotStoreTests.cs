@@ -231,7 +231,7 @@ public sealed class SqliteSessionSnapshotStoreTests
     [Fact]
     public void Snapshot_RejectsMalformedJsonAtConstruction()
     {
-        Assert.Throws<System.Text.Json.JsonReaderException>(() =>
+        Assert.Throws<JsonException>(() =>
             new SessionSnapshot(SessionId.New(), 1, SimulationInstant.Zero,
                 DateTimeOffset.UtcNow, "{malformed"));
     }
