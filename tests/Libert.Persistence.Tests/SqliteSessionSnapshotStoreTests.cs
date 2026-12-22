@@ -190,7 +190,7 @@ public sealed class SqliteSessionSnapshotStoreTests
     }
 
     [Fact]
-    public async Task Snapshot_RejectsMalformedJsonAtConstruction()
+    public void Snapshot_RejectsMalformedJsonAtConstruction()
     {
         Assert.Throws<System.Text.Json.JsonException>(() =>
             new SessionSnapshot(SessionId.New(), 1, SimulationInstant.Zero,
