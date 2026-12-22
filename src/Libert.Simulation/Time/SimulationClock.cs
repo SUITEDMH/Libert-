@@ -5,6 +5,7 @@ namespace Libert.Simulation.Time;
 /// <summary>
 /// Owns the monotonic simulation instant and the fixed-step time accumulator
 /// for one session. It never reads a wall clock or executes simulation systems.
+/// Other libraries can only read it: the session coordinator makes it advance.
 /// </summary>
 public sealed class SimulationClock
 {
@@ -54,13 +55,13 @@ public sealed class SimulationClock
     /// Changes the multiplier for future elapsed-time contributions.
     /// Time already accumulated is not recalculated.
     /// </summary>
-    public void SetSpeed(SimulationSpeed speed) => Speed = speed;
+    internal void SetSpeed(SimulationSpeed speed) => Speed = speed;
 
     /// <summary>
     /// Adds a non-negative monotonic elapsed duration using the current speed.
     /// Decimal arithmetic preserves sub-tick fractions across repeated calls.
     /// </summary>
-    public void Accumulate(TimeSpan elapsed)
+    internal void Accumulate(TimeSpan elapsed)
     {
         if (elapsed < TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(
@@ -84,7 +85,7 @@ public sealed class SimulationClock
     /// Commits exactly one fixed tick after its systems have completed
     /// successfully. Returns false without changing state when no full tick is pending.
     /// </summary>
-    public bool TryCompleteTick(out SimulationInstant completedInstant)
+    internal bool TryCompleteTick(out SimulationInstant completedInstant)
     {
         if (!CanCompleteTick)
         {

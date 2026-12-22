@@ -9,7 +9,7 @@ namespace Libert.Simulation.Time;
 /// Converts host elapsed time into fixed simulation ticks while preserving
 /// all pending time when per-update work limits are reached.
 /// </summary>
-public sealed class SimulationLoop
+internal sealed class SimulationLoop
 {
     private readonly SessionId _sessionId;
     private readonly SimulationClock _clock;

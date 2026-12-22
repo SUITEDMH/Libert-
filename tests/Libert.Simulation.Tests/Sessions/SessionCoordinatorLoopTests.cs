@@ -229,7 +229,7 @@ public sealed class SessionCoordinatorLoopTests
         var coordinator = CreateCoordinator(system);
         Assert.True((await coordinator.InitializeAsync()).IsSuccess);
 
-        coordinator.Clock.SetSpeed(SimulationSpeed.Quarter);
+        coordinator.SetSpeed(SimulationSpeed.Quarter);
         var first = coordinator.Update(TimeSpan.FromSeconds(2));
 
         Assert.True(first.IsSuccess);
@@ -237,7 +237,7 @@ public sealed class SessionCoordinatorLoopTests
         Assert.Equal(TimeSpan.FromMilliseconds(500).Ticks,
             coordinator.Clock.PendingDuration.Ticks);
 
-        coordinator.Clock.SetSpeed(SimulationSpeed.Fast);
+        coordinator.SetSpeed(SimulationSpeed.Fast);
         var second = coordinator.Update(TimeSpan.FromMilliseconds(100));
 
         Assert.True(second.IsSuccess);

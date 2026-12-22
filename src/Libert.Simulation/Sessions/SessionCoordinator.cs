@@ -24,6 +24,8 @@ public sealed class SessionCoordinator
     private volatile Error? _failureReason;
 
     public SessionId Id { get; }
+
+    /// <summary>Clock of the session, to be read between two updates.</summary>
     public SimulationClock Clock { get; }
 
     /// <summary>Current state. Reading it never waits, even during a tick.</summary>
@@ -111,6 +113,16 @@ public sealed class SessionCoordinator
     public ValueTask<Result> ResumeAsync(CancellationToken cancellationToken = default)
         => ChangeStateAsync(SessionState.Paused, SessionState.Running,
             "Only a paused session can be resumed.", cancellationToken);
+
+    /// <summary>
+    /// Changes the speed applied to the elapsed time received from now on.
+    /// Time already accumulated is not recalculated.
+    /// </summary>
+    public void SetSpeed(SimulationSpeed speed)
+    {
+        lock (_sync)
+            Clock.SetSpeed(speed);
+    }
 
     private async ValueTask<Result> ChangeStateAsync(
         SessionState expected,

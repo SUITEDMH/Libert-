@@ -4,6 +4,9 @@
     <AssemblyName>Libert.Simulation</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Libert.Simulation.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
   </ItemGroup>
 </Project>
