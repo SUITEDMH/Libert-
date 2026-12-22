@@ -47,13 +47,8 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
             if (_initialized)
                 return Result.Success();
 
-            await using var connection = new SqliteConnection(_connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-            await ExecuteNonQueryAsync(connection, null,
-                "PRAGMA foreign_keys = ON;", cancellationToken).ConfigureAwait(false);
-            await ExecuteNonQueryAsync(connection, null,
-                "PRAGMA busy_timeout = 5000;", cancellationToken).ConfigureAwait(false);
+            await using var connection = await OpenConnectionAsync(cancellationToken)
+                .ConfigureAwait(false);
             await ExecuteNonQueryAsync(connection, null,
                 "PRAGMA journal_mode = WAL;", cancellationToken).ConfigureAwait(false);
 
@@ -113,8 +108,8 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
                 return Failure("persistence.not_initialized",
                     "Initialize the snapshot store before saving.");
 
-            await using var connection = new SqliteConnection(_connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var connection = await OpenConnectionAsync(cancellationToken)
+                .ConfigureAwait(false);
             await using var transaction = connection.BeginTransaction();
 
             await using var command = connection.CreateCommand();
@@ -170,8 +165,8 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
                     "persistence.not_initialized",
                     "Initialize the snapshot store before loading.", ErrorSeverity.Error));
 
-            await using var connection = new SqliteConnection(_connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var connection = await OpenConnectionAsync(cancellationToken)
+                .ConfigureAwait(false);
             await using var command = connection.CreateCommand();
             command.CommandText =
                 """
@@ -215,6 +210,26 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private async Task<SqliteConnection> OpenConnectionAsync(
+        CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(_connectionString);
+        try
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await ExecuteNonQueryAsync(connection, null,
+                "PRAGMA foreign_keys = ON;", cancellationToken).ConfigureAwait(false);
+            await ExecuteNonQueryAsync(connection, null,
+                "PRAGMA busy_timeout = 5000;", cancellationToken).ConfigureAwait(false);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
     }
 
