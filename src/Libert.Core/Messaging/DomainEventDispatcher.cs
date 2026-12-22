@@ -81,6 +81,10 @@ public sealed class DomainEventDispatcher
 
                 foreach (var subscription in handlers)
                 {
+                    // A previous handler of this event may have removed it.
+                    if (!subscription.IsActive)
+                        continue;
+
                     try
                     {
                         subscription.Invoke(domainEvent);
@@ -105,14 +109,20 @@ public sealed class DomainEventDispatcher
     }
 
     private void Unsubscribe(Subscription subscription)
-        => _subscriptions.Remove(subscription);
+    {
+        _subscriptions.Remove(subscription);
+        subscription.IsActive = false;
+    }
 
     private sealed record Subscription(
         Type EventType,
         string SubscriberId,
         int Order,
         long Sequence,
-        Action<IDomainEvent> Invoke);
+        Action<IDomainEvent> Invoke)
+    {
+        public bool IsActive { get; set; } = true;
+    }
 
     private sealed class SubscriptionToken(
         DomainEventDispatcher dispatcher,
