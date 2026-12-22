@@ -102,6 +102,31 @@ public sealed class SimulationLoopTests
     }
 
     [Fact]
+    public void Update_ReportsTimeBudgetOverrunEvenWhenNoBacklogRemains()
+    {
+        var timeSource = new FakeMonotonicTimeSource();
+        var loop = new SimulationLoop(
+            SessionId.New(),
+            new SimulationClock(),
+            new SimulationLoopOptions(
+                maxTicksPerUpdate: 10,
+                maxUpdateDuration: TimeSpan.FromMilliseconds(10)),
+            timeSource);
+
+        var result = loop.Update(TimeSpan.FromSeconds(1), _ =>
+        {
+            timeSource.Advance(TimeSpan.FromMilliseconds(12));
+            return Result.Success();
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value.TicksExecuted);
+        Assert.False(result.Value.IsBehind);
+        Assert.True(result.Value.TimeBudgetReached);
+        Assert.Equal(TimeSpan.FromMilliseconds(12), result.Value.ElapsedUpdateDuration);
+    }
+
+    [Fact]
     public void Update_ReportsRequestedAndObservedSimulationSpeed()
     {
         var timeSource = new FakeMonotonicTimeSource();
