@@ -5,7 +5,8 @@
 | Document | Objet | Statut |
 |---|---|---|
 | [Vision](conception/VISION.md) | Vision produit, piliers et périmètre | Référence de cadrage |
-| [ARCH-000](architecture/ARCH-000-cadrage.md) | Cadrage initial du moteur et des domaines | Base à détailler |
+| [ARCH-000](architecture/ARCH-000-cadrage.md) | Cadrage initial du moteur et des domaines | Base de travail |
+| [ARCH-001](architecture/ARCH-001-architecture-generale.md) | Architecture générale détaillée proposée | À valider |
 | [ADR-0001](decisions/ADR-0001-decisions-techniques-initiales.md) | Décisions techniques P1 à P8 | Validé |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
 | [Feuille de route](ROADMAP.md) | Étapes de réalisation | Prévisionnel |
