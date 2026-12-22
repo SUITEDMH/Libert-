@@ -164,7 +164,7 @@ public sealed class SessionCoordinator
                         "A simulation loop update requires a running session.",
                         ErrorSeverity.Warning));
 
-            return _loop.Update(elapsed, context =>
+            var updateResult = _loop.Update(elapsed, context =>
             {
                 var tickResult = ExecuteTick(context);
                 return tickResult.IsSuccess
@@ -174,6 +174,18 @@ public sealed class SessionCoordinator
                             "The session tick did not complete successfully.",
                             ErrorSeverity.Critical));
             });
+
+            if (updateResult.IsFailure && _state == SessionState.Running)
+            {
+                var error = updateResult.Error
+                    ?? new Error("session.loop_failed",
+                        "The simulation loop failed unexpectedly.",
+                        ErrorSeverity.Critical);
+                _failureReason = error;
+                TransitionUnsafe(SessionState.Faulted);
+            }
+
+            return updateResult;
         }
     }
 
