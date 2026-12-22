@@ -1,0 +1,224 @@
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Core.Time;
+using Libert.Simulation.Scheduling;
+using Libert.Simulation.Sessions;
+using Libert.Simulation.Systems;
+
+namespace Libert.Simulation.Tests.Sessions;
+
+public sealed class SessionCoordinatorTests
+{
+    [Theory]
+    [InlineData(SessionState.Created, SessionState.Initializing, true)]
+    [InlineData(SessionState.Initializing, SessionState.Running, true)]
+    [InlineData(SessionState.Initializing, SessionState.Faulted, true)]
+    [InlineData(SessionState.Running, SessionState.Paused, true)]
+    [InlineData(SessionState.Running, SessionState.Stopping, true)]
+    [InlineData(SessionState.Running, SessionState.Faulted, true)]
+    [InlineData(SessionState.Paused, SessionState.Running, true)]
+    [InlineData(SessionState.Paused, SessionState.Stopping, true)]
+    [InlineData(SessionState.Paused, SessionState.Faulted, true)]
+    [InlineData(SessionState.Stopping, SessionState.Stopped, true)]
+    [InlineData(SessionState.Stopping, SessionState.Faulted, true)]
+    [InlineData(SessionState.Faulted, SessionState.Stopping, true)]
+    [InlineData(SessionState.Created, SessionState.Running, false)]
+    [InlineData(SessionState.Stopped, SessionState.Running, false)]
+    [InlineData(SessionState.Faulted, SessionState.Running, false)]
+    public void Lifecycle_ValidatesTransitions(
+        SessionState current,
+        SessionState next,
+        bool expected)
+        => Assert.Equal(expected, SessionLifecycle.CanTransition(current, next));
+
+    [Fact]
+    public async Task InitializePauseResume_DoesNotReinitializeSystems()
+    {
+        var system = CreateSystem("test.lifecycle");
+        var coordinator = CreateCoordinator(system);
+
+        Assert.Equal(SessionState.Created, coordinator.State);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.Equal(SessionState.Running, coordinator.State);
+        Assert.Equal(1, system.InitializeCount);
+
+        Assert.True((await coordinator.PauseAsync()).IsSuccess);
+        Assert.Equal(SessionState.Paused, coordinator.State);
+        Assert.True((await coordinator.ResumeAsync()).IsSuccess);
+        Assert.Equal(SessionState.Running, coordinator.State);
+        Assert.Equal(1, system.InitializeCount);
+    }
+
+    [Fact]
+    public async Task PauseAndResume_RejectInvalidStatesWithoutChangingState()
+    {
+        var coordinator = CreateCoordinator();
+
+        var pause = await coordinator.PauseAsync();
+        var resume = await coordinator.ResumeAsync();
+
+        Assert.True(pause.IsFailure);
+        Assert.True(resume.IsFailure);
+        Assert.Equal(SessionState.Created, coordinator.State);
+    }
+
+    [Fact]
+    public async Task ExecuteTick_RequiresRunningSessionAndMatchingContext()
+    {
+        var coordinator = CreateCoordinator(CreateSystem("test.context"));
+        var beforeInitialization = coordinator.ExecuteTick(Context(coordinator.Id));
+        Assert.True(beforeInitialization.IsFailure);
+        Assert.Equal("session.not_running", beforeInitialization.Error?.Code);
+
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        var wrongSession = coordinator.ExecuteTick(Context(SessionId.New()));
+
+        Assert.True(wrongSession.IsFailure);
+        Assert.Equal("session.context_mismatch", wrongSession.Error?.Code);
+        Assert.Equal(SessionState.Running, coordinator.State);
+    }
+
+    [Fact]
+    public async Task CriticalSystemFailure_FaultsSessionAndPreventsFurtherTicks()
+    {
+        var failure = new Error("test.critical_failure", "Critical failure.", ErrorSeverity.Critical);
+        var system = CreateSystem("test.critical", isCritical: true,
+            execute: _ => SystemExecutionResult.Failed(failure));
+        var coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var result = coordinator.ExecuteTick(Context(coordinator.Id));
+        var next = coordinator.ExecuteTick(Context(coordinator.Id));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(failure, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+        Assert.True(next.IsFailure);
+        Assert.Equal("session.not_running", next.Error?.Code);
+    }
+
+    [Fact]
+    public async Task SecondarySystemFailure_DoesNotFaultSession()
+    {
+        var failure = new Error("test.secondary_failure", "Secondary failure.", ErrorSeverity.Error);
+        var secondary = CreateSystem("test.secondary", priority: 10,
+            execute: _ => SystemExecutionResult.Failed(failure));
+        var following = CreateSystem("test.following");
+        var coordinator = CreateCoordinator(secondary, following);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var result = coordinator.ExecuteTick(Context(coordinator.Id));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value.Count);
+        Assert.Equal(SessionState.Running, coordinator.State);
+        Assert.Null(coordinator.FailureReason);
+    }
+
+    [Fact]
+    public async Task InitializationFailure_FaultsSessionAndCleansUpInitializedSystem()
+    {
+        var failed = CreateSystem("test.init-failure",
+            initialize: _ => Result.Failure(new Error(
+                "test.init_failure", "Initialization failed.", ErrorSeverity.Error)));
+        var coordinator = CreateCoordinator(failed);
+
+        var result = await coordinator.InitializeAsync();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("test.init_failure", result.Error?.Code);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+        Assert.Equal(1, failed.StopCount);
+    }
+
+    [Fact]
+    public async Task StopFromPaused_IsTerminalAndStopsSystemsOnce()
+    {
+        var system = CreateSystem("test.stop");
+        var coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.True((await coordinator.PauseAsync()).IsSuccess);
+
+        Assert.True((await coordinator.StopAsync()).IsSuccess);
+        var secondStop = await coordinator.StopAsync();
+        var resume = await coordinator.ResumeAsync();
+
+        Assert.True(secondStop.IsFailure);
+        Assert.True(resume.IsFailure);
+        Assert.Equal(SessionState.Stopped, coordinator.State);
+        Assert.Equal(1, system.StopCount);
+    }
+
+    [Fact]
+    public async Task StopFromFaulted_CleansUpRemainingSystems()
+    {
+        var system = CreateSystem("test.faulted-stop", isCritical: true,
+            execute: _ => SystemExecutionResult.Failed(new Error(
+                "test.failure", "Failure.", ErrorSeverity.Critical)));
+        var coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        coordinator.ExecuteTick(Context(coordinator.Id));
+
+        var result = await coordinator.StopAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(SessionState.Stopped, coordinator.State);
+        Assert.Equal(1, system.StopCount);
+    }
+
+    [Fact]
+    public void Constructor_RejectsEmptySessionId()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new SessionCoordinator(default, new SimulationScheduler()));
+    }
+
+    private static SessionCoordinator CreateCoordinator(params TestSystem[] systems)
+    {
+        var scheduler = new SimulationScheduler();
+        foreach (var system in systems)
+            Assert.True(scheduler.Register(system).IsSuccess);
+
+        return new SessionCoordinator(SessionId.New(), scheduler);
+    }
+
+    private static SimulationStepContext Context(SessionId id)
+        => new(id, 0, SimulationInstant.Zero, SimulationDuration.Zero);
+
+    private static TestSystem CreateSystem(
+        string id,
+        int priority = 0,
+        bool isCritical = false,
+        Func<SimulationStepContext, SystemExecutionResult>? execute = null,
+        Func<CancellationToken, Result>? initialize = null)
+        => new(
+            new SystemDescriptor(ContentId.Parse(id), 1, SimulationPhase.ScheduledSystems,
+                priority, SimulationDuration.Zero, isCritical: isCritical),
+            execute,
+            initialize);
+
+    private sealed class TestSystem(
+        SystemDescriptor descriptor,
+        Func<SimulationStepContext, SystemExecutionResult>? execute,
+        Func<CancellationToken, Result>? initialize) : ISimulationSystem
+    {
+        public SystemDescriptor Descriptor { get; } = descriptor;
+        public int InitializeCount { get; private set; }
+        public int StopCount { get; private set; }
+
+        public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
+        {
+            InitializeCount++;
+            return ValueTask.FromResult(initialize?.Invoke(cancellationToken) ?? Result.Success());
+        }
+
+        public SystemExecutionResult Execute(in SimulationStepContext context)
+            => execute?.Invoke(context) ?? SystemExecutionResult.Completed();
+
+        public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
+        {
+            StopCount++;
+            return ValueTask.FromResult(Result.Success());
+        }
+    }
+}
