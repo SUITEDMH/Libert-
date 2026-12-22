@@ -15,7 +15,7 @@ public sealed class SystemExecutionResultTests
     [Fact]
     public void Failed_RequiresAndRetainsError()
     {
-        var error = new Error("simulation.failed", "System failed.");
+        var error = new Error("simulation.failed", "System failed.", ErrorSeverity.Error);
         var result = SystemExecutionResult.Failed(error);
 
         Assert.Equal(SystemExecutionStatus.Failed, result.Status);
