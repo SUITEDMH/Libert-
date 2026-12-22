@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Libert.Core.Identity;
 using Libert.Core.Results;
@@ -10,202 +11,184 @@ namespace Libert.Persistence.Sqlite;
 
 /// <summary>
 /// SQLite-backed, transactional storage for versioned session snapshots.
-/// Each operation opens its own connection; one store instance serializes operations.
+/// A save is always added and never replaces another one. Operations run one at a
+/// time in the background, each with its own connection.
+/// Between two operations, the database file contains every save and is not locked.
 /// </summary>
 public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
 {
-    public const int CurrentDatabaseVersion = 1;
+    public const int CurrentDatabaseVersion = 2;
+    public const int DefaultAutomaticSnapshotsToKeep = 5;
+
+    private const int LockTimeoutSeconds = 5;
+
+    // The migration at index n turns a database of version n into version n + 1.
+    // A published migration must never change.
+    private static readonly string[] Migrations =
+    [
+        """
+        CREATE TABLE SessionSnapshots (
+            SessionId TEXT NOT NULL PRIMARY KEY,
+            FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
+            SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
+            SavedAtUtc TEXT NOT NULL,
+            PayloadJson TEXT NOT NULL
+        );
+        """,
+
+        // Version 1 kept one save per session, so the session ID can identify it.
+        // As its origin is unknown, it becomes a manual save, which is never deleted.
+        """
+        ALTER TABLE SessionSnapshots RENAME TO SessionSnapshotsV1;
+        CREATE TABLE SessionSnapshots (
+            Sequence INTEGER PRIMARY KEY,
+            SnapshotId TEXT NOT NULL UNIQUE,
+            SessionId TEXT NOT NULL,
+            Kind TEXT NOT NULL,
+            FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
+            SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
+            SavedAtUtc TEXT NOT NULL,
+            PayloadJson TEXT NOT NULL
+        );
+        INSERT INTO SessionSnapshots
+            (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson)
+        SELECT SessionId, SessionId, 'Manual', FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson
+        FROM SessionSnapshotsV1
+        ORDER BY SavedAtUtc;
+        DROP TABLE SessionSnapshotsV1;
+        """
+    ];
+
+    private static readonly UTF8Encoding StrictUtf8 = new(
+        encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly string _connectionString;
+    private readonly int _automaticSnapshotsToKeep;
+
+    // Protects the two fields below as well as the database.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _initialized;
-    private bool _disposed;
+    private bool _closed;
 
-    public SqliteSessionSnapshotStore(string databasePath)
+    /// <param name="databasePath">Database file, created if it does not exist.</param>
+    /// <param name="automaticSnapshotsToKeep">
+    /// Number of automatic saves kept for each session. Saving a new one deletes the
+    /// oldest ones beyond it. Manual and decisive saves are not concerned.
+    /// </param>
+    public SqliteSessionSnapshotStore(
+        string databasePath,
+        int automaticSnapshotsToKeep = DefaultAutomaticSnapshotsToKeep)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(automaticSnapshotsToKeep);
+
         var fullPath = Path.GetFullPath(databasePath);
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
+        _automaticSnapshotsToKeep = automaticSnapshotsToKeep;
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = fullPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = true
+            ForeignKeys = true,
+
+            // SQLite moves the saves from the -wal file to the database when its last
+            // connection is really closed, which pooling would prevent.
+            Pooling = false,
+            DefaultTimeout = LockTimeoutSeconds
         }.ToString();
     }
 
-    public async ValueTask<Result> InitializeAsync(
-        CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (_initialized)
-                return Result.Success();
+    /// <summary>Opens the database and brings its schema up to date.</summary>
+    public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
+        => RunAsync(Initialize, Result.Failure,
+            "persistence.database_initialize_failed", cancellationToken);
 
-            await using var connection = await OpenConnectionAsync(cancellationToken)
-                .ConfigureAwait(false);
-            await ExecuteNonQueryAsync(connection, null,
-                "PRAGMA journal_mode = WAL;", cancellationToken).ConfigureAwait(false);
-
-            var version = await ReadDatabaseVersionAsync(connection, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (version > CurrentDatabaseVersion)
-                return Failure("persistence.database_version_newer",
-                    $"Database version {version} is newer than supported version {CurrentDatabaseVersion}.");
-
-            if (version == 0)
-            {
-                await using var transaction = connection.BeginTransaction();
-                await ExecuteNonQueryAsync(connection, transaction,
-                    """
-                    CREATE TABLE SessionSnapshots (
-                        SessionId TEXT NOT NULL PRIMARY KEY,
-                        FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
-                        SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
-                        SavedAtUtc TEXT NOT NULL,
-                        PayloadJson TEXT NOT NULL
-                    );
-                    """, cancellationToken).ConfigureAwait(false);
-                await ExecuteNonQueryAsync(connection, transaction,
-                    $"PRAGMA user_version = {CurrentDatabaseVersion};", cancellationToken)
-                    .ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            _initialized = true;
-            return Result.Success();
-        }
-        catch (SqliteException exception)
-        {
-            return Failure("persistence.database_initialize_failed", exception.Message);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    public async ValueTask<Result> SaveAsync(
+    /// <summary>
+    /// Adds a save. When the call is cancelled or fails, nothing has been written.
+    /// </summary>
+    public ValueTask<Result> SaveAsync(
         SessionSnapshot snapshot,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (snapshot.FormatVersion != SessionSnapshot.CurrentFormatVersion)
-            return Failure("persistence.unsupported_snapshot_version",
-                $"Snapshot format {snapshot.FormatVersion} is not supported for writing.");
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (!_initialized)
-                return Failure("persistence.not_initialized",
-                    "Initialize the snapshot store before saving.");
-
-            await using var connection = await OpenConnectionAsync(cancellationToken)
-                .ConfigureAwait(false);
-            await using var transaction = connection.BeginTransaction();
-
-            await using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText =
-                """
-                INSERT INTO SessionSnapshots
-                    (SessionId, FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson)
-                VALUES
-                    ($sessionId, $formatVersion, $simulationTicks, $savedAtUtc, $payloadJson)
-                ON CONFLICT(SessionId) DO UPDATE SET
-                    FormatVersion = excluded.FormatVersion,
-                    SimulationTicks = excluded.SimulationTicks,
-                    SavedAtUtc = excluded.SavedAtUtc,
-                    PayloadJson = excluded.PayloadJson;
-                """;
-            command.Parameters.AddWithValue("$sessionId", snapshot.SessionId.Value.ToString("D"));
-            command.Parameters.AddWithValue("$formatVersion", snapshot.FormatVersion);
-            command.Parameters.AddWithValue("$simulationTicks", snapshot.SimulationInstant.Ticks);
-            command.Parameters.AddWithValue("$savedAtUtc",
-                snapshot.SavedAtUtc.ToString("O", CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("$payloadJson", snapshot.PayloadJson);
-
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return Result.Success();
-        }
-        catch (SqliteException exception)
-        {
-            return Failure("persistence.snapshot_save_failed", exception.Message);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        return RunAsync(() => Save(snapshot, cancellationToken), Result.Failure,
+            "persistence.snapshot_save_failed", cancellationToken);
     }
 
-    public async ValueTask<Result<SessionSnapshot?>> LoadAsync(
+    /// <summary>Reads one save. Succeeds with null when it does not exist.</summary>
+    public ValueTask<Result<SessionSnapshot?>> LoadAsync(
+        SnapshotId snapshotId,
+        CancellationToken cancellationToken = default)
+        => RunAsync(
+            () => snapshotId.IsEmpty
+                ? Result<SessionSnapshot?>.Failure(Failure("persistence.invalid_snapshot_id",
+                    "A non-empty snapshot ID is required."))
+                : Load("SnapshotId = $id", snapshotId.Value),
+            Result<SessionSnapshot?>.Failure,
+            "persistence.snapshot_load_failed", cancellationToken);
+
+    /// <summary>
+    /// Reads the last save of a session, whatever its kind. Succeeds with null when
+    /// the session has none.
+    /// </summary>
+    public ValueTask<Result<SessionSnapshot?>> LoadLatestAsync(
         SessionId sessionId,
         CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (sessionId.IsEmpty)
-            return Result<SessionSnapshot?>.Failure(new Error(
-                "persistence.invalid_session_id",
-                "A non-empty session ID is required.", ErrorSeverity.Error));
+        => RunAsync(
+            () => sessionId.IsEmpty
+                ? Result<SessionSnapshot?>.Failure(Failure("persistence.invalid_session_id",
+                    "A non-empty session ID is required."))
+                : Load("SessionId = $id", sessionId.Value),
+            Result<SessionSnapshot?>.Failure,
+            "persistence.snapshot_load_failed", cancellationToken);
 
+    /// <summary>
+    /// Describes the saves of one session, or of all of them, from the latest to the oldest.
+    /// </summary>
+    public ValueTask<Result<IReadOnlyList<SnapshotInfo>>> ListAsync(
+        SessionId? sessionId = null,
+        CancellationToken cancellationToken = default)
+        => RunAsync(() => List(sessionId), Result<IReadOnlyList<SnapshotInfo>>.Failure,
+            "persistence.snapshot_list_failed", cancellationToken);
+
+    /// <summary>
+    /// Waits for the operations already requested. Later ones return a
+    /// persistence.store_closed failure.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        _closed = true;
+        _gate.Release();
+    }
+
+    /// <summary>
+    /// SQLite has no asynchronous access: its async methods block the calling thread.
+    /// A background thread is needed to keep the game responsive.
+    /// </summary>
+    private async ValueTask<TResult> RunAsync<TResult>(
+        Func<TResult> operation,
+        Func<Error, TResult> fail,
+        string failureCode,
+        CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_initialized)
-                return Result<SessionSnapshot?>.Failure(new Error(
-                    "persistence.not_initialized",
-                    "Initialize the snapshot store before loading.", ErrorSeverity.Error));
+            if (_closed)
+                return fail(Failure("persistence.store_closed", "The snapshot store is closed."));
 
-            await using var connection = await OpenConnectionAsync(cancellationToken)
-                .ConfigureAwait(false);
-            await using var command = connection.CreateCommand();
-            command.CommandText =
-                """
-                SELECT FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson
-                FROM SessionSnapshots
-                WHERE SessionId = $sessionId;
-                """;
-            command.Parameters.AddWithValue("$sessionId", sessionId.Value.ToString("D"));
-
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken)
-                .ConfigureAwait(false);
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                return Result<SessionSnapshot?>.Success(null);
-
-            var formatVersion = reader.GetInt32(0);
-            if (formatVersion != SessionSnapshot.CurrentFormatVersion)
-                return Result<SessionSnapshot?>.Failure(new Error(
-                    "persistence.unsupported_snapshot_version",
-                    $"Snapshot format {formatVersion} is not supported.",
-                    ErrorSeverity.Error));
-
-            var ticks = reader.GetInt64(1);
-            var savedAtUtc = DateTimeOffset.Parse(
-                reader.GetString(2), CultureInfo.InvariantCulture,
-                DateTimeStyles.None);
-            var payloadJson = reader.GetString(3);
-
-            var snapshot = new SessionSnapshot(
-                sessionId, formatVersion, new SimulationInstant(ticks),
-                savedAtUtc, payloadJson);
-            return Result<SessionSnapshot?>.Success(snapshot);
+            return await Task.Run(operation, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (
             exception is SqliteException or JsonException or FormatException
                 or ArgumentException or OverflowException)
         {
-            return Result<SessionSnapshot?>.Failure(new Error(
-                "persistence.snapshot_load_failed",
-                exception.Message, ErrorSeverity.Error));
+            return fail(Error.FromException(failureCode,
+                "The snapshot database operation failed", ErrorSeverity.Error, exception));
         }
         finally
         {
@@ -213,64 +196,234 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         }
     }
 
-    private async Task<SqliteConnection> OpenConnectionAsync(
-        CancellationToken cancellationToken)
+    private Result Initialize()
+    {
+        if (_initialized)
+            return Result.Success();
+
+        using var connection = OpenConnection();
+        var version = ReadDatabaseVersion(connection);
+        if (version < CurrentDatabaseVersion)
+            version = Migrate(connection);
+
+        // A database that is too recent must stay exactly as it is.
+        if (version > CurrentDatabaseVersion)
+            return Result.Failure(Failure("persistence.database_version_newer",
+                $"Database version {version} is newer than supported version {CurrentDatabaseVersion}."));
+
+        Execute(connection, "PRAGMA journal_mode = WAL;");
+        _initialized = true;
+        return Result.Success();
+    }
+
+    /// <returns>The version of the database after the migration.</returns>
+    private static int Migrate(SqliteConnection connection)
+    {
+        // The transaction locks the database. The version is read again under that lock,
+        // because another process may have migrated it in the meantime.
+        using var transaction = connection.BeginTransaction();
+        var version = ReadDatabaseVersion(connection);
+        for (; version < CurrentDatabaseVersion; version++)
+        {
+            Execute(connection, Migrations[version]);
+            Execute(connection, $"PRAGMA user_version = {version + 1};");
+        }
+
+        transaction.Commit();
+        return version;
+    }
+
+    private Result Save(SessionSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        if (!_initialized)
+            return Result.Failure(NotInitialized());
+        if (snapshot.FormatVersion != SessionSnapshot.CurrentFormatVersion)
+            return Result.Failure(UnsupportedFormat(snapshot.FormatVersion));
+        if (FindPayloadError(snapshot.PayloadJson) is { } payloadError)
+            return Result.Failure(Failure("persistence.invalid_payload", payloadError));
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        Execute(connection,
+            """
+            INSERT INTO SessionSnapshots
+                (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson)
+            VALUES
+                ($snapshotId, $sessionId, $kind, $formatVersion, $simulationTicks, $savedAtUtc, $payloadJson);
+            """,
+            ("$snapshotId", ToText(snapshot.Id.Value)),
+            ("$sessionId", ToText(snapshot.SessionId.Value)),
+            ("$kind", snapshot.Kind.ToString()),
+            ("$formatVersion", snapshot.FormatVersion),
+            ("$simulationTicks", snapshot.SimulationInstant.Ticks),
+            ("$savedAtUtc", snapshot.SavedAtUtc.ToString("O", CultureInfo.InvariantCulture)),
+            ("$payloadJson", snapshot.PayloadJson));
+
+        if (snapshot.Kind == SnapshotKind.Automatic)
+            Execute(connection,
+                """
+                DELETE FROM SessionSnapshots
+                WHERE SessionId = $sessionId AND Kind = $kind AND Sequence NOT IN (
+                    SELECT Sequence FROM SessionSnapshots
+                    WHERE SessionId = $sessionId AND Kind = $kind
+                    ORDER BY Sequence DESC
+                    LIMIT $kept);
+                """,
+                ("$sessionId", ToText(snapshot.SessionId.Value)),
+                ("$kind", nameof(SnapshotKind.Automatic)),
+                ("$kept", _automaticSnapshotsToKeep));
+
+        cancellationToken.ThrowIfCancellationRequested();
+        transaction.Commit();
+        return Result.Success();
+    }
+
+    private Result<SessionSnapshot?> Load(string condition, Guid id)
+    {
+        if (!_initialized)
+            return Result<SessionSnapshot?>.Failure(NotInitialized());
+
+        using var connection = OpenConnection();
+        using var command = CreateCommand(connection,
+            $"""
+            SELECT SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson
+            FROM SessionSnapshots
+            WHERE {condition}
+            ORDER BY Sequence DESC
+            LIMIT 1;
+            """,
+            ("$id", ToText(id)));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            return Result<SessionSnapshot?>.Success(null);
+
+        var info = ReadInfo(reader);
+        if (info.FormatVersion != SessionSnapshot.CurrentFormatVersion)
+            return Result<SessionSnapshot?>.Failure(UnsupportedFormat(info.FormatVersion));
+
+        var payloadJson = reader.GetString(6);
+        if (FindPayloadError(payloadJson) is { } payloadError)
+            return Result<SessionSnapshot?>.Failure(
+                Failure("persistence.snapshot_load_failed", payloadError));
+
+        return Result<SessionSnapshot?>.Success(new SessionSnapshot(
+            info.Id, info.SessionId, info.Kind, info.FormatVersion,
+            info.SimulationInstant, info.SavedAtUtc, payloadJson));
+    }
+
+    private Result<IReadOnlyList<SnapshotInfo>> List(SessionId? sessionId)
+    {
+        if (!_initialized)
+            return Result<IReadOnlyList<SnapshotInfo>>.Failure(NotInitialized());
+
+        using var connection = OpenConnection();
+        using var command = CreateCommand(connection,
+            """
+            SELECT SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc
+            FROM SessionSnapshots
+            WHERE $sessionId IS NULL OR SessionId = $sessionId
+            ORDER BY Sequence DESC;
+            """,
+            ("$sessionId", sessionId is { } id ? ToText(id.Value) : DBNull.Value));
+        using var reader = command.ExecuteReader();
+
+        var snapshots = new List<SnapshotInfo>();
+        while (reader.Read())
+            snapshots.Add(ReadInfo(reader));
+
+        return Result<IReadOnlyList<SnapshotInfo>>.Success(snapshots.AsReadOnly());
+    }
+
+    private static SnapshotInfo ReadInfo(SqliteDataReader reader)
+    {
+        var kindName = reader.GetString(2);
+        if (!Enum.TryParse<SnapshotKind>(kindName, out var kind) || !Enum.IsDefined(kind))
+            throw new FormatException($"Unknown snapshot kind '{kindName}'.");
+
+        return new SnapshotInfo(
+            new SnapshotId(Guid.ParseExact(reader.GetString(0), "D")),
+            new SessionId(Guid.ParseExact(reader.GetString(1), "D")),
+            kind,
+            reader.GetInt32(3),
+            new SimulationInstant(reader.GetInt64(4)),
+            DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.None));
+    }
+
+    /// <summary>
+    /// Reads the whole payload without building the document, which would need several
+    /// times its size in memory.
+    /// </summary>
+    /// <returns>Null for a valid JSON object, otherwise what is wrong.</returns>
+    private static string? FindPayloadError(string payloadJson)
+    {
+        try
+        {
+            var reader = new Utf8JsonReader(StrictUtf8.GetBytes(payloadJson));
+            reader.Read();
+            if (reader.TokenType != JsonTokenType.StartObject)
+                return "The snapshot payload must be a JSON object.";
+
+            while (reader.Read())
+            {
+            }
+
+            return null;
+        }
+        catch (Exception exception) when (exception is JsonException or EncoderFallbackException)
+        {
+            return $"The snapshot payload is not valid JSON: {exception.Message}";
+        }
+    }
+
+    private SqliteConnection OpenConnection()
     {
         var connection = new SqliteConnection(_connectionString);
         try
         {
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await ExecuteNonQueryAsync(connection, null,
-                "PRAGMA foreign_keys = ON;", cancellationToken).ConfigureAwait(false);
-            await ExecuteNonQueryAsync(connection, null,
-                "PRAGMA busy_timeout = 5000;", cancellationToken).ConfigureAwait(false);
+            connection.Open();
             return connection;
         }
         catch
         {
-            await connection.DisposeAsync().ConfigureAwait(false);
+            connection.Dispose();
             throw;
         }
     }
 
-    private static async Task<int> ReadDatabaseVersionAsync(
-        SqliteConnection connection, CancellationToken cancellationToken)
+    private static int ReadDatabaseVersion(SqliteConnection connection)
     {
-        await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA user_version;";
-        var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+        using var command = CreateCommand(connection, "PRAGMA user_version;");
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
-    private static async Task ExecuteNonQueryAsync(
-        SqliteConnection connection,
-        SqliteTransaction? transaction,
-        string sql,
-        CancellationToken cancellationToken)
+    private static void Execute(
+        SqliteConnection connection, string sql, params (string Name, object Value)[] parameters)
     {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
+        using var command = CreateCommand(connection, sql, parameters);
+        command.ExecuteNonQuery();
+    }
+
+    // The command joins the transaction in progress on the connection, if any.
+    private static SqliteCommand CreateCommand(
+        SqliteConnection connection, string sql, params (string Name, object Value)[] parameters)
+    {
+        var command = connection.CreateCommand();
         command.CommandText = sql;
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+
+        return command;
     }
 
-    private static Result Failure(string code, string message)
-        => Result.Failure(new Error(code, message, ErrorSeverity.Error));
+    private static string ToText(Guid id) => id.ToString("D");
 
-    public async ValueTask DisposeAsync()
-    {
-        if (_disposed)
-            return;
+    private static Error NotInitialized()
+        => Failure("persistence.not_initialized", "Initialize the snapshot store before using it.");
 
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            _disposed = true;
-        }
-        finally
-        {
-            _gate.Release();
-            _gate.Dispose();
-        }
-    }
+    private static Error UnsupportedFormat(int formatVersion)
+        => Failure("persistence.unsupported_snapshot_version",
+            $"Snapshot format {formatVersion} is not supported.");
+
+    private static Error Failure(string code, string message)
+        => new(code, message, ErrorSeverity.Error);
 }
