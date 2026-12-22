@@ -82,9 +82,10 @@ public sealed class SessionCoordinatorTests
     public async Task CriticalSystemFailure_FaultsSessionAndPreventsFurtherTicks()
     {
         var failure = new Error("test.critical_failure", "Critical failure.", ErrorSeverity.Critical);
-        var system = CreateSystem("test.critical", isCritical: true,
+        var system = CreateSystem("test.critical", priority: 10, isCritical: true,
             execute: _ => SystemExecutionResult.Failed(failure));
-        var coordinator = CreateCoordinator(system);
+        var following = CreateSystem("test.must-not-run");
+        var coordinator = CreateCoordinator(system, following);
         Assert.True((await coordinator.InitializeAsync()).IsSuccess);
 
         var result = coordinator.ExecuteTick(Context(coordinator.Id));
@@ -93,6 +94,7 @@ public sealed class SessionCoordinatorTests
         Assert.True(result.IsFailure);
         Assert.Equal(failure, coordinator.FailureReason);
         Assert.Equal(SessionState.Faulted, coordinator.State);
+        Assert.Equal(0, following.ExecuteCount);
         Assert.True(next.IsFailure);
         Assert.Equal("session.not_running", next.Error?.Code);
     }
@@ -204,6 +206,7 @@ public sealed class SessionCoordinatorTests
     {
         public SystemDescriptor Descriptor { get; } = descriptor;
         public int InitializeCount { get; private set; }
+        public int ExecuteCount { get; private set; }
         public int StopCount { get; private set; }
 
         public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
@@ -213,7 +216,10 @@ public sealed class SessionCoordinatorTests
         }
 
         public SystemExecutionResult Execute(in SimulationStepContext context)
-            => execute?.Invoke(context) ?? SystemExecutionResult.Completed();
+        {
+            ExecuteCount++;
+            return execute?.Invoke(context) ?? SystemExecutionResult.Completed();
+        }
 
         public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
         {
