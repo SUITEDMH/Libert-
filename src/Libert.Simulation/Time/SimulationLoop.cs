@@ -49,7 +49,17 @@ public sealed class SimulationLoop
         ArgumentNullException.ThrowIfNull(executeTick);
 
         var startTimestamp = _timeSource.GetTimestamp();
-        _clock.Accumulate(elapsed);
+        try
+        {
+            _clock.Accumulate(elapsed);
+        }
+        catch (OverflowException exception)
+        {
+            return Result<SimulationLoopUpdateResult>.Failure(new Error(
+                "simulation_loop.time_overflow",
+                $"The simulation clock cannot accept the elapsed duration: {exception.Message}",
+                ErrorSeverity.Critical));
+        }
 
         var ticksExecuted = 0;
         var timeBudgetReached = false;
