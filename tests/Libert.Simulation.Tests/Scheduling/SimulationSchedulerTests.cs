@@ -74,6 +74,56 @@ public sealed class SimulationSchedulerTests
     }
 
     [Fact]
+    public async Task FailedSystem_DisablesTheSystemsThatNeedItAndSaysWhy()
+    {
+        var failure = FakeSystem.Error("test.failure");
+        var failed = new FakeSystem("test.a-failed") { OnExecute = _ => SystemExecutionResult.Failed(failure) };
+        var dependent = new FakeSystem("test.b-dependent", dependencies: "test.a-failed");
+        var following = new FakeSystem("test.c-following");
+        var scheduler = new SimulationScheduler();
+        scheduler.Register(failed);
+        scheduler.Register(dependent);
+        scheduler.Register(following);
+        Assert.True((await scheduler.InitializeAsync()).IsSuccess);
+
+        var records = scheduler.Execute(Context(0));
+        scheduler.Execute(Context(1));
+
+        Assert.Equal(
+            [SystemExecutionStatus.Failed, SystemExecutionStatus.Skipped, SystemExecutionStatus.Completed],
+            records.Select(record => record.Result.Status));
+        Assert.Equal((1, 0, 2), (failed.Contexts.Count, dependent.Contexts.Count, following.Contexts.Count));
+        Assert.Equal(SystemLifecycleState.Disabled, scheduler.States[dependent.Id]);
+        Assert.Equal(failure, scheduler.Failures[failed.Id]);
+        Assert.Equal("scheduler.dependency_lost", scheduler.Failures[dependent.Id].Code);
+        Assert.Contains("[test.failure]", scheduler.Failures[dependent.Id].Message);
+    }
+
+    [Fact]
+    public async Task CriticalSystem_ThatLosesADependency_FailsAndEndsTheTick()
+    {
+        var failed = new FakeSystem("test.a-failed")
+        {
+            OnExecute = _ => SystemExecutionResult.Failed(FakeSystem.Error("test.failure"))
+        };
+        var critical = new FakeSystem("test.b-critical", isCritical: true, dependencies: "test.a-failed");
+        var following = new FakeSystem("test.c-following");
+        var scheduler = new SimulationScheduler();
+        scheduler.Register(failed);
+        scheduler.Register(critical);
+        scheduler.Register(following);
+        Assert.True((await scheduler.InitializeAsync()).IsSuccess);
+
+        var records = scheduler.Execute(Context(0));
+
+        Assert.Equal([failed.Id, critical.Id], records.Select(record => record.SystemId));
+        Assert.Equal(SystemExecutionStatus.Failed, records[1].Result.Status);
+        Assert.Equal("scheduler.critical_dependency_lost", records[1].Result.Error?.Code);
+        Assert.Equal(ErrorSeverity.Critical, records[1].Result.Error?.Severity);
+        Assert.Equal((0, 0), (critical.Contexts.Count, following.Contexts.Count));
+    }
+
+    [Fact]
     public async Task ThrowingSystem_IsFaultedAndTheExceptionIsKept()
     {
         var scheduler = new SimulationScheduler();

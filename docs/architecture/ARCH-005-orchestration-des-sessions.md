@@ -212,7 +212,10 @@ La criticité ne doit pas être déduite d'un nom de système. Elle est déclar�
 - Défaillance d'un système critique : mise en sécurité immédiate de la session, arrêt de toute nouvelle progression et transition vers Faulted.
 - Défaillance d'un système essentiel : application de la politique explicite du scénario ; à défaut de politique, traitement conservateur comme défaillance critique.
 - Défaillance d'un système secondaire : isolation du système, journalisation et désactivation de ses dépendants selon le graphe de dépendances.
+- Perte d'une dépendance par un système critique : traitement comme une défaillance critique, même si la dépendance est secondaire, car le système critique ne peut plus remplir son rôle.
 - Exception inattendue : conversion en défaillance tracée ; aucune exception ne doit être ignorée silencieusement.
+
+Ces réactions sont les mêmes pendant l'initialisation : une session démarre sans un système secondaire en échec et sans ceux qui en dépendent, mais ne démarre pas sans un système critique. En attendant la journalisation, la première défaillance de chaque système est consultable sur la session.
 
 Les événements déjà publiés ne sont pas annulés automatiquement. Le moteur ne prétend pas fournir de transaction globale englobant tous les systèmes d'un tick. La cohérence après échec dépend des frontières de mutation et des contrats de chaque système ; les tests devront démontrer qu'un tick interrompu ne peut pas être sauvegardé comme un tick terminé.
 

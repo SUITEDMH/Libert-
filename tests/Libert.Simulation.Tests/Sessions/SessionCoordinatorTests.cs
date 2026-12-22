@@ -139,7 +139,7 @@ public sealed class SessionCoordinatorTests
     [Fact]
     public async Task InitializationFailure_FaultsSessionAndCleansUpInitializedSystem()
     {
-        var failed = CreateSystem("test.init-failure",
+        var failed = CreateSystem("test.init-failure", isCritical: true,
             initialize: _ => Result.Failure(new Error(
                 "test.init_failure", "Initialization failed.", ErrorSeverity.Error)));
         var coordinator = CreateCoordinator(failed);
@@ -155,7 +155,7 @@ public sealed class SessionCoordinatorTests
     [Fact]
     public async Task InitializationFailure_ReportsCleanupFailureAlongsideOriginalFailure()
     {
-        var failed = CreateSystem("test.init-primary-failure",
+        var failed = CreateSystem("test.init-primary-failure", isCritical: true,
             initialize: _ => Result.Failure(new Error(
                 "test.init_failure", "Initialization failed.", ErrorSeverity.Error)));
         var cleanupFailure = new Error(
@@ -178,7 +178,7 @@ public sealed class SessionCoordinatorTests
     [Fact]
     public async Task InitializationFailure_ReportsUnexpectedCleanupException()
     {
-        var failed = CreateSystem("test.init-primary-exception",
+        var failed = CreateSystem("test.init-primary-exception", isCritical: true,
             initialize: _ => Result.Failure(new Error(
                 "test.init_failure", "Initialization failed.", ErrorSeverity.Error)));
         var cleanup = CreateSystem("test.init-cleanup-exception",
@@ -194,6 +194,97 @@ public sealed class SessionCoordinatorTests
         Assert.Equal(result.Error, coordinator.FailureReason);
         Assert.Equal(SessionState.Faulted, coordinator.State);
         Assert.Equal(1, cleanup.StopCount);
+    }
+
+    [Fact]
+    public async Task SecondaryInitializationFailure_LeavesTheSessionRunningAndIsVisible()
+    {
+        var failure = new Error("test.init_failure", "Initialization failed.", ErrorSeverity.Error);
+        var failed = CreateSystem("test.a-failed", initialize: _ => Result.Failure(failure));
+        var healthy = CreateSystem("test.b-healthy");
+        var coordinator = CreateCoordinator(failed, healthy);
+
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.True(coordinator.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+
+        Assert.Equal(SessionState.Running, coordinator.State);
+        Assert.Null(coordinator.FailureReason);
+        Assert.Equal((0, 1), (failed.ExecuteCount, healthy.ExecuteCount));
+        Assert.Equal(failure, Assert.Single(coordinator.SystemFailures).Value);
+    }
+
+    [Fact]
+    public async Task SecondaryFailureDuringAnUpdate_IsVisibleOnTheSession()
+    {
+        var failure = new Error("test.secondary_failure", "Secondary failure.", ErrorSeverity.Error);
+        var failed = CreateSystem("test.failed", execute: _ => SystemExecutionResult.Failed(failure));
+        var coordinator = CreateCoordinator(failed);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.Empty(coordinator.SystemFailures);
+
+        Assert.True(coordinator.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+
+        Assert.Equal(failure, coordinator.SystemFailures[failed.Descriptor.Id]);
+    }
+
+    [Fact]
+    public async Task CancelledInitialization_IsReportedAsSuchAndCleansUp()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var system = CreateSystem("test.cancelled", initialize: token =>
+        {
+            cancellation.Cancel();
+            token.ThrowIfCancellationRequested();
+            return Result.Success();
+        });
+        var coordinator = CreateCoordinator(system);
+
+        var result = await coordinator.InitializeAsync(cancellation.Token);
+
+        Assert.Equal("session.initialization_cancelled", result.Error?.Code);
+        Assert.Equal(ErrorSeverity.Warning, result.Error?.Severity);
+        Assert.Equal(result.Error, coordinator.FailureReason);
+        Assert.Empty(coordinator.SystemFailures);
+        Assert.Equal(1, system.StopCount);
+    }
+
+    [Fact]
+    public async Task FailedStop_KeepsTheOriginalFailureAndCanBeRetried()
+    {
+        var failure = new Error("test.failure", "Failure.", ErrorSeverity.Critical);
+        var stopFailure = new Error("test.stop_failure", "Stop failure.", ErrorSeverity.Error);
+        var canStop = false;
+        var system = CreateSystem("test.failing", isCritical: true,
+            execute: _ => SystemExecutionResult.Failed(failure),
+            stop: _ => canStop ? Result.Success() : Result.Failure(stopFailure));
+        var coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.Equal(failure, coordinator.Update(TimeSpan.FromSeconds(1)).Error);
+
+        var firstStop = await coordinator.StopAsync();
+
+        Assert.Equal(stopFailure, firstStop.Error);
+        Assert.Equal(failure, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+
+        canStop = true;
+        Assert.True((await coordinator.StopAsync()).IsSuccess);
+        Assert.Equal(SessionState.Stopped, coordinator.State);
+        Assert.Equal(2, system.StopCount);
+    }
+
+    [Fact]
+    public async Task FailedStopOfAHealthySession_IsTheFailureReason()
+    {
+        var stopFailure = new Error("test.stop_failure", "Stop failure.", ErrorSeverity.Error);
+        var coordinator = CreateCoordinator(
+            CreateSystem("test.failing", stop: _ => Result.Failure(stopFailure)));
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        Assert.Equal(stopFailure, (await coordinator.StopAsync()).Error);
+
+        Assert.Equal(stopFailure, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
     }
 
     [Fact]

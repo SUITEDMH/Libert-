@@ -31,8 +31,14 @@ public sealed class SessionCoordinator
     /// <summary>Current state. Reading it never waits, even during a tick.</summary>
     public SessionState State => _state;
 
-    /// <summary>Set before the session enters the Faulted state.</summary>
+    /// <summary>First cause of the Faulted state, kept if the stop fails afterwards.</summary>
     public Error? FailureReason => _failureReason;
+
+    /// <summary>
+    /// First failure of each system that no longer runs. The failure of a secondary
+    /// system leaves the session running, so it is only visible here.
+    /// </summary>
+    public IReadOnlyDictionary<ContentId, Error> SystemFailures => _scheduler.Failures;
 
     public SessionCoordinator(
         SessionId id,
@@ -305,7 +311,7 @@ public sealed class SessionCoordinator
                     TransitionUnsafe(SessionState.Stopped);
                 else
                 {
-                    _failureReason = result.Error;
+                    _failureReason ??= result.Error;
                     TransitionUnsafe(SessionState.Faulted);
                 }
             }
