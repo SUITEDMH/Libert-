@@ -101,6 +101,29 @@ public sealed class SimulationLoopTests
     }
 
     [Fact]
+    public void Update_ReportsRequestedAndObservedSimulationSpeed()
+    {
+        var timeSource = new FakeMonotonicTimeSource();
+        var loop = new SimulationLoop(
+            SessionId.New(),
+            new SimulationClock(),
+            new SimulationLoopOptions(
+                maxTicksPerUpdate: 10,
+                maxUpdateDuration: TimeSpan.FromMilliseconds(100)),
+            timeSource);
+
+        var result = loop.Update(TimeSpan.FromSeconds(2), _ =>
+        {
+            timeSource.Advance(TimeSpan.FromMilliseconds(10));
+            return Result.Success();
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(SimulationSpeed.Normal, result.Value.RequestedSpeed);
+        Assert.Equal(100m, result.Value.EffectiveSpeedFactor);
+    }
+
+    [Fact]
     public void Update_FailedTickDoesNotAdvanceClockOrTickIndex()
     {
         var clock = new SimulationClock();
