@@ -64,6 +64,43 @@ public sealed class SqliteSessionSnapshotStoreTests
         Assert.Equal(second.SimulationInstant, loaded.Value.SimulationInstant);
     }
 
+
+    [Fact]
+    public async Task FailedReplacement_PreservesPreviousSnapshot()
+    {
+        await using var database = new TemporaryDatabase();
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+        Assert.True((await store.InitializeAsync()).IsSuccess);
+        var original = CreateSnapshot();
+        var replacement = new SessionSnapshot(original.SessionId, 1,
+            new SimulationInstant(999), DateTimeOffset.UtcNow, """{"revision":2}""");
+        Assert.True((await store.SaveAsync(original)).IsSuccess);
+
+        await using (var connection = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = database.Path }.ToString()))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                CREATE TRIGGER RejectSnapshotUpdate
+                BEFORE UPDATE ON SessionSnapshots
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced update failure');
+                END;
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var saveResult = await store.SaveAsync(replacement);
+        var loaded = await store.LoadAsync(original.SessionId);
+
+        Assert.True(saveResult.IsFailure);
+        Assert.True(loaded.IsSuccess);
+        Assert.Equal(original.PayloadJson, loaded.Value!.PayloadJson);
+        Assert.Equal(original.SimulationInstant, loaded.Value.SimulationInstant);
+    }
+
     [Fact]
     public async Task Load_ReturnsSuccessWithNullWhenSessionDoesNotExist()
     {
