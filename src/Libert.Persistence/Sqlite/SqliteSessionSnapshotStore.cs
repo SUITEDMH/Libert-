@@ -197,7 +197,7 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
             var ticks = reader.GetInt64(1);
             var savedAtUtc = DateTimeOffset.Parse(
                 reader.GetString(2), CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind);
+                DateTimeStyles.None);
             var payloadJson = reader.GetString(3);
 
             var snapshot = new SessionSnapshot(
