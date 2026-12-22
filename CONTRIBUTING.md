@@ -1,0 +1,39 @@
+# Contribuer au projet
+
+## Branches
+
+- `main` : versions stables et références validées.
+- `develop` : intégration des travaux validés avant stabilisation.
+- `feature/<nom>` : nouvelles fonctionnalités.
+- `fix/<nom>` : corrections.
+- `docs/<nom>` : documentation et gouvernance.
+
+Les branches de travail partent de `develop`, sauf décision explicite contraire.
+
+## Changements
+
+1. Lire les documents d'architecture et les ADR applicables.
+2. Définir le périmètre et les critères d'acceptation de la tâche.
+3. Travailler dans une branche dédiée.
+4. Ajouter ou mettre à jour les tests et la documentation nécessaires.
+5. Ouvrir une Pull Request vers `develop`.
+6. Obtenir la validation du responsable humain du système concerné.
+7. Faire intervenir l'architecte logiciel principal pour les changements transversaux ou structurants.
+8. Fusionner uniquement après les contrôles requis.
+
+## Agents IA
+
+Les agents IA peuvent coder, documenter, tester et produire des ressources dans le périmètre attribué. Ils ne s'auto-approuvent pas, ne se donnent pas une validation officielle et ne contournent pas les règles de revue.
+
+## Qualité et sécurité
+
+- Les changements doivent être petits, explicites et traçables.
+- Ne pas introduire de dépendance sans justification.
+- Ne pas modifier une API partagée sans analyser les impacts.
+- Ne jamais committer de secrets, clés privées, jetons, mots de passe ou données personnelles.
+- Exclure caches, artefacts de compilation et sauvegardes locales.
+- Mesurer les performances plutôt que les supposer.
+
+## Messages de commit
+
+Exemples : `feat: add lineage identity model`, `fix: prevent invalid save slot overwrite`, `docs: record simulation scheduling decision`, `test: cover inheritance rules`.
