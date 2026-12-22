@@ -62,6 +62,7 @@ docs/                     Documentation, architecture, décisions et gouvernance
 src/Libert.Core/          Identifiants, résultats, temps simulé et événements
 src/Libert.Simulation/    Systèmes, ordonnanceur, horloge et session
 src/Libert.Persistence/   Sauvegardes SQLite
+src/Libert.Composition/   Point de composition : captures de session vers SQLite
 tests/                    Tests automatisés, un projet par bibliothèque
 .github/                  Vérification automatique des PR
 ```

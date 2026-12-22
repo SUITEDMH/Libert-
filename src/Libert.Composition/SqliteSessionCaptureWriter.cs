@@ -1,0 +1,90 @@
+using Libert.Core.Results;
+using Libert.Persistence.Snapshots;
+using Libert.Persistence.Sqlite;
+using Libert.Simulation.Sessions;
+
+namespace Libert.Composition;
+
+/// <summary>
+/// Composition adapter: writes a session capture through the SQLite snapshot
+/// store. Simulation knows only <see cref="ISessionCaptureWriter" /> and
+/// Persistence knows only <see cref="SessionSnapshot" />; this project is the
+/// first one to know both, which keeps the two libraries independent.
+/// The payload holds the capture metadata only (see
+/// <see cref="SessionCapturePayload" />), so a save written this way cannot
+/// restore a game yet.
+/// </summary>
+public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
+{
+    private readonly SqliteSessionSnapshotStore _store;
+    private readonly Func<DateTimeOffset> _utcNow;
+
+    public SqliteSessionCaptureWriter(
+        SqliteSessionSnapshotStore store,
+        Func<DateTimeOffset>? utcNow = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    public ValueTask<Result> WriteAsync(
+        SessionCapture capture,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+
+        if (!Enum.IsDefined(capture.Kind) || !Enum.IsDefined(capture.State)
+            || capture.SessionId.IsEmpty || capture.Instant.Ticks < 0
+            || capture.Step.Ticks <= 0 || capture.Speed.Factor < 0m
+            || capture.PendingDuration.Ticks < 0
+            || capture.PendingFractionalTicks < 0m || capture.PendingFractionalTicks >= 1m
+            || capture.LastCompletedTickIndex < 0)
+        {
+            return ValueTask.FromResult(Result.Failure(new Error(
+                "composition.invalid_capture",
+                "The session capture cannot be stored.", ErrorSeverity.Error)));
+        }
+
+        var snapshot = new SessionSnapshot(
+            SnapshotId.New(),
+            capture.SessionId,
+            capture.Kind,
+            SessionSnapshot.CurrentFormatVersion,
+            capture.Instant,
+            _utcNow(),
+            SessionCapturePayload.ToJson(capture));
+        return _store.SaveAsync(snapshot, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the capture a snapshot was written from, checking that the
+    /// payload agrees with the snapshot metadata stored beside it.
+    /// </summary>
+    public static Result<SessionCapture> ReadCapture(SessionSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.FormatVersion != SessionSnapshot.CurrentFormatVersion)
+        {
+            return Result<SessionCapture>.Failure(new Error(
+                "composition.unsupported_snapshot_version",
+                $"Snapshot format {snapshot.FormatVersion} is not supported.",
+                ErrorSeverity.Error));
+        }
+
+        var captureResult = SessionCapturePayload.FromJson(snapshot.PayloadJson);
+        if (captureResult.IsFailure)
+            return captureResult;
+
+        var capture = captureResult.Value;
+        if (capture.SessionId != snapshot.SessionId || capture.Kind != snapshot.Kind
+            || capture.Instant != snapshot.SimulationInstant)
+        {
+            return Result<SessionCapture>.Failure(new Error(
+                "composition.capture_mismatch",
+                "The capture payload does not match the snapshot metadata.",
+                ErrorSeverity.Error));
+        }
+
+        return captureResult;
+    }
+}
