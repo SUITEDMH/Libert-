@@ -33,7 +33,6 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         {
             DataSource = fullPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared,
             Pooling = true
         }.ToString();
     }
