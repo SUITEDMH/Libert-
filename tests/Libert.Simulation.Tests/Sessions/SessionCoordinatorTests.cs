@@ -5,6 +5,7 @@ using Libert.Simulation.Scheduling;
 using Libert.Simulation.Sessions;
 using Libert.Simulation.Systems;
 using Libert.Simulation.Tests.Scheduling;
+using Libert.Simulation.Time;
 
 namespace Libert.Simulation.Tests.Sessions;
 
@@ -481,7 +482,12 @@ public sealed class SessionCoordinatorTests
         foreach (var system in systems)
             Assert.True(scheduler.Register(system).IsSuccess);
 
-        return new SessionCoordinator(SessionId.New(), scheduler);
+        // A frozen time source keeps the loop's work budget from depending on
+        // the real time spent by this test run: with the default 4 ms budget,
+        // a loaded machine could defer the first tick and Update would
+        // succeed without executing any system.
+        return new SessionCoordinator(
+            SessionId.New(), scheduler, timeSource: new FakeMonotonicTimeSource());
     }
 
     private static SimulationStepContext Context(SessionId id)
@@ -500,6 +506,18 @@ public sealed class SessionCoordinatorTests
             execute,
             initialize,
             stop);
+
+    /// <summary>
+    /// Frozen monotonic source: the loop never observes work time, so its
+    /// budget never defers a tick. Same approach as SessionCoordinatorLoopTests.
+    /// </summary>
+    private sealed class FakeMonotonicTimeSource : IMonotonicTimeSource
+    {
+        public long GetTimestamp() => 0;
+
+        public TimeSpan GetElapsedTime(long startingTimestamp, long endingTimestamp)
+            => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
+    }
 
     /// <summary>Throws outside the methods whose exceptions the scheduler converts.</summary>
     private sealed class UnreadableSystem(string id, Func<bool> isBroken) : ISimulationSystem
