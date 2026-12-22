@@ -1,4 +1,5 @@
 using Libert.Core.Identity;
+using Libert.Core.Snapshots;
 using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;
 using static Libert.Persistence.Tests.TestDatabase;
