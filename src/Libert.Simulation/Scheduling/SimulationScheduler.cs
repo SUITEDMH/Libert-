@@ -124,6 +124,9 @@ public sealed class SimulationScheduler
                 _lastExecution[id] = context.Instant;
 
             records.Add(new SystemExecutionRecord(id, result));
+
+            if (result.Status == SystemExecutionStatus.Failed && system.Descriptor.IsCritical)
+                break;
         }
 
         return records.AsReadOnly();
