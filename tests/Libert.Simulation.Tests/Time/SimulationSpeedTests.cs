@@ -15,20 +15,18 @@ public sealed class SimulationSpeedTests
         Assert.Equal(100m, SimulationSpeed.Accelerated.Factor);
     }
 
-    [Theory]
-    [InlineData(-0.01)]
-    [InlineData(100.01)]
-    public void Constructor_RejectsFactorsOutsideSupportedRange(double factor)
+    [Fact]
+    public void Constructor_RejectsNegativeFactor()
     {
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => new SimulationSpeed((decimal)factor));
+            () => new SimulationSpeed(-0.01m));
     }
 
     [Fact]
-    public void Constructor_AllowsCustomFactorWithinSupportedRange()
+    public void Constructor_AllowsCustomFactorAboveInitialProfiles()
     {
-        var speed = new SimulationSpeed(2.5m);
+        var speed = new SimulationSpeed(125.5m);
 
-        Assert.Equal(2.5m, speed.Factor);
+        Assert.Equal(125.5m, speed.Factor);
     }
 }
