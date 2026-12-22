@@ -15,6 +15,8 @@ internal sealed class SimulationLoop
     private readonly SimulationClock _clock;
     private readonly IMonotonicTimeSource _timeSource;
     private readonly SimulationLoopOptions _options;
+    private readonly SimulationSpeedMeter _speedMeter;
+    private SimulationSpeed _measuredSpeed;
     private long _nextTickIndex;
 
     public long NextTickIndex => _nextTickIndex;
@@ -35,8 +37,19 @@ internal sealed class SimulationLoop
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _options = options ?? new SimulationLoopOptions();
         _timeSource = timeSource ?? new StopwatchTimeSource();
+        _speedMeter = new SimulationSpeedMeter(KeptUpTicks);
+        _measuredSpeed = clock.Speed;
         _nextTickIndex = initialTickIndex;
     }
+
+    /// <summary>
+    /// Simulated time that is up to date. Less than one step pending is not a delay,
+    /// because that tick is not due yet. Once a tick is late, only completed ones count.
+    /// </summary>
+    private decimal KeptUpTicks
+        => _clock.CurrentInstant.Ticks + (_clock.CanCompleteTick
+            ? 0m
+            : _clock.PendingDuration.Ticks + _clock.PendingFractionalTicks);
 
     /// <summary>
     /// Adds elapsed host time and executes complete ticks until either work
@@ -50,6 +63,12 @@ internal sealed class SimulationLoop
         Func<bool>? canContinue = null)
     {
         ArgumentNullException.ThrowIfNull(executeTick);
+
+        if (_clock.Speed != _measuredSpeed)
+        {
+            _measuredSpeed = _clock.Speed;
+            _speedMeter.Restart();
+        }
 
         var startTimestamp = _timeSource.GetTimestamp();
         try
@@ -137,6 +156,7 @@ internal sealed class SimulationLoop
             tickLimitReached = true;
         if (totalElapsed >= _options.MaxUpdateDuration)
             timeBudgetReached = true;
+        _speedMeter.Record(elapsed, KeptUpTicks);
 
         return Result<SimulationLoopUpdateResult>.Success(
             new SimulationLoopUpdateResult(
@@ -147,8 +167,6 @@ internal sealed class SimulationLoop
                 timeBudgetReached,
                 totalElapsed,
                 _clock.Speed,
-                totalElapsed.Ticks > 0
-                    ? (decimal)ticksExecuted * _clock.Step.Ticks / totalElapsed.Ticks
-                    : null));
+                _speedMeter.Factor));
     }
 }

@@ -167,7 +167,7 @@ public sealed class SimulationLoopTests
     }
 
     [Fact]
-    public void Update_ReportsRequestedAndObservedSimulationSpeed()
+    public void Update_MeasuresSpeedAgainstHostTimeAndNotComputingTime()
     {
         var timeSource = new FakeMonotonicTimeSource();
         var loop = new SimulationLoop(
@@ -186,7 +186,84 @@ public sealed class SimulationLoopTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(SimulationSpeed.Normal, result.Value.RequestedSpeed);
+        Assert.Equal(1m, result.Value.EffectiveSpeedFactor);
+    }
+
+    [Theory]
+    [InlineData(0.25)]
+    [InlineData(1.0)]
+    [InlineData(5.0)]
+    [InlineData(100.0)]
+    public void Update_ReportsTheRequestedSpeedWhileTheLoopKeepsUp(double factor)
+    {
+        var speed = new SimulationSpeed((decimal)factor);
+        var loop = new SimulationLoop(SessionId.New(), new SimulationClock(initialSpeed: speed),
+            timeSource: new FakeMonotonicTimeSource());
+
+        for (var frame = 0; frame < 300; frame++)
+        {
+            var result = loop.Update(TimeSpan.FromMilliseconds(16), _ => Result.Success());
+
+            Assert.False(result.Value.IsBehind);
+            Assert.Equal(speed.Factor, result.Value.EffectiveSpeedFactor);
+        }
+    }
+
+    [Fact]
+    public void Update_ReportsTheSpeedReallyReachedWhenTheLoopIsBehind()
+    {
+        // One tick of 1 s per frame of 20 ms: 50 simulated seconds per second at most.
+        var loop = new SimulationLoop(SessionId.New(),
+            new SimulationClock(initialSpeed: SimulationSpeed.Accelerated),
+            new SimulationLoopOptions(maxTicksPerUpdate: 1),
+            new FakeMonotonicTimeSource());
+
+        SimulationLoopUpdateResult last = default;
+        for (var frame = 0; frame < 100; frame++)
+            last = loop.Update(TimeSpan.FromMilliseconds(20), _ => Result.Success()).Value;
+
+        Assert.True(last.IsBehind);
+        Assert.Equal(SimulationSpeed.Accelerated, last.RequestedSpeed);
+        Assert.Equal(50m, last.EffectiveSpeedFactor);
+    }
+
+    [Fact]
+    public void Update_NeverReportsMoreThanWhatWasSimulatedWhenTicksAreLate()
+    {
+        var loop = new SimulationLoop(SessionId.New(), new SimulationClock(),
+            new SimulationLoopOptions(maxTicksPerUpdate: 2),
+            new FakeMonotonicTimeSource());
+
+        var late = loop.Update(TimeSpan.FromSeconds(5), _ => Result.Success()).Value;
+        var stalled = loop.Update(TimeSpan.FromSeconds(5), _ => Result.Success(), () => false).Value;
+
+        Assert.Equal(0.4m, late.EffectiveSpeedFactor);
+        Assert.Equal(0m, stalled.EffectiveSpeedFactor);
+    }
+
+    [Fact]
+    public void Update_MeasuresANewSpeedWithoutMixingItWithTheOldOne()
+    {
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(SessionId.New(), clock, timeSource: new FakeMonotonicTimeSource());
+        for (var frame = 0; frame < 100; frame++)
+            loop.Update(TimeSpan.FromMilliseconds(16), _ => Result.Success());
+
+        clock.SetSpeed(SimulationSpeed.Accelerated);
+        var result = loop.Update(TimeSpan.FromMilliseconds(16), _ => Result.Success());
+
         Assert.Equal(100m, result.Value.EffectiveSpeedFactor);
+    }
+
+    [Fact]
+    public void Update_ReportsNoSpeedBeforeAnyHostTime()
+    {
+        var loop = new SimulationLoop(SessionId.New(), new SimulationClock(),
+            timeSource: new FakeMonotonicTimeSource());
+
+        var result = loop.Update(TimeSpan.Zero, _ => Result.Success());
+
+        Assert.Null(result.Value.EffectiveSpeedFactor);
     }
 
     [Fact]
