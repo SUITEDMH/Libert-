@@ -362,4 +362,6 @@ Aucun de ces éléments ne doit être supposé implémenté du seul fait de la v
 5. Contrats de capture/restauration et intégration au store.
 6. Tests d'intégration de bout en bout et documentation des limites.
 
+Dans les branches, les commits et les pull requests, « SES-00n » désigne l'étape n.
+
 Chaque incrément doit inclure ses tests automatisés et être livré par pull request. La validation de l'architecture ne remplace ni compilation, ni tests, ni revue de code.
