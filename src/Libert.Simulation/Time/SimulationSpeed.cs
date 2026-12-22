@@ -6,8 +6,6 @@ namespace Libert.Simulation.Time;
 /// </summary>
 public readonly record struct SimulationSpeed
 {
-    public const decimal MaximumFactor = 100m;
-
     public decimal Factor { get; }
 
     public static SimulationSpeed Paused { get; } = new(0m);
@@ -19,10 +17,9 @@ public readonly record struct SimulationSpeed
 
     public SimulationSpeed(decimal factor)
     {
-        if (factor < 0m || factor > MaximumFactor)
+        if (factor < 0m)
             throw new ArgumentOutOfRangeException(
-                nameof(factor),
-                $"Simulation speed must be between 0 and {MaximumFactor}.");
+                nameof(factor), "Simulation speed cannot be negative.");
 
         Factor = factor;
     }
