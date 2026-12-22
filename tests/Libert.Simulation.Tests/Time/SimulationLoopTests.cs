@@ -1,6 +1,7 @@
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Time;
+using Libert.Simulation.Systems;
 using Libert.Simulation.Time;
 
 namespace Libert.Simulation.Tests.Time;
@@ -154,6 +155,22 @@ public sealed class SimulationLoopTests
         Assert.False(result.Value.IsBehind);
         Assert.Equal(TimeSpan.FromMilliseconds(500).Ticks,
             result.Value.PendingDuration.Ticks);
+    }
+
+    [Fact]
+    public void Update_TickExceptionDoesNotCommitTimeOrTickIndex()
+    {
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(SessionId.New(), clock);
+
+        var result = loop.Update(TimeSpan.FromSeconds(1),
+            _ => throw new InvalidOperationException("Unexpected tick exception."));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("simulation_loop.tick_exception", result.Error?.Code);
+        Assert.Equal(SimulationInstant.Zero, clock.CurrentInstant);
+        Assert.Equal(TimeSpan.TicksPerSecond, clock.PendingDuration.Ticks);
+        Assert.Equal(0, loop.NextTickIndex);
     }
 
     [Fact]
