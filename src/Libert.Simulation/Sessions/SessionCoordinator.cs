@@ -2,22 +2,26 @@ using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Systems;
+using Libert.Simulation.Time;
 
 namespace Libert.Simulation.Sessions;
 
 /// <summary>
-/// Coordinates the lifecycle of one simulation session. Tick execution remains synchronous;
-/// lifecycle operations are serialized and never recreate systems when a session is resumed.
+/// Coordinates the lifecycle and time progression of one simulation session.
+/// Tick execution remains synchronous; lifecycle operations are serialized and
+/// never recreate systems when a session is resumed.
 /// </summary>
 public sealed class SessionCoordinator
 {
     private readonly SimulationScheduler _scheduler;
+    private readonly SimulationLoop _loop;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _sync = new();
     private SessionState _state = SessionState.Created;
     private Error? _failureReason;
 
     public SessionId Id { get; }
+    public SimulationClock Clock { get; }
 
     public SessionState State
     {
@@ -37,13 +41,20 @@ public sealed class SessionCoordinator
         }
     }
 
-    public SessionCoordinator(SessionId id, SimulationScheduler scheduler)
+    public SessionCoordinator(
+        SessionId id,
+        SimulationScheduler scheduler,
+        SimulationClock? clock = null,
+        SimulationLoopOptions? loopOptions = null,
+        IMonotonicTimeSource? timeSource = null)
     {
         if (id.IsEmpty)
             throw new ArgumentException("A non-empty session ID is required.", nameof(id));
 
         Id = id;
         _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
+        Clock = clock ?? new SimulationClock();
+        _loop = new SimulationLoop(id, Clock, loopOptions, timeSource);
     }
 
     public async ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
@@ -139,9 +150,36 @@ public sealed class SessionCoordinator
     }
 
     /// <summary>
-    /// Executes one scheduler step only while the session is running.
-    /// A critical-system failure faults the session; secondary failures remain isolated
-    /// according to the scheduler's dependency policy.
+    /// Feeds monotonic elapsed time to the session loop. The host must reset
+    /// its elapsed-time baseline across pause/resume so paused wall time is excluded.
+    /// Lifecycle changes wait until this update reaches its next safe boundary.
+    /// </summary>
+    public Result<SimulationLoopUpdateResult> Update(TimeSpan elapsed)
+    {
+        lock (_sync)
+        {
+            if (_state != SessionState.Running)
+                return Result<SimulationLoopUpdateResult>.Failure(
+                    new Error("session.not_running",
+                        "A simulation loop update requires a running session.",
+                        ErrorSeverity.Warning));
+
+            return _loop.Update(elapsed, context =>
+            {
+                var tickResult = ExecuteTick(context);
+                return tickResult.IsSuccess
+                    ? Result.Success()
+                    : Result.Failure(tickResult.Error
+                        ?? new Error("session.tick_failed",
+                            "The session tick did not complete successfully.",
+                            ErrorSeverity.Critical));
+            });
+        }
+    }
+
+    /// <summary>
+    /// Executes one scheduler step. Normal host-driven progression should use
+    /// Update so the clock and tick index are committed together.
     /// </summary>
     public Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTick(
         in SimulationStepContext context)
