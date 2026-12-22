@@ -57,10 +57,20 @@ internal sealed class TestDatabase : IAsyncDisposable
         => new(id ?? SnapshotId.New(), sessionId ?? SessionId.New(), kind, formatVersion,
             new SimulationInstant(instant), DateTimeOffset.UtcNow, payloadJson);
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        if (Directory.Exists(Folder))
-            Directory.Delete(Folder, recursive: true);
-        return ValueTask.CompletedTask;
+        for (var attempt = 1; Directory.Exists(Folder); attempt++)
+        {
+            try
+            {
+                Directory.Delete(Folder, recursive: true);
+            }
+            catch (Exception exception) when (
+                attempt < 20 && exception is IOException or UnauthorizedAccessException)
+            {
+                // On Windows, an antivirus can keep a new file open for a moment.
+                await Task.Delay(100);
+            }
+        }
     }
 }

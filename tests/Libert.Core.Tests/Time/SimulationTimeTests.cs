@@ -20,6 +20,13 @@ public sealed class SimulationTimeTests
     }
 
     [Fact]
+    public void AddingPastTheLastInstant_IsRejectedInsteadOfGoingBackInTime()
+    {
+        Assert.Throws<OverflowException>(
+            () => _ = new SimulationInstant(long.MaxValue) + new SimulationDuration(1));
+    }
+
+    [Fact]
     public void SubtractingEarlierInstant_ReturnsDuration()
     {
         var result = new SimulationInstant(20) - new SimulationInstant(5);

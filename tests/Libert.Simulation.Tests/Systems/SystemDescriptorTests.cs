@@ -46,6 +46,10 @@ public sealed class SystemDescriptorTests
             new SystemDescriptor(id, 1, (SimulationPhase)7, SystemPriority.Normal, SimulationDuration.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, (SystemPriority)4, SimulationDuration.Zero));
+        Assert.Throws<ArgumentException>(() =>
+            new SystemDescriptor(default, 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal, SimulationDuration.Zero));
+        Assert.Throws<ArgumentException>(() =>
+            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal, SimulationDuration.Zero, [default]));
     }
 
     [Fact]

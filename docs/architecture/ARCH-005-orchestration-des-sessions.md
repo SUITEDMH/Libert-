@@ -179,6 +179,7 @@ Le moteur place la demande en attente, termine le tick en cours, puis capture un
 - instant de simulation et index du dernier tick terminé ;
 - état du cycle de vie et paramètres de simulation nécessaires ;
 - état sérialisé de chaque système participant ;
+- fin du dernier passage et prochaine échéance de chaque système à intervalle, sans quoi ils s'exécuteraient tous au premier tick après un chargement (§6.1) ;
 - états des générateurs aléatoires contrôlés ;
 - identifiants et versions des contenus utilisés ;
 - version du format de snapshot et métadonnées de compatibilité.
@@ -235,7 +236,7 @@ La restauration s'effectue en deux phases, sans exposer de session Running avant
 2. Vérifier les versions du format, du moteur, des systèmes et des contenus.
 3. Appliquer uniquement des migrations explicites et testées ; refuser les versions inconnues ou incompatibles.
 4. Construire un contexte de session isolé.
-5. Restaurer l'instant monotone, l'index du tick, les paramètres de vitesse (sans compter le temps passé hors ligne), les états des générateurs aléatoires et les données sérialisées des systèmes.
+5. Restaurer l'instant monotone, l'index du tick, les paramètres de vitesse (sans compter le temps passé hors ligne), les passages et échéances des systèmes à intervalle, les états des générateurs aléatoires et les données sérialisées des systèmes.
 6. Valider les dépendances et la cohérence croisée des états.
 
 Aucune progression de simulation n'est permise pendant cette phase. En cas d'échec, le contexte préparé est abandonné et le snapshot source reste intact.

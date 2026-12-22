@@ -80,6 +80,7 @@ public sealed class SchedulerInitializationTests
         Assert.Equal(3, scheduler.Failures.Count);
         Assert.Equal(failure, scheduler.Failures[weather.Id]);
         Assert.Equal("scheduler.dependency_lost", scheduler.Failures[crops.Id].Code);
+        Assert.Equal(ErrorSeverity.Error, scheduler.Failures[crops.Id].Severity);
         Assert.Contains(failure.Message, scheduler.Failures[market.Id].Message);
     }
 
@@ -146,6 +147,27 @@ public sealed class SchedulerInitializationTests
         Assert.True((await scheduler.StopAsync()).IsSuccess);
         Assert.Equal((1, 1, 0), (ready.StopCount, interrupted.StopCount, following.StopCount));
         Assert.Equal(SystemLifecycleState.Stopped, scheduler.States[interrupted.Id]);
+    }
+
+    [Fact]
+    public async Task CancellationIgnoredByASystem_StillPreventsTheNextOnesFromStarting()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var first = new FakeSystem("test.a-first")
+        {
+            OnInitialize = _ =>
+            {
+                cancellation.Cancel();
+                return ValueTask.FromResult(Result.Success());
+            }
+        };
+        var second = new FakeSystem("test.b-second");
+        var scheduler = CreateScheduler(first, second);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await scheduler.InitializeAsync(cancellation.Token));
+
+        Assert.Equal((1, 0), (first.InitializeCount, second.InitializeCount));
     }
 
     [Fact]

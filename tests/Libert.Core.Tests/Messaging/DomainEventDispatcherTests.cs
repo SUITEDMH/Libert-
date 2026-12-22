@@ -94,6 +94,19 @@ public sealed class DomainEventDispatcherTests
     }
 
     [Fact]
+    public void DispatchPending_RefusesANestedCallAndStaysUsable()
+    {
+        var dispatcher = new DomainEventDispatcher();
+        dispatcher.Subscribe<TestDomainEvent>("nested", 0, _ => dispatcher.DispatchPending());
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            dispatcher.Publish(CreateEvent());
+            Assert.IsType<InvalidOperationException>(Assert.Single(dispatcher.DispatchPending()).Exception);
+        }
+    }
+
+    [Fact]
     public void DisposeSubscription_DuringADispatchAppliesToTheCurrentEvent()
     {
         var dispatcher = new DomainEventDispatcher();

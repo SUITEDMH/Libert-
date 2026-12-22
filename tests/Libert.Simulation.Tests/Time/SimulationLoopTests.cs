@@ -228,6 +228,22 @@ public sealed class SimulationLoopTests
     }
 
     [Fact]
+    public void Update_AveragesTheSpeedOverMoreThanTheLastFrames()
+    {
+        var loop = new SimulationLoop(SessionId.New(),
+            new SimulationClock(initialSpeed: SimulationSpeed.Accelerated),
+            new SimulationLoopOptions(maxTicksPerUpdate: 1),
+            new FakeMonotonicTimeSource());
+        for (var frame = 0; frame < 100; frame++)
+            loop.Update(TimeSpan.FromMilliseconds(20), _ => Result.Success());
+
+        var stalled = loop.Update(TimeSpan.FromMilliseconds(20), _ => Result.Success(), () => false).Value;
+
+        // One frame without a tick must not halve a speed of 50.
+        Assert.InRange(stalled.EffectiveSpeedFactor!.Value, 47m, 49.9m);
+    }
+
+    [Fact]
     public void Update_NeverReportsMoreThanWhatWasSimulatedWhenTicksAreLate()
     {
         var loop = new SimulationLoop(SessionId.New(), new SimulationClock(),

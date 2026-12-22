@@ -33,6 +33,21 @@ public sealed class DatabaseMigrationTests
 
         Assert.Equal((long)SqliteSessionSnapshotStore.CurrentDatabaseVersion,
             database.Query("PRAGMA user_version;"));
+        Assert.Equal("wal", database.Query("PRAGMA journal_mode;"));
+    }
+
+    [Fact]
+    public async Task UnreadableFile_IsAnExplicitFailure()
+    {
+        await using var database = new TestDatabase();
+        Directory.CreateDirectory(database.Folder);
+        await File.WriteAllTextAsync(database.Path, new string('x', 5000));
+        await using var damaged = new SqliteSessionSnapshotStore(database.Path);
+        await using var folder = new SqliteSessionSnapshotStore(database.Folder);
+
+        Assert.Equal("persistence.database_initialize_failed", (await damaged.InitializeAsync()).Error?.Code);
+        Assert.Equal("persistence.database_initialize_failed", (await folder.InitializeAsync()).Error?.Code);
+        Assert.Equal(new string('x', 5000), await File.ReadAllTextAsync(database.Path));
     }
 
     [Fact]
