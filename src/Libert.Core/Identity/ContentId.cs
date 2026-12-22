@@ -1,8 +1,12 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Libert.Core.Identity;
 
 /// <summary>
 /// Identifies a versioned content definition independently from runtime entities.
 /// </summary>
+[JsonConverter(typeof(ContentIdJsonConverter))]
 public readonly record struct ContentId
 {
     public string Value { get; }
@@ -61,4 +65,22 @@ public readonly record struct ContentId
                 nameof(value));
 
     public override string ToString() => Value ?? string.Empty;
+}
+
+/// <summary>
+/// Stores a content ID as text. Without it, reading JSON gives an empty ID and no error.
+/// </summary>
+public sealed class ContentIdJsonConverter : JsonConverter<ContentId>
+{
+    public override ContentId Read(
+        ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => reader.TokenType == JsonTokenType.String
+            && ContentId.TryParse(reader.GetString(), out var contentId)
+                ? contentId
+                : throw new JsonException("A valid content ID is required.");
+
+    public override void Write(
+        Utf8JsonWriter writer, ContentId value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value
+            ?? throw new JsonException("An empty content ID cannot be written."));
 }
