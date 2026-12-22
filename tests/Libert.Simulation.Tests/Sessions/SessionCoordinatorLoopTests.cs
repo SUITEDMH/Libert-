@@ -59,7 +59,7 @@ public sealed class SessionCoordinatorLoopTests
 
         Assert.True(afterResume.IsSuccess);
         Assert.Equal(1, afterResume.Value.TicksExecuted);
-        Assert.Equal(1, system.Contexts.Count);
+        Assert.Single(system.Contexts);
         Assert.Equal(0, system.Contexts[0].TickIndex);
     }
 
