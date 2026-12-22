@@ -56,6 +56,12 @@ Le format initial vaut 1. Une version inconnue est refusée ; aucune conversion 
 
 Un contenu qui n'est pas un objet JSON valide est refusé à l'écriture et à la lecture. Ce contrôle est fait par le store, en arrière-plan, car il prend plusieurs images pour un gros contenu.
 
+Les types de sauvegarde sont :
+
+- `Manual` : demandée par le joueur ;
+- `Automatic` : faite par le jeu, y compris avant un arrêt (ARCH-005 §7.2) ;
+- `Decisive` : faite avant un événement décisif.
+
 Seules les sauvegardes automatiques sont limitées : le store garde les plus récentes de chaque session (5 par défaut, réglable) et supprime les autres dans la même transaction. Il ne supprime jamais une sauvegarde manuelle ou décisive.
 
 ## 4. Schéma SQLite

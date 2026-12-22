@@ -6,7 +6,7 @@ Libert- est un jeu de simulation ambitieux, modulaire et extensible. Le joueur s
 
 ## État du projet
 
-- **Phase :** cadrage et architecture détaillée.
+- **Phase :** réalisation du moteur (cœur, simulation, sauvegarde). Rien n'est encore jouable et le projet Godot n'est pas créé.
 - **Premier terrain de référence :** préhistoire.
 - **Technologie principale :** C# avec Godot .NET.
 - **Outils de création :** Blender et Krita.
@@ -38,19 +38,35 @@ Une fonctionnalité décrite dans la vision ou la documentation n'est pas réput
 - [Organisation Git et contributions](CONTRIBUTING.md)
 - [Feuille de route](docs/ROADMAP.md)
 
+## Compiler et tester
+
+Le SDK .NET 10 est nécessaire, même si une version plus récente est installée. Sous Windows :
+
+```powershell
+winget install Microsoft.DotNet.SDK.10
+```
+
+Depuis la racine du dépôt :
+
+```powershell
+dotnet test
+dotnet test -c Release
+```
+
+Chaque PR est aussi compilée et testée par GitHub sous Windows et Linux.
+
 ## Organisation du dépôt
 
 ```text
-docs/           Documentation, architecture, décisions et gouvernance
-src/            Code source C# et projets Godot
-content/        Contenus configurables du jeu
-assets/         Ressources graphiques, audio et autres médias
-tests/          Tests automatisés
-tools/          Outils internes et scripts de production
-.github/        Workflows, modèles et automatisations GitHub
+docs/                     Documentation, architecture, décisions et gouvernance
+src/Libert.Core/          Identifiants, résultats, temps simulé et événements
+src/Libert.Simulation/    Systèmes, ordonnanceur, horloge et session
+src/Libert.Persistence/   Sauvegardes SQLite
+tests/                    Tests automatisés, un projet par bibliothèque
+.github/                  Vérification automatique des PR
 ```
 
-Les répertoires de code et de contenu seront enrichis au fur et à mesure de la validation de l'architecture détaillée.
+Les dossiers `content/` (contenus configurables), `assets/` (graphismes et sons) et `tools/` (outils internes) seront créés quand ils auront un premier contenu.
 
 ## Statut des décisions
 

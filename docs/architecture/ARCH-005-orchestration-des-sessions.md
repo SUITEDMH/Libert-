@@ -69,7 +69,11 @@ Les transitions doivent être centralisées et validées. Toute transition illé
 - Faulted → Stopping pour nettoyage contrôlé
 - Stopped est terminal
 
-Une pause conserve les systèmes et leur état en mémoire. La reprise ne réinitialise pas les systèmes. Un arrêt est définitif : une session Stopped ne redémarre pas. Pour rejouer, il faut créer une nouvelle session ou restaurer un snapshot.
+Une pause conserve les systèmes et leur état en mémoire. La reprise ne réinitialise pas les systèmes.
+
+Un système peut demander une pause pendant un tick, par exemple lors d'un événement grave : ce tick se termine, aucun autre ne commence et le temps restant est conservé. Il ne peut demander ni arrêt ni nouveau tick, car la fin du tick en cours serait perdue.
+
+Un arrêt est définitif : une session Stopped ne redémarre pas. Pour rejouer, il faut créer une nouvelle session ou restaurer un snapshot.
 
 ### 3.3 Responsabilités de l'orchestrateur
 
@@ -82,7 +86,7 @@ Le coordinateur de session :
 - coordonne les demandes de sauvegarde aux frontières de ticks ;
 - expose un état observable et une trace des transitions.
 
-L'arrêt appelle les systèmes dans l'ordre inverse de leur initialisation, conformément au contrat du scheduler. Les erreurs de nettoyage sont toutes journalisées ; elles ne doivent pas empêcher les autres systèmes d'être arrêtés.
+L'arrêt appelle les systèmes dans l'ordre inverse de leur initialisation, conformément au contrat du scheduler. Les erreurs de nettoyage sont toutes journalisées ; elles ne doivent pas empêcher les autres systèmes d'être arrêtés. Un arrêt raté peut être redemandé : seuls les systèmes qui ne sont pas encore arrêtés sont repris, et la cause de la première panne reste affichée.
 
 ## 4. Temps et horloge
 
@@ -128,7 +132,7 @@ Règles :
 - le facteur demandé et le débit réellement obtenu sont deux mesures distinctes ;
 - le moteur ne doit jamais déclarer avoir exécuté un temps simulé dont les ticks n'ont pas été effectivement terminés.
 
-Le débit effectif peut être inférieur au facteur demandé lorsque la capacité de calcul est insuffisante. Cette dégradation doit être mesurée et signalée à l'hôte, sans falsifier l'instant de simulation.
+Le débit effectif peut être inférieur au facteur demandé lorsque la capacité de calcul est insuffisante. Cette dégradation doit être mesurée et signalée à l'hôte, sans falsifier l'instant de simulation. Le débit effectif est le temps simulé divisé par le temps réel transmis par l'hôte, mesuré sur la dernière seconde environ.
 
 ## 6. Tick fixe, accumulateur et rattrapage
 

@@ -49,6 +49,8 @@ Non inclus :
 
 Le SDK .NET 11 déjà présent sur le poste de référence ne doit pas être désinstallé. Le SDK .NET 10 doit être installé côte à côte. La présence d'un SDK ne prouve pas que la compilation a réussi : celle-ci devra être exécutée et enregistrée dans la CI.
 
+`global.json` impose le SDK .NET 10 quand plusieurs SDK sont installés. La CI (`.github/workflows/ci.yml`) compile et teste chaque PR sous Windows et Linux, en Debug et en Release.
+
 Les bibliothèques Core et Simulation ne référencent aucun paquet Godot, SQLite, moteur de rendu ou interface utilisateur.
 
 ## 3. Dépendances de projets
@@ -133,7 +135,8 @@ Règles de validation initiales :
 - segments séparés par des points ;
 - caractères autorisés dans un segment : `a-z`, `0-9`, `_` et `-` ;
 - aucune espace ni normalisation implicite silencieuse ;
-- version du contenu portée séparément par une valeur entière positive.
+- version du contenu portée séparément par une valeur entière positive ;
+- en JSON, la clé est écrite comme un texte, et une clé invalide est refusée à la lecture.
 
 Exemples : `prehistoire.item.flint_knife`, `common.disease.infection`.
 
@@ -349,6 +352,8 @@ public interface ISimulationSystem
 `SystemExecutionResult` est un résultat d'exécution de tick, distinct du `Result` métier : il indique notamment succès, travail différé, désactivation demandée ou échec attendu. Les exceptions inattendues sont interceptées par l'ordonnanceur, journalisées et conduisent à la politique d'isolation prévue.
 
 Les contextes exposent seulement les services explicitement autorisés. Ils ne donnent pas un accès global à tous les modules.
+
+Écarts actuels du code : `InitializeAsync` ne reçoit pas encore de contexte, faute de services à exposer, et `StopAsync` renvoie un `Result` pour signaler un nettoyage raté. `StopAsync` est appelée pour chaque système dont l'initialisation a commencé, même si elle a échoué ou a été annulée.
 
 ### 5.4 Ordonnanceur
 
