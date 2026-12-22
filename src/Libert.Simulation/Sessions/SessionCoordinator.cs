@@ -70,17 +70,15 @@ public sealed class SessionCoordinator
             }
             catch (OperationCanceledException exception)
             {
-                var error = new Error("session.initialization_cancelled",
-                    $"Session initialization was cancelled: {exception.Message}",
-                    ErrorSeverity.Warning);
+                var error = Error.FromException("session.initialization_cancelled",
+                    "Session initialization was cancelled", ErrorSeverity.Warning, exception);
                 Fault(error);
                 return await CleanupAfterInitializationFailureAsync(error).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
-                var error = new Error("session.initialization_exception",
-                    $"Session initialization failed unexpectedly: {exception.Message}",
-                    ErrorSeverity.Critical);
+                var error = Error.FromException("session.initialization_exception",
+                    "Session initialization failed unexpectedly", ErrorSeverity.Critical, exception);
                 Fault(error);
                 return await CleanupAfterInitializationFailureAsync(error).ConfigureAwait(false);
             }
@@ -195,9 +193,8 @@ public sealed class SessionCoordinator
             catch (Exception exception)
             {
                 updateResult = Result<SimulationLoopUpdateResult>.Failure(
-                    new Error("session.loop_exception",
-                        $"The simulation loop failed unexpectedly: {exception.Message}",
-                        ErrorSeverity.Critical));
+                    Error.FromException("session.loop_exception",
+                        "The simulation loop failed unexpectedly", ErrorSeverity.Critical, exception));
             }
 
             // A failed tick has already faulted the session with its own reason.
@@ -247,9 +244,8 @@ public sealed class SessionCoordinator
         }
         catch (Exception exception)
         {
-            var error = new Error("session.tick_exception",
-                $"The simulation tick failed unexpectedly: {exception.Message}",
-                ErrorSeverity.Critical);
+            var error = Error.FromException("session.tick_exception",
+                "The simulation tick failed unexpectedly", ErrorSeverity.Critical, exception);
             Fault(error);
             return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(error);
         }
@@ -299,9 +295,8 @@ public sealed class SessionCoordinator
             }
             catch (Exception exception)
             {
-                result = Result.Failure(new Error("session.stop_exception",
-                    $"Session shutdown failed unexpectedly: {exception.Message}",
-                    ErrorSeverity.Critical));
+                result = Result.Failure(Error.FromException("session.stop_exception",
+                    "Session shutdown failed unexpectedly", ErrorSeverity.Critical, exception));
             }
 
             lock (_sync)
@@ -348,10 +343,9 @@ public sealed class SessionCoordinator
         }
         catch (Exception exception)
         {
-            cleanupResult = Result.Failure(new Error(
+            cleanupResult = Result.Failure(Error.FromException(
                 "session.initialization_cleanup_exception",
-                $"Cleanup threw unexpectedly: {exception.Message}",
-                ErrorSeverity.Critical));
+                "Cleanup threw unexpectedly", ErrorSeverity.Critical, exception));
         }
 
         if (cleanupResult.IsSuccess)
@@ -360,11 +354,10 @@ public sealed class SessionCoordinator
         var cleanupError = cleanupResult.Error
             ?? new Error("session.initialization_cleanup_failed",
                 "Cleanup failed without providing an error.", ErrorSeverity.Critical);
-        var combinedError = new Error(
+        var combinedError = Error.Combine(
             "session.initialization_cleanup_failed",
-            $"Initialization failed ({initializationError.Code}): {initializationError.Message} " +
-            $"Cleanup also failed ({cleanupError.Code}): {cleanupError.Message}",
-            ErrorSeverity.Critical);
+            "Initialization failed, then cleanup failed too",
+            ErrorSeverity.Critical, initializationError, cleanupError);
 
         lock (_sync)
             _failureReason = combinedError;

@@ -65,8 +65,8 @@ public sealed class SimulationScheduler
             }
             catch (Exception exception)
             {
-                result = Result.Failure(new Error("scheduler.initialization_exception",
-                    $"System '{id}' threw during initialization: {exception.Message}", ErrorSeverity.Error));
+                result = Result.Failure(Error.FromException("scheduler.initialization_exception",
+                    $"System '{id}' threw during initialization", ErrorSeverity.Error, exception));
             }
 
             if (!result.IsSuccess)
@@ -111,10 +111,9 @@ public sealed class SimulationScheduler
             }
             catch (Exception exception)
             {
-                result = SystemExecutionResult.Failed(new Error(
+                result = SystemExecutionResult.Failed(Error.FromException(
                     "scheduler.execution_exception",
-                    $"System '{id}' threw during execution: {exception.Message}",
-                    ErrorSeverity.Error));
+                    $"System '{id}' threw during execution", ErrorSeverity.Error, exception));
             }
 
             if (result.Status == SystemExecutionStatus.Failed)
@@ -136,7 +135,7 @@ public sealed class SimulationScheduler
         if (_stopped)
             return Result.Success();
 
-        Error? firstError = null;
+        var errors = new List<Error>();
         for (var index = _executionOrder.Count - 1; index >= 0; index--)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -157,12 +156,12 @@ public sealed class SimulationScheduler
             }
             catch (Exception exception)
             {
-                result = Result.Failure(new Error("scheduler.stop_exception",
-                    $"System '{id}' threw during shutdown: {exception.Message}", ErrorSeverity.Error));
+                result = Result.Failure(Error.FromException("scheduler.stop_exception",
+                    $"System '{id}' threw during shutdown", ErrorSeverity.Error, exception));
             }
 
             if (!result.IsSuccess)
-                firstError ??= result.Error ?? InvalidResult(id);
+                errors.Add(result.Error ?? InvalidResult(id));
 
             SetState(id, result.IsSuccess
                 ? SystemLifecycleState.Stopped
@@ -170,7 +169,13 @@ public sealed class SimulationScheduler
         }
 
         _stopped = true;
-        return firstError is null ? Result.Success() : Result.Failure(firstError);
+        return errors.Count switch
+        {
+            0 => Result.Success(),
+            1 => Result.Failure(errors[0]),
+            _ => Result.Failure(Error.Combine("scheduler.stop_failed",
+                $"{errors.Count} systems failed to stop", ErrorSeverity.Error, errors))
+        };
     }
 
     private void SetState(ContentId id, SystemLifecycleState next)

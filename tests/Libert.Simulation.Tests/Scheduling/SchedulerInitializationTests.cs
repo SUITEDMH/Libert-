@@ -38,6 +38,24 @@ public sealed class SchedulerInitializationTests
         Assert.Equal(SystemLifecycleState.Faulted, scheduler.States[system.Id]);
     }
 
+    [Fact]
+    public async Task Exception_KeepsItsTypeAndLocation()
+    {
+        var system = new FakeSystem("test.throwing", isCritical: true)
+        {
+            OnInitialize = _ => throw new InvalidOperationException("Boom.")
+        };
+        var scheduler = CreateScheduler(system);
+
+        var error = (await scheduler.InitializeAsync()).Error;
+
+        Assert.Equal("scheduler.initialization_exception", error?.Code);
+        Assert.Contains("test.throwing", error?.Message);
+        Assert.Contains("Boom.", error?.Message);
+        Assert.Contains(nameof(InvalidOperationException), error?.Details);
+        Assert.Contains(nameof(SchedulerInitializationTests), error?.Details);
+    }
+
     private static SimulationScheduler CreateScheduler(params FakeSystem[] systems)
     {
         var scheduler = new SimulationScheduler();

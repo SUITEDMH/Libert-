@@ -74,6 +74,29 @@ public sealed class SimulationSchedulerTests
     }
 
     [Fact]
+    public async Task ThrowingSystem_IsFaultedAndTheExceptionIsKept()
+    {
+        var scheduler = new SimulationScheduler();
+        var calls = new List<string>();
+        var throwing = CreateSystem("test.a-throwing", SimulationPhase.ScheduledSystems, 0, calls,
+            execute: _ => throw new InvalidOperationException("Boom."));
+        var following = CreateSystem("test.b-following", SimulationPhase.ScheduledSystems, 0, calls);
+        scheduler.Register(throwing);
+        scheduler.Register(following);
+        Assert.True((await scheduler.InitializeAsync()).IsSuccess);
+        calls.Clear();
+
+        var records = scheduler.Execute(Context(0));
+
+        Assert.Equal(["test.a-throwing", "test.b-following"], calls);
+        Assert.Equal(SystemLifecycleState.Faulted, scheduler.States[throwing.Descriptor.Id]);
+        var error = records[0].Result.Error;
+        Assert.Equal("scheduler.execution_exception", error?.Code);
+        Assert.Contains("Boom.", error?.Message);
+        Assert.Contains(nameof(InvalidOperationException), error?.Details);
+    }
+
+    [Fact]
     public async Task Initialize_RejectsMissingDependency()
     {
         var scheduler = new SimulationScheduler();

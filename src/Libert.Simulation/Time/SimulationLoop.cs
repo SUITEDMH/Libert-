@@ -77,10 +77,10 @@ internal sealed class SimulationLoop
         }
         catch (OverflowException exception)
         {
-            return Result<SimulationLoopUpdateResult>.Failure(new Error(
+            return Result<SimulationLoopUpdateResult>.Failure(Error.FromException(
                 "simulation_loop.time_overflow",
-                $"The simulation clock cannot accept the elapsed duration: {exception.Message}",
-                ErrorSeverity.Critical));
+                "The simulation clock cannot accept the elapsed duration",
+                ErrorSeverity.Critical, exception));
         }
 
         var ticksExecuted = 0;
@@ -122,10 +122,9 @@ internal sealed class SimulationLoop
             }
             catch (Exception exception)
             {
-                return Result<SimulationLoopUpdateResult>.Failure(new Error(
+                return Result<SimulationLoopUpdateResult>.Failure(Error.FromException(
                     "simulation_loop.tick_exception",
-                    $"Tick execution threw unexpectedly: {exception.Message}",
-                    ErrorSeverity.Critical));
+                    "Tick execution threw unexpectedly", ErrorSeverity.Critical, exception));
             }
 
             if (!execution.IsSuccess)
