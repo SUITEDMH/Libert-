@@ -3,6 +3,7 @@ using Libert.Core.Time;
 using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
+using Xunit;
 
 namespace Libert.Persistence.Tests;
 
