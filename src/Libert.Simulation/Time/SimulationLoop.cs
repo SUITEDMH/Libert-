@@ -41,10 +41,13 @@ public sealed class SimulationLoop
     /// <summary>
     /// Adds elapsed host time and executes complete ticks until either work
     /// limit is reached. A failed tick is not committed and stops this update.
+    /// <paramref name="canContinue"/> is asked before each tick; when it returns
+    /// false, the update ends normally and the remaining time stays pending.
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(
         TimeSpan elapsed,
-        Func<SimulationStepContext, Result> executeTick)
+        Func<SimulationStepContext, Result> executeTick,
+        Func<bool>? canContinue = null)
     {
         ArgumentNullException.ThrowIfNull(executeTick);
 
@@ -65,7 +68,8 @@ public sealed class SimulationLoop
         var timeBudgetReached = false;
         var tickLimitReached = false;
 
-        while (_clock.CanCompleteTick && _clock.Speed.Factor > 0m)
+        while (_clock.CanCompleteTick && _clock.Speed.Factor > 0m
+            && canContinue?.Invoke() != false)
         {
             var elapsedWork = _timeSource.GetElapsedTime(
                 startTimestamp, _timeSource.GetTimestamp());

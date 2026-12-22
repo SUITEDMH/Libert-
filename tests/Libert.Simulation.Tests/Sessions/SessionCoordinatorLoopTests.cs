@@ -64,6 +64,71 @@ public sealed class SessionCoordinatorLoopTests
     }
 
     [Fact]
+    public async Task Update_PauseRequestedDuringATick_FinishesThatTickAndKeepsTheRest()
+    {
+        SessionCoordinator? coordinator = null;
+        ValueTask<Result> pause = default;
+        var system = new RecordingSystem("test.session-pauses", execute: context =>
+        {
+            if (context.TickIndex == 1)
+                pause = coordinator!.PauseAsync();
+            return SystemExecutionResult.Completed();
+        });
+        coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var paused = coordinator.Update(TimeSpan.FromSeconds(5));
+
+        Assert.True(pause.IsCompleted);
+        Assert.True((await pause).IsSuccess);
+        Assert.True(paused.IsSuccess, paused.Error?.Message);
+        Assert.Equal(2, paused.Value.TicksExecuted);
+        Assert.Equal(SessionState.Paused, coordinator.State);
+        Assert.Null(coordinator.FailureReason);
+        Assert.Equal(2 * TimeSpan.TicksPerSecond, coordinator.Clock.CurrentInstant.Ticks);
+        Assert.Equal(3 * TimeSpan.TicksPerSecond, coordinator.Clock.PendingDuration.Ticks);
+
+        Assert.True((await coordinator.ResumeAsync()).IsSuccess);
+        Assert.True(coordinator.Update(TimeSpan.Zero).IsSuccess);
+
+        Assert.Equal([0, 1, 2, 3, 4], system.Contexts.Select(context => context.TickIndex));
+    }
+
+    [Fact]
+    public async Task Pause_FromASystem_DoesNotWaitForARequestThatIsWaitingForTheTick()
+    {
+        SessionCoordinator? coordinator = null;
+        ValueTask<Result> pause = default;
+        Task<Result>? hostPause = null;
+        var system = new RecordingSystem("test.session-pause-race", execute: _ =>
+        {
+            // The host's request holds the lifecycle gate and waits for this tick.
+            using var hostIsAsking = new ManualResetEventSlim();
+            hostPause = Task.Factory.StartNew(() =>
+            {
+                hostIsAsking.Set();
+                return coordinator!.PauseAsync().AsTask();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+            hostIsAsking.Wait();
+            Thread.Sleep(50);
+
+            pause = coordinator!.PauseAsync();
+            return SystemExecutionResult.Completed();
+        });
+        coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var update = coordinator.Update(TimeSpan.FromSeconds(5));
+
+        Assert.True(pause.IsCompletedSuccessfully);
+        Assert.True((await pause).IsSuccess);
+        Assert.Equal(1, update.Value.TicksExecuted);
+        Assert.Equal(SessionState.Paused, coordinator.State);
+        Assert.Equal("session.invalid_state",
+            (await hostPause!.WaitAsync(TimeSpan.FromSeconds(10))).Error?.Code);
+    }
+
+    [Fact]
     public async Task CriticalTickFailure_FaultsSessionWithoutCommittingClockOrTickIndex()
     {
         var failure = new Error(

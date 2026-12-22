@@ -100,50 +100,56 @@ public sealed class SessionCoordinator
         }
     }
 
-    public async ValueTask<Result> PauseAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Pauses the session once the update in progress has ended. A system may also
+    /// call it during a tick: that tick still completes, and no other one starts.
+    /// </summary>
+    public ValueTask<Result> PauseAsync(CancellationToken cancellationToken = default)
+        => ChangeStateAsync(SessionState.Running, SessionState.Paused,
+            "Only a running session can be paused.", cancellationToken);
+
+    public ValueTask<Result> ResumeAsync(CancellationToken cancellationToken = default)
+        => ChangeStateAsync(SessionState.Paused, SessionState.Running,
+            "Only a paused session can be resumed.", cancellationToken);
+
+    private async ValueTask<Result> ChangeStateAsync(
+        SessionState expected,
+        SessionState next,
+        string refusal,
+        CancellationToken cancellationToken)
     {
+        // The gate may be held by a request that waits for the current tick,
+        // so a system of that tick must not wait for the gate.
+        if (IsCalledDuringTick)
+            return ChangeState();
+
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            lock (_sync)
-            {
-                if (_state != SessionState.Running)
-                    return InvalidState("Only a running session can be paused.");
-
-                TransitionUnsafe(SessionState.Paused);
-                return Result.Success();
-            }
+            return ChangeState();
         }
         finally
         {
             _lifecycleGate.Release();
         }
-    }
 
-    public async ValueTask<Result> ResumeAsync(CancellationToken cancellationToken = default)
-    {
-        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        Result ChangeState()
         {
             lock (_sync)
             {
-                if (_state != SessionState.Paused)
-                    return InvalidState("Only a paused session can be resumed.");
+                if (_state != expected)
+                    return InvalidState(refusal);
 
-                TransitionUnsafe(SessionState.Running);
+                TransitionUnsafe(next);
                 return Result.Success();
             }
-        }
-        finally
-        {
-            _lifecycleGate.Release();
         }
     }
 
     /// <summary>
     /// Feeds monotonic elapsed time to the session loop. The host must reset
     /// its elapsed-time baseline across pause/resume so paused wall time is excluded.
-    /// Lifecycle changes wait until this update reaches its next safe boundary.
+    /// Lifecycle changes asked by other threads wait until this update has ended.
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(TimeSpan elapsed)
     {
@@ -164,7 +170,7 @@ public sealed class SessionCoordinator
                         ?? new Error("session.tick_failed",
                             "The session tick did not complete successfully.",
                             ErrorSeverity.Critical));
-            });
+            }, canContinue: () => _state == SessionState.Running);
 
             if (updateResult.IsFailure && _state == SessionState.Running)
             {
@@ -265,6 +271,12 @@ public sealed class SessionCoordinator
             _lifecycleGate.Release();
         }
     }
+
+    /// <summary>
+    /// True when the caller is a system of the tick in progress: only the thread
+    /// that runs a tick can call this class while owning _sync.
+    /// </summary>
+    private bool IsCalledDuringTick => Monitor.IsEntered(_sync);
 
     private void Fault(Error error)
     {
