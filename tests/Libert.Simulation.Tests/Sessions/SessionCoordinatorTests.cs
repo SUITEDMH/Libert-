@@ -231,6 +231,68 @@ public sealed class SessionCoordinatorTests
         Assert.Equal(1, system.StopCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StopRequestedByASystem_IsRefusedAndTheTickRunsToItsEnd(bool isCriticalAndFails)
+    {
+        SessionCoordinator? coordinator = null;
+        ValueTask<Result> stop = default;
+        var failure = new Error("test.failure", "Failure.", ErrorSeverity.Critical);
+        var stopping = CreateSystem("test.a-stopping", isCritical: isCriticalAndFails, execute: _ =>
+        {
+            stop = coordinator!.StopAsync();
+            return isCriticalAndFails
+                ? SystemExecutionResult.Failed(failure)
+                : SystemExecutionResult.Completed();
+        });
+        var following = CreateSystem("test.b-following");
+        coordinator = CreateCoordinator(stopping, following);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var tick = coordinator.ExecuteTick(Context(coordinator.Id));
+
+        Assert.Equal("session.tick_in_progress", (await stop).Error?.Code);
+        Assert.Equal(0, stopping.StopCount);
+        if (isCriticalAndFails)
+        {
+            Assert.Equal(failure, tick.Error);
+            Assert.Equal(SessionState.Faulted, coordinator.State);
+        }
+        else
+        {
+            Assert.Equal(2, tick.Value.Count);
+            Assert.Equal(1, following.ExecuteCount);
+            Assert.Equal(SessionState.Running, coordinator.State);
+        }
+
+        Assert.True((await coordinator.StopAsync()).IsSuccess);
+        Assert.Equal(1, stopping.StopCount);
+        Assert.Equal(1, following.StopCount);
+    }
+
+    [Fact]
+    public async Task TickRequestedByASystem_IsRefused()
+    {
+        SessionCoordinator? coordinator = null;
+        Error? nestedTick = null;
+        Error? nestedUpdate = null;
+        var system = CreateSystem("test.reentrant", execute: _ =>
+        {
+            nestedTick = coordinator!.ExecuteTick(Context(coordinator.Id)).Error;
+            nestedUpdate = coordinator.Update(TimeSpan.FromSeconds(1)).Error;
+            return SystemExecutionResult.Completed();
+        });
+        coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        Assert.True(coordinator.ExecuteTick(Context(coordinator.Id)).IsSuccess);
+
+        Assert.Equal("session.tick_in_progress", nestedTick?.Code);
+        Assert.Equal("session.tick_in_progress", nestedUpdate?.Code);
+        Assert.Equal(1, system.ExecuteCount);
+    }
+
     [Fact]
     public async Task StateAndFailureReason_AreReadableWhileATickIsRunning()
     {

@@ -153,6 +153,9 @@ public sealed class SessionCoordinator
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(TimeSpan elapsed)
     {
+        if (IsCalledDuringTick)
+            return Result<SimulationLoopUpdateResult>.Failure(TickInProgress());
+
         lock (_sync)
         {
             if (_state != SessionState.Running)
@@ -163,7 +166,7 @@ public sealed class SessionCoordinator
 
             var updateResult = _loop.Update(elapsed, context =>
             {
-                var tickResult = ExecuteTick(context);
+                var tickResult = ExecuteTickUnsafe(in context);
                 return tickResult.IsSuccess
                     ? Result.Success()
                     : Result.Failure(tickResult.Error
@@ -193,42 +196,56 @@ public sealed class SessionCoordinator
     public Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTick(
         in SimulationStepContext context)
     {
+        if (IsCalledDuringTick)
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(TickInProgress());
+
         lock (_sync)
-        {
-            if (_state != SessionState.Running)
-                return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(
-                    new Error("session.not_running",
-                        "A simulation tick can only execute while the session is running.",
-                        ErrorSeverity.Warning));
-
-            if (context.SessionId != Id)
-                return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(
-                    new Error("session.context_mismatch",
-                        "The simulation step context belongs to a different session.",
-                        ErrorSeverity.Error));
-
-            var records = _scheduler.Execute(in context);
-            var criticalFailure = records.FirstOrDefault(record =>
-                record.Result.Status == SystemExecutionStatus.Failed
-                && _scheduler.IsCritical(record.SystemId));
-
-            if (criticalFailure is not null)
-            {
-                var error = criticalFailure.Result.Error
-                    ?? new Error("session.critical_system_failed",
-                        $"Critical system '{criticalFailure.SystemId}' failed.",
-                        ErrorSeverity.Critical);
-                _failureReason = error;
-                TransitionUnsafe(SessionState.Faulted);
-                return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(error);
-            }
-
-            return Result<IReadOnlyList<SystemExecutionRecord>>.Success(records);
-        }
+            return ExecuteTickUnsafe(in context);
     }
 
+    private Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTickUnsafe(
+        in SimulationStepContext context)
+    {
+        if (_state != SessionState.Running)
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(
+                new Error("session.not_running",
+                    "A simulation tick can only execute while the session is running.",
+                    ErrorSeverity.Warning));
+
+        if (context.SessionId != Id)
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(
+                new Error("session.context_mismatch",
+                    "The simulation step context belongs to a different session.",
+                    ErrorSeverity.Error));
+
+        var records = _scheduler.Execute(in context);
+        var criticalFailure = records.FirstOrDefault(record =>
+            record.Result.Status == SystemExecutionStatus.Failed
+            && _scheduler.IsCritical(record.SystemId));
+
+        if (criticalFailure is not null)
+        {
+            var error = criticalFailure.Result.Error
+                ?? new Error("session.critical_system_failed",
+                    $"Critical system '{criticalFailure.SystemId}' failed.",
+                    ErrorSeverity.Critical);
+            _failureReason = error;
+            TransitionUnsafe(SessionState.Faulted);
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(error);
+        }
+
+        return Result<IReadOnlyList<SystemExecutionRecord>>.Success(records);
+    }
+
+    /// <summary>
+    /// Stops the systems and ends the session for good. The host asks for it between
+    /// two updates; a system cannot, because the rest of its tick would be lost.
+    /// </summary>
     public async ValueTask<Result> StopAsync(CancellationToken cancellationToken = default)
     {
+        if (IsCalledDuringTick)
+            return Result.Failure(TickInProgress());
+
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -320,6 +337,11 @@ public sealed class SessionCoordinator
 
         return Result.Failure(combinedError);
     }
+
+    private static Error TickInProgress()
+        => new("session.tick_in_progress",
+            "A system cannot stop the session or run another tick during a tick.",
+            ErrorSeverity.Error);
 
     private Result InvalidState(string message)
         => Result.Failure(new Error("session.invalid_state", message, ErrorSeverity.Warning));
