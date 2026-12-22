@@ -65,7 +65,7 @@ public sealed class SimulationLoop
         var timeBudgetReached = false;
         var tickLimitReached = false;
 
-        while (_clock.CanCompleteTick)
+        while (_clock.CanCompleteTick && _clock.Speed.Factor > 0m)
         {
             var elapsedWork = _timeSource.GetElapsedTime(
                 startTimestamp, _timeSource.GetTimestamp());
