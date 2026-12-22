@@ -4,6 +4,7 @@ using Libert.Core.Time;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Sessions;
 using Libert.Simulation.Systems;
+using Libert.Simulation.Tests.Scheduling;
 
 namespace Libert.Simulation.Tests.Sessions;
 
@@ -249,6 +250,52 @@ public sealed class SessionCoordinatorTests
     }
 
     [Fact]
+    public async Task UnexpectedInitializationException_FaultsTheSessionAndStopsWhatHadStarted()
+    {
+        var isBroken = false;
+        var started = new FakeSystem("test.a-started")
+        {
+            OnInitialize = _ =>
+            {
+                isBroken = true;
+                return ValueTask.FromResult(Result.Success());
+            }
+        };
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(started).IsSuccess);
+        Assert.True(scheduler.Register(new UnreadableSystem("test.b-unreadable", () => isBroken)).IsSuccess);
+        var coordinator = new SessionCoordinator(SessionId.New(), scheduler);
+
+        var result = await coordinator.InitializeAsync();
+
+        Assert.Equal("session.initialization_exception", result.Error?.Code);
+        Assert.Equal(result.Error, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+        Assert.Equal(1, started.StopCount);
+    }
+
+    [Fact]
+    public async Task Pause_RequestedDuringInitialization_IsAppliedOnceTheSessionRuns()
+    {
+        var loading = new TaskCompletionSource<Result>();
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(new FakeSystem("test.loading")
+        {
+            OnInitialize = _ => new ValueTask<Result>(loading.Task)
+        }).IsSuccess);
+        var coordinator = new SessionCoordinator(SessionId.New(), scheduler);
+
+        var initialization = coordinator.InitializeAsync().AsTask();
+        var pause = coordinator.PauseAsync().AsTask();
+        Assert.False(pause.IsCompleted);
+        loading.SetResult(Result.Success());
+
+        Assert.True((await initialization).IsSuccess);
+        Assert.True((await pause).IsSuccess);
+        Assert.Equal(SessionState.Paused, coordinator.State);
+    }
+
+    [Fact]
     public async Task FailedStop_KeepsTheOriginalFailureAndCanBeRetried()
     {
         var failure = new Error("test.failure", "Failure.", ErrorSeverity.Critical);
@@ -453,6 +500,24 @@ public sealed class SessionCoordinatorTests
             execute,
             initialize,
             stop);
+
+    /// <summary>Throws outside the methods whose exceptions the scheduler converts.</summary>
+    private sealed class UnreadableSystem(string id, Func<bool> isBroken) : ISimulationSystem
+    {
+        private readonly FakeSystem _inner = new(id);
+
+        public SystemDescriptor Descriptor
+            => isBroken() ? throw new InvalidOperationException("Broken.") : _inner.Descriptor;
+
+        public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
+            => _inner.InitializeAsync(cancellationToken);
+
+        public SystemExecutionResult Execute(in SimulationStepContext context)
+            => _inner.Execute(in context);
+
+        public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
+            => _inner.StopAsync(cancellationToken);
+    }
 
     private sealed class TestSystem(
         SystemDescriptor descriptor,

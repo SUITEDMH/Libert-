@@ -176,6 +176,21 @@ public sealed class SimulationSchedulerTests
     }
 
     [Fact]
+    public async Task Initialize_RejectsADependencyThatRunsAfterTheSystemThatNeedsIt()
+    {
+        var scheduler = new SimulationScheduler();
+        var calls = new List<string>();
+        scheduler.Register(CreateSystem("test.late", SimulationPhase.InteractionResolution, SystemPriority.Normal, calls));
+        scheduler.Register(CreateSystem("test.dependent", SimulationPhase.ScheduledSystems, SystemPriority.Normal, calls,
+            [ContentId.Parse("test.late")]));
+
+        var result = await scheduler.InitializeAsync();
+
+        Assert.Equal("scheduler.dependency_phase_order", result.Error?.Code);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
     public async Task Stop_UsesReverseExecutionOrder()
     {
         var scheduler = new SimulationScheduler();
