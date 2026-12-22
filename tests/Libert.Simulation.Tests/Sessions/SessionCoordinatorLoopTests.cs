@@ -286,7 +286,7 @@ public sealed class SessionCoordinatorLoopTests
             ContentId.Parse(id),
             1,
             SimulationPhase.ScheduledSystems,
-            0,
+            SystemPriority.Normal,
             SimulationDuration.Zero,
             isCritical: isCritical);
 

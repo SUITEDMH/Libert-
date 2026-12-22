@@ -15,7 +15,7 @@ public sealed class SystemDescriptor
     public ContentId Id { get; }
     public int ContractVersion { get; }
     public SimulationPhase Phase { get; }
-    public int Priority { get; }
+    public SystemPriority Priority { get; }
     public SimulationDuration MinimumInterval { get; }
     public bool IsCritical { get; }
     public IReadOnlyList<ContentId> Dependencies => _dependencies;
@@ -24,7 +24,7 @@ public sealed class SystemDescriptor
         ContentId id,
         int contractVersion,
         SimulationPhase phase,
-        int priority,
+        SystemPriority priority,
         SimulationDuration minimumInterval,
         IEnumerable<ContentId>? dependencies = null,
         bool isCritical = false)
@@ -35,6 +35,8 @@ public sealed class SystemDescriptor
             throw new ArgumentOutOfRangeException(nameof(contractVersion));
         if (!Enum.IsDefined(phase))
             throw new ArgumentOutOfRangeException(nameof(phase));
+        if (!Enum.IsDefined(priority))
+            throw new ArgumentOutOfRangeException(nameof(priority));
         if (minimumInterval.IsNegative)
             throw new ArgumentOutOfRangeException(nameof(minimumInterval));
 

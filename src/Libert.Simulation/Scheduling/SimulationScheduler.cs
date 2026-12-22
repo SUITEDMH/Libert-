@@ -7,7 +7,7 @@ namespace Libert.Simulation.Scheduling;
 
 /// <summary>
 /// Deterministic, sequential scheduler for one simulation session.
-/// Systems are ordered by phase, dependency, descending priority, then stable ID.
+/// Systems are ordered by phase, dependency, priority, then stable ID.
 /// </summary>
 public sealed class SimulationScheduler
 {
@@ -241,7 +241,7 @@ public sealed class SimulationScheduler
             var next = remaining.Values
                 .Where(system => system.Descriptor.Dependencies.All(completed.Contains))
                 .OrderBy(system => system.Descriptor.Phase)
-                .ThenByDescending(system => system.Descriptor.Priority)
+                .ThenBy(system => system.Descriptor.Priority)
                 .ThenBy(system => system.Descriptor.Id.Value, StringComparer.Ordinal)
                 .FirstOrDefault();
 

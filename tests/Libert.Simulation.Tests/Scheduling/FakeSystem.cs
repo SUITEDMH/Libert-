@@ -13,7 +13,7 @@ internal sealed class FakeSystem(
     params string[] dependencies) : ISimulationSystem
 {
     public SystemDescriptor Descriptor { get; } = new(
-        ContentId.Parse(id), 1, SimulationPhase.ScheduledSystems, 0, interval,
+        ContentId.Parse(id), 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal, interval,
         dependencies.Select(ContentId.Parse), isCritical);
 
     public ContentId Id => Descriptor.Id;

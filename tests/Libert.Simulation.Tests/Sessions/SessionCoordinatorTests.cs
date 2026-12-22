@@ -101,7 +101,7 @@ public sealed class SessionCoordinatorTests
     public async Task CriticalSystemFailure_FaultsSessionAndPreventsFurtherTicks()
     {
         var failure = new Error("test.critical_failure", "Critical failure.", ErrorSeverity.Critical);
-        var system = CreateSystem("test.critical", priority: 10, isCritical: true,
+        var system = CreateSystem("test.critical", priority: SystemPriority.High, isCritical: true,
             execute: _ => SystemExecutionResult.Failed(failure));
         var following = CreateSystem("test.must-not-run");
         var coordinator = CreateCoordinator(system, following);
@@ -122,7 +122,7 @@ public sealed class SessionCoordinatorTests
     public async Task SecondarySystemFailure_DoesNotFaultSession()
     {
         var failure = new Error("test.secondary_failure", "Secondary failure.", ErrorSeverity.Error);
-        var secondary = CreateSystem("test.secondary", priority: 10,
+        var secondary = CreateSystem("test.secondary", priority: SystemPriority.High,
             execute: _ => SystemExecutionResult.Failed(failure));
         var following = CreateSystem("test.following");
         var coordinator = CreateCoordinator(secondary, following);
@@ -351,7 +351,7 @@ public sealed class SessionCoordinatorTests
 
     private static TestSystem CreateSystem(
         string id,
-        int priority = 0,
+        SystemPriority priority = SystemPriority.Normal,
         bool isCritical = false,
         Func<SimulationStepContext, SystemExecutionResult>? execute = null,
         Func<CancellationToken, Result>? initialize = null,

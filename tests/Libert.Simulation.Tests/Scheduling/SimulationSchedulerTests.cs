@@ -13,11 +13,11 @@ public sealed class SimulationSchedulerTests
     {
         var scheduler = new SimulationScheduler();
         var calls = new List<string>();
-        var low = CreateSystem("test.low", SimulationPhase.ScheduledSystems, 1, calls);
-        var high = CreateSystem("test.high", SimulationPhase.ScheduledSystems, 10, calls);
-        var dependent = CreateSystem("test.dependent", SimulationPhase.ScheduledSystems, 100, calls,
+        var low = CreateSystem("test.low", SimulationPhase.ScheduledSystems, SystemPriority.Low, calls);
+        var high = CreateSystem("test.high", SimulationPhase.ScheduledSystems, SystemPriority.High, calls);
+        var dependent = CreateSystem("test.dependent", SimulationPhase.ScheduledSystems, SystemPriority.Critical, calls,
             [ContentId.Parse("test.low")]);
-        var critical = CreateSystem("test.critical", SimulationPhase.CriticalSystems, -5, calls);
+        var critical = CreateSystem("test.critical", SimulationPhase.CriticalSystems, SystemPriority.Low, calls);
 
         Assert.True(scheduler.Register(low).IsSuccess);
         Assert.True(scheduler.Register(high).IsSuccess);
@@ -37,7 +37,7 @@ public sealed class SimulationSchedulerTests
     {
         var scheduler = new SimulationScheduler();
         var calls = new List<string>();
-        var system = CreateSystem("test.periodic", SimulationPhase.ScheduledSystems, 0, calls,
+        var system = CreateSystem("test.periodic", SimulationPhase.ScheduledSystems, SystemPriority.Normal, calls,
             interval: new SimulationDuration(10));
 
         scheduler.Register(system);
@@ -56,10 +56,10 @@ public sealed class SimulationSchedulerTests
     {
         var scheduler = new SimulationScheduler();
         var calls = new List<string>();
-        var failed = CreateSystem("test.failed", SimulationPhase.ScheduledSystems, 10, calls,
+        var failed = CreateSystem("test.failed", SimulationPhase.ScheduledSystems, SystemPriority.High, calls,
             execute: _ => SystemExecutionResult.Failed(
                 new Error("test.failure", "Expected test failure.", ErrorSeverity.Error)));
-        var following = CreateSystem("test.following", SimulationPhase.ScheduledSystems, 0, calls);
+        var following = CreateSystem("test.following", SimulationPhase.ScheduledSystems, SystemPriority.Normal, calls);
 
         scheduler.Register(failed);
         scheduler.Register(following);
@@ -78,9 +78,9 @@ public sealed class SimulationSchedulerTests
     {
         var scheduler = new SimulationScheduler();
         var calls = new List<string>();
-        var throwing = CreateSystem("test.a-throwing", SimulationPhase.ScheduledSystems, 0, calls,
+        var throwing = CreateSystem("test.a-throwing", SimulationPhase.ScheduledSystems, SystemPriority.Normal, calls,
             execute: _ => throw new InvalidOperationException("Boom."));
-        var following = CreateSystem("test.b-following", SimulationPhase.ScheduledSystems, 0, calls);
+        var following = CreateSystem("test.b-following", SimulationPhase.ScheduledSystems, SystemPriority.Normal, calls);
         scheduler.Register(throwing);
         scheduler.Register(following);
         Assert.True((await scheduler.InitializeAsync()).IsSuccess);
@@ -100,7 +100,7 @@ public sealed class SimulationSchedulerTests
     public async Task Initialize_RejectsMissingDependency()
     {
         var scheduler = new SimulationScheduler();
-        scheduler.Register(CreateSystem("test.dependent", SimulationPhase.ScheduledSystems, 0,
+        scheduler.Register(CreateSystem("test.dependent", SimulationPhase.ScheduledSystems, SystemPriority.Normal,
             [], [ContentId.Parse("test.missing")]));
 
         var result = await scheduler.InitializeAsync();
@@ -114,8 +114,8 @@ public sealed class SimulationSchedulerTests
     {
         var scheduler = new SimulationScheduler();
         var calls = new List<string>();
-        var first = CreateSystem("test.first", SimulationPhase.CriticalSystems, 0, calls);
-        var second = CreateSystem("test.second", SimulationPhase.ScheduledSystems, 0, calls,
+        var first = CreateSystem("test.first", SimulationPhase.CriticalSystems, SystemPriority.Normal, calls);
+        var second = CreateSystem("test.second", SimulationPhase.ScheduledSystems, SystemPriority.Normal, calls,
             [ContentId.Parse("test.first")]);
 
         scheduler.Register(first);
@@ -132,8 +132,8 @@ public sealed class SimulationSchedulerTests
     public void Register_RejectsDuplicateIds()
     {
         var scheduler = new SimulationScheduler();
-        Assert.True(scheduler.Register(CreateSystem("test.one", SimulationPhase.ScheduledSystems, 0, [])).IsSuccess);
-        var duplicate = scheduler.Register(CreateSystem("test.one", SimulationPhase.ScheduledSystems, 0, []));
+        Assert.True(scheduler.Register(CreateSystem("test.one", SimulationPhase.ScheduledSystems, SystemPriority.Normal, [])).IsSuccess);
+        var duplicate = scheduler.Register(CreateSystem("test.one", SimulationPhase.ScheduledSystems, SystemPriority.Normal, []));
 
         Assert.True(duplicate.IsFailure);
         Assert.Equal("scheduler.duplicate_system", duplicate.Error?.Code);
@@ -145,7 +145,7 @@ public sealed class SimulationSchedulerTests
     private static TestSystem CreateSystem(
         string id,
         SimulationPhase phase,
-        int priority,
+        SystemPriority priority,
         List<string> calls,
         IEnumerable<ContentId>? dependencies = null,
         SimulationDuration? interval = null,
