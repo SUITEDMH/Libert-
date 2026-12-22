@@ -13,7 +13,13 @@ public sealed class SimulationScheduler
 {
     private readonly Dictionary<ContentId, ISimulationSystem> _systems = [];
     private readonly Dictionary<ContentId, SystemLifecycleState> _states = [];
-    private readonly Dictionary<ContentId, SimulationInstant> _lastExecution = [];
+
+    // End of the simulated time already handled by the completed runs of each system.
+    private readonly Dictionary<ContentId, SimulationInstant> _handledUntil = [];
+
+    // Planned start of the next run of each periodic system.
+    private readonly Dictionary<ContentId, SimulationInstant> _nextDue = [];
+
     private IReadOnlyList<ISimulationSystem> _executionOrder = Array.Empty<ISimulationSystem>();
     private bool _initializationStarted;
     private bool _initialized;
@@ -104,23 +110,7 @@ public sealed class SimulationScheduler
             if (!IsDue(system.Descriptor, context.Instant))
                 continue;
 
-            SystemExecutionResult result;
-            try
-            {
-                result = system.Execute(in context);
-            }
-            catch (Exception exception)
-            {
-                result = SystemExecutionResult.Failed(Error.FromException(
-                    "scheduler.execution_exception",
-                    $"System '{id}' threw during execution", ErrorSeverity.Error, exception));
-            }
-
-            if (result.Status == SystemExecutionStatus.Failed)
-                SetState(id, SystemLifecycleState.Faulted);
-            else if (result.Status == SystemExecutionStatus.Completed)
-                _lastExecution[id] = context.Instant;
-
+            var result = Run(system, in context);
             records.Add(new SystemExecutionRecord(id, result));
 
             if (result.Status == SystemExecutionStatus.Failed && system.Descriptor.IsCritical)
@@ -128,6 +118,39 @@ public sealed class SimulationScheduler
         }
 
         return records.AsReadOnly();
+    }
+
+    private SystemExecutionResult Run(ISimulationSystem system, in SimulationStepContext tick)
+    {
+        var id = system.Descriptor.Id;
+        var tickEnd = tick.Instant + tick.Delta;
+        _handledUntil.TryAdd(id, tick.Instant);
+        var context = new SimulationStepContext(
+            tick.SessionId, tick.TickIndex, tick.Instant, tickEnd - _handledUntil[id]);
+
+        SystemExecutionResult result;
+        try
+        {
+            result = system.Execute(in context);
+        }
+        catch (Exception exception)
+        {
+            result = SystemExecutionResult.Failed(Error.FromException(
+                "scheduler.execution_exception",
+                $"System '{id}' threw during execution", ErrorSeverity.Error, exception));
+        }
+
+        if (result.Status == SystemExecutionStatus.Failed)
+        {
+            SetState(id, SystemLifecycleState.Faulted);
+        }
+        else if (result.Status == SystemExecutionStatus.Completed)
+        {
+            _handledUntil[id] = tickEnd;
+            PlanNextRun(system.Descriptor, tick.Instant);
+        }
+
+        return result;
     }
 
     public async ValueTask<Result> StopAsync(CancellationToken cancellationToken = default)
@@ -187,15 +210,24 @@ public sealed class SimulationScheduler
             ErrorSeverity.Error);
 
     private bool IsDue(SystemDescriptor descriptor, SimulationInstant instant)
+        => descriptor.Interval == SimulationDuration.Zero
+            || !_nextDue.TryGetValue(descriptor.Id, out var due)
+            || instant.Ticks >= due.Ticks;
+
+    /// <summary>
+    /// Plans from the previous plan and not from the actual run, so that a late run does
+    /// not shift the next ones. Missed runs are skipped: the next one receives their time.
+    /// </summary>
+    private void PlanNextRun(SystemDescriptor descriptor, SimulationInstant instant)
     {
-        if (descriptor.MinimumInterval == SimulationDuration.Zero)
-            return true;
+        var interval = descriptor.Interval.Ticks;
+        if (interval == 0)
+            return;
 
-        if (!_lastExecution.TryGetValue(descriptor.Id, out var last))
-            return true;
-
-        return instant.Ticks >= last.Ticks
-            && (instant - last).Ticks >= descriptor.MinimumInterval.Ticks;
+        var planned = _nextDue.GetValueOrDefault(descriptor.Id, instant).Ticks;
+        var missed = (instant.Ticks - planned) / interval;
+        var next = planned + (missed + 1) * (Int128)interval;
+        _nextDue[descriptor.Id] = new SimulationInstant((long)Int128.Min(next, long.MaxValue));
     }
 
     private bool DependenciesAreActive(SystemDescriptor descriptor)

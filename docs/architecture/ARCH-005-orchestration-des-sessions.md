@@ -138,11 +138,15 @@ La simulation logique utilise un pas fixe configurable. La durée du pas n'est p
 
 Chaque tick reçoit :
 - l'instant de simulation au début ou à la frontière convenue du tick ;
-- un delta fixe ;
+- un delta fixe, égal au pas ;
 - un index de tick monotone ;
 - l'identifiant de session et les métadonnées de corrélation utiles.
 
 Un tick est considéré terminé uniquement lorsque toutes ses phases obligatoires sont achevées selon le contrat du scheduler.
+
+Un système qui ne tourne pas à chaque tick doit traiter tout le temps passé depuis son dernier passage. Le scheduler lui transmet donc, à la place du pas, la durée écoulée depuis la fin de son dernier passage terminé, tick en cours compris. Un système exécuté toutes les 60 secondes reçoit ainsi 60 secondes.
+
+Un système à intervalle démarre au premier tick qui atteint son échéance. Les échéances sont calculées à partir de la précédente échéance prévue : un passage en retard ne décale pas les suivants, et la cadence moyenne est tenue même si l'intervalle n'est pas un multiple du pas. Les échéances manquées ne sont pas rejouées, car le passage suivant reçoit tout le temps écoulé.
 
 ### 6.2 Accumulateur
 

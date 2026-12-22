@@ -17,7 +17,7 @@ public sealed class SystemDescriptorTests
         Assert.Equal("world.weather", descriptor.Id.Value);
         Assert.Equal(1, descriptor.ContractVersion);
         Assert.Equal(SystemPriority.High, descriptor.Priority);
-        Assert.Equal(5, descriptor.MinimumInterval.Ticks);
+        Assert.Equal(5, descriptor.Interval.Ticks);
         Assert.Equal([dependency], descriptor.Dependencies);
         Assert.True(descriptor.IsCritical);
     }

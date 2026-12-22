@@ -33,7 +33,7 @@ public sealed class SimulationSchedulerTests
     }
 
     [Fact]
-    public async Task Execute_RespectsMinimumSimulationInterval()
+    public async Task Execute_RespectsTheInterval()
     {
         var scheduler = new SimulationScheduler();
         var calls = new List<string>();
