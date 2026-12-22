@@ -1,5 +1,6 @@
 using System.Reflection;
 using Libert.Core.Time;
+using Libert.Simulation.Sessions;
 using Libert.Simulation.Time;
 
 namespace Libert.Simulation.Tests.Time;
@@ -165,6 +166,8 @@ public sealed class SimulationClockTests
         Assert.All(typeof(SimulationClock).GetProperties(),
             property => Assert.False(property.SetMethod?.IsPublic ?? false));
         Assert.False(typeof(SimulationLoop).IsPublic);
+        Assert.DoesNotContain(typeof(SessionCoordinator).GetMethods(),
+            method => method.Name == nameof(SessionCoordinator.ExecuteTick));
     }
 
     [Fact]

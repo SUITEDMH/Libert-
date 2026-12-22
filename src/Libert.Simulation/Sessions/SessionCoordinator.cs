@@ -209,10 +209,10 @@ public sealed class SessionCoordinator
     }
 
     /// <summary>
-    /// Executes one scheduler step. Normal host-driven progression should use
-    /// Update so the clock and tick index are committed together.
+    /// Executes one scheduler step without moving the clock, for tests only.
+    /// Hosts use Update, so that time and systems always progress together.
     /// </summary>
-    public Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTick(
+    internal Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTick(
         in SimulationStepContext context)
     {
         if (IsCalledDuringTick)

@@ -97,6 +97,22 @@ public sealed class SimulationSchedulerTests
     }
 
     [Fact]
+    public async Task DefaultExecutionResult_IsAFailure()
+    {
+        var scheduler = new SimulationScheduler();
+        var system = CreateSystem("test.default", SimulationPhase.ScheduledSystems, SystemPriority.Normal, [],
+            execute: _ => default);
+        scheduler.Register(system);
+        Assert.True((await scheduler.InitializeAsync()).IsSuccess);
+
+        var record = Assert.Single(scheduler.Execute(Context(0)));
+
+        Assert.Equal(SystemExecutionStatus.Failed, record.Result.Status);
+        Assert.Equal("scheduler.invalid_result", record.Result.Error?.Code);
+        Assert.Equal(SystemLifecycleState.Faulted, scheduler.States[system.Descriptor.Id]);
+    }
+
+    [Fact]
     public async Task Initialize_RejectsMissingDependency()
     {
         var scheduler = new SimulationScheduler();

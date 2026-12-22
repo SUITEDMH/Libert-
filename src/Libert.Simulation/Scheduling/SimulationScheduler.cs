@@ -20,6 +20,7 @@ public sealed class SimulationScheduler
     // Planned start of the next run of each periodic system.
     private readonly Dictionary<ContentId, SimulationInstant> _nextDue = [];
 
+    private SimulationInstant _lastTickEnd;
     private IReadOnlyList<ISimulationSystem> _executionOrder = Array.Empty<ISimulationSystem>();
     private bool _initializationStarted;
     private bool _initialized;
@@ -92,7 +93,11 @@ public sealed class SimulationScheduler
     {
         if (!_initialized || _stopped)
             throw new InvalidOperationException("The scheduler must be initialized and not stopped.");
+        if (context.Instant.Ticks < _lastTickEnd.Ticks)
+            throw new ArgumentOutOfRangeException(nameof(context),
+                "A tick cannot start before the end of the previous one.");
 
+        _lastTickEnd = context.Instant + context.Delta;
         var records = new List<SystemExecutionRecord>(_executionOrder.Count);
         foreach (var system in _executionOrder)
         {
@@ -123,10 +128,9 @@ public sealed class SimulationScheduler
     private SystemExecutionResult Run(ISimulationSystem system, in SimulationStepContext tick)
     {
         var id = system.Descriptor.Id;
-        var tickEnd = tick.Instant + tick.Delta;
         _handledUntil.TryAdd(id, tick.Instant);
         var context = new SimulationStepContext(
-            tick.SessionId, tick.TickIndex, tick.Instant, tickEnd - _handledUntil[id]);
+            tick.SessionId, tick.TickIndex, tick.Instant, _lastTickEnd - _handledUntil[id]);
 
         SystemExecutionResult result;
         try
@@ -140,13 +144,16 @@ public sealed class SimulationScheduler
                 $"System '{id}' threw during execution", ErrorSeverity.Error, exception));
         }
 
+        if (result.Status == SystemExecutionStatus.Invalid)
+            result = SystemExecutionResult.Failed(InvalidResult(id));
+
         if (result.Status == SystemExecutionStatus.Failed)
         {
             SetState(id, SystemLifecycleState.Faulted);
         }
         else if (result.Status == SystemExecutionStatus.Completed)
         {
-            _handledUntil[id] = tickEnd;
+            _handledUntil[id] = _lastTickEnd;
             PlanNextRun(system.Descriptor, tick.Instant);
         }
 

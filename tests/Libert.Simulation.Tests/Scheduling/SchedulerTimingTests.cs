@@ -94,6 +94,26 @@ public sealed class SchedulerTimingTests
         Assert.Equal(SystemLifecycleState.Active, scheduler.States[system.Id]);
     }
 
+    [Theory]
+    [InlineData(100, 0, 40)]
+    [InlineData(100, 10, 109)]
+    public async Task TickBeforeTheEndOfThePreviousOne_IsRefused(long first, long length, long second)
+    {
+        var system = new FakeSystem("test.past");
+        var scheduler = await StartAsync(system);
+        scheduler.Execute(new SimulationStepContext(
+            Session, 0, new SimulationInstant(first), new SimulationDuration(length)));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => scheduler.Execute(new SimulationStepContext(
+            Session, 1, new SimulationInstant(second), new SimulationDuration(1))));
+
+        Assert.Single(system.Contexts);
+        Assert.Equal(SystemLifecycleState.Active, scheduler.States[system.Id]);
+        scheduler.Execute(new SimulationStepContext(
+            Session, 1, new SimulationInstant(first + length), new SimulationDuration(1)));
+        Assert.Equal(2, system.Contexts.Count);
+    }
+
     private static SimulationDuration Seconds(double seconds)
         => new((long)(seconds * Second));
 
