@@ -182,10 +182,27 @@ public sealed class SimulationLoopTests
     }
 
     [Fact]
+    public void Update_TimeOverflowReturnsFailureWithoutMutatingClock()
+    {
+        var clock = new SimulationClock(initialSpeed: SimulationSpeed.Accelerated);
+        var loop = new SimulationLoop(
+            SessionId.New(), clock, timeSource: new FakeMonotonicTimeSource());
+
+        var result = loop.Update(TimeSpan.MaxValue, _ => Result.Success());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("simulation_loop.time_overflow", result.Error?.Code);
+        Assert.Equal(SimulationInstant.Zero, clock.CurrentInstant);
+        Assert.Equal(SimulationDuration.Zero, clock.PendingDuration);
+        Assert.Equal(0, loop.NextTickIndex);
+    }
+
+    [Fact]
     public void Update_TickExceptionDoesNotCommitTimeOrTickIndex()
     {
         var clock = new SimulationClock();
-        var loop = new SimulationLoop(SessionId.New(), clock);
+        var loop = new SimulationLoop(
+            SessionId.New(), clock, timeSource: new FakeMonotonicTimeSource());
 
         var result = loop.Update(TimeSpan.FromSeconds(1),
             _ => throw new InvalidOperationException("Unexpected tick exception."));
