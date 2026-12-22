@@ -164,6 +164,62 @@ public sealed class SqliteSessionSnapshotStoreTests
         Assert.Equal("persistence.unsupported_snapshot_version", result.Error!.Code);
     }
 
+
+    [Fact]
+    public async Task Save_FailsClearlyBeforeInitialization()
+    {
+        await using var database = new TemporaryDatabase();
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+
+        var result = await store.SaveAsync(CreateSnapshot());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("persistence.not_initialized", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task Load_FailsClearlyBeforeInitialization()
+    {
+        await using var database = new TemporaryDatabase();
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+
+        var result = await store.LoadAsync(SessionId.New());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("persistence.not_initialized", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task Snapshot_RejectsMalformedJsonAtConstruction()
+    {
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            new SessionSnapshot(SessionId.New(), 1, SimulationInstant.Zero,
+                DateTimeOffset.UtcNow, "{malformed"));
+    }
+
+    [Fact]
+    public async Task ConcurrentSaves_LeaveOneCompleteSnapshot()
+    {
+        await using var database = new TemporaryDatabase();
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+        Assert.True((await store.InitializeAsync()).IsSuccess);
+        var sessionId = SessionId.New();
+
+        var saves = Enumerable.Range(0, 8).Select(index =>
+            store.SaveAsync(new SessionSnapshot(sessionId, 1,
+                new SimulationInstant(index + 1), DateTimeOffset.UtcNow,
+                $"""{"revision":{{index}}}""")).AsTask());
+
+        var results = await Task.WhenAll(saves);
+
+        Assert.All(results, result => Assert.True(result.IsSuccess));
+        var loaded = await store.LoadAsync(sessionId);
+        Assert.True(loaded.IsSuccess);
+        Assert.NotNull(loaded.Value);
+        Assert.Contains(loaded.Value!.PayloadJson,
+            Enumerable.Range(0, 8).Select(index => $"""{"revision":{{index}}}"""));
+    }
+
     private static SessionSnapshot CreateSnapshot()
         => new(SessionId.New(), SessionSnapshot.CurrentFormatVersion,
             new SimulationInstant(123456), DateTimeOffset.UtcNow,
