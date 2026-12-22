@@ -1,12 +1,12 @@
 # ARCH-001 — Architecture générale du moteur Libert-
 
-**Version :** 0.1  
-**Statut :** proposition d'architecture à examiner et valider  
+**Version :** 1.0  
+**Statut :** Validé  
 **Document parent :** ARCH-000 — Cadrage initial du moteur  
 **Décisions techniques applicables :** ADR-0001  
 **Dépôt :** `SUITEDMH/Libert-`
 
-> Ce document transforme le cadrage en proposition d'architecture exploitable. Les éléments marqués « proposé » ne deviennent des décisions officielles qu'après validation. Les noms de projets et de modules sont des noms de travail.
+> Architecture générale validée par le porteur du projet le 2026-12-22. Les contrats détaillés, schémas, seuils de performance et tests restent à spécifier dans les documents techniques suivants. Les noms de projets et de modules sont des noms de travail.
 
 ## 1. Objectifs et contraintes
 
@@ -374,9 +374,9 @@ Les outils de diagnostic doivent pouvoir désactiver ou isoler un système pour 
 - Les dépendances tierces sont minimisées et leur version consignée.
 - Les agents IA de développement n'ont pas d'autorité implicite de validation ou de publication.
 
-## 17. Décisions encore à confirmer
+## 17. Décisions validées
 
-Les éléments suivants doivent être validés avant de figer la structure de la solution :
+Les huit décisions ci-dessous ont été explicitement validées. Elles constituent la base de la conception détaillée :
 
 1. **Découpage physique des projets :** adopter le tableau de la section 5.1 comme point de départ, en gardant Economy, Society et Gameplay regroupés dans GameSystems au premier jalon.
 2. **Composition des services :** commencer par une composition manuelle explicite, sans framework DI.
@@ -387,9 +387,9 @@ Les éléments suivants doivent être validés avant de figer la structure de la
 7. **Point d'entrée :** faire de Libert.Godot le point de composition et l'adaptateur de présentation.
 8. **Première vertical slice :** session, horloge, personnage simple, zone de monde, vue 2D, transition vers une petite scène 3D, puis sauvegarde/rechargement.
 
-## 18. Critères d'acceptation d'ARCH-001
+## 18. Validation et critères de suivi
 
-ARCH-001 pourra être considéré comme validé lorsque :
+ARCH-001 est validé. Les points suivants deviennent des critères de suivi pour la conception détaillée et la réalisation :
 - les frontières et responsabilités des modules sont approuvées ;
 - les dépendances interdites et autorisées sont documentées ;
 - le découpage initial de la solution C# est accepté ;
@@ -398,9 +398,9 @@ ARCH-001 pourra être considéré comme validé lorsque :
 - la stratégie de persistance et de contenu est acceptée ;
 - la première vertical slice et ses critères de test sont définis.
 
-## 19. Suite après validation
+## 19. Suite de réalisation
 
-Après validation de ce document :
+À la suite de cette validation :
 1. produire les diagrammes de dépendances détaillés et la matrice des modules ;
 2. définir les contrats C# de Core et Simulation ;
 3. créer la solution et les projets minimaux ;
