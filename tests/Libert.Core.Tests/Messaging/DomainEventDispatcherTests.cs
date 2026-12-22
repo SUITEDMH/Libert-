@@ -28,6 +28,16 @@ public sealed class DomainEventDispatcherTests
     }
 
     [Fact]
+    public void Subscribe_RejectsDuplicateSubscriberIdForSameEventType()
+    {
+        var dispatcher = new DomainEventDispatcher();
+        using var first = dispatcher.Subscribe<TestDomainEvent>("clock", 0, _ => { });
+
+        Assert.Throws<InvalidOperationException>(() =>
+            dispatcher.Subscribe<TestDomainEvent>("clock", 1, _ => { }));
+    }
+
+    [Fact]
     public void DispatchPending_DefersEventsPublishedByHandlersToNextPass()
     {
         var dispatcher = new DomainEventDispatcher();
