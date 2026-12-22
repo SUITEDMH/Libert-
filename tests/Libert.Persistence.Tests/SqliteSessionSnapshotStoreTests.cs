@@ -120,6 +120,7 @@ public sealed class SqliteSessionSnapshotStoreTests
     public async Task Initialize_RejectsDatabaseFromNewerApplicationVersion()
     {
         await using var database = new TemporaryDatabase();
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
         await using (var connection = new SqliteConnection(
             new SqliteConnectionStringBuilder { DataSource = database.Path }.ToString()))
         {
@@ -129,7 +130,6 @@ public sealed class SqliteSessionSnapshotStoreTests
             await command.ExecuteNonQueryAsync();
         }
 
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
         var result = await store.InitializeAsync();
 
         Assert.True(result.IsFailure);
@@ -231,7 +231,7 @@ public sealed class SqliteSessionSnapshotStoreTests
     [Fact]
     public void Snapshot_RejectsMalformedJsonAtConstruction()
     {
-        Assert.Throws<System.Text.Json.JsonException>(() =>
+        Assert.Throws<System.Text.Json.JsonReaderException>(() =>
             new SessionSnapshot(SessionId.New(), 1, SimulationInstant.Zero,
                 DateTimeOffset.UtcNow, "{malformed"));
     }
