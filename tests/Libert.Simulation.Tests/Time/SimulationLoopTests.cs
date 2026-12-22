@@ -1,0 +1,186 @@
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Core.Time;
+using Libert.Simulation.Time;
+
+namespace Libert.Simulation.Tests.Time;
+
+public sealed class SimulationLoopTests
+{
+    [Fact]
+    public void Update_ExecutesFixedTicksAndProvidesMonotonicContexts()
+    {
+        var sessionId = SessionId.New();
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(sessionId, clock);
+        var contexts = new List<SimulationStepContext>();
+
+        var result = loop.Update(TimeSpan.FromSeconds(3),
+            context =>
+            {
+                contexts.Add(context);
+                return Result.Success();
+            });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(3, result.Value.TicksExecuted);
+        Assert.False(result.Value.IsBehind);
+        Assert.Equal(3, loop.NextTickIndex);
+        Assert.Equal(3 * TimeSpan.TicksPerSecond, clock.CurrentInstant.Ticks);
+        Assert.Collection(contexts,
+            first =>
+            {
+                Assert.Equal(sessionId, first.SessionId);
+                Assert.Equal(0, first.TickIndex);
+                Assert.Equal(0, first.Instant.Ticks);
+                Assert.Equal(TimeSpan.TicksPerSecond, first.Delta.Ticks);
+            },
+            second =>
+            {
+                Assert.Equal(1, second.TickIndex);
+                Assert.Equal(TimeSpan.TicksPerSecond, second.Instant.Ticks);
+            },
+            third =>
+            {
+                Assert.Equal(2, third.TickIndex);
+                Assert.Equal(2 * TimeSpan.TicksPerSecond, third.Instant.Ticks);
+            });
+    }
+
+    [Fact]
+    public void Update_TickLimitPreservesBacklogForLaterUpdates()
+    {
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(
+            SessionId.New(),
+            clock,
+            new SimulationLoopOptions(maxTicksPerUpdate: 2));
+
+        var first = loop.Update(TimeSpan.FromSeconds(5), _ => Result.Success());
+
+        Assert.True(first.IsSuccess);
+        Assert.Equal(2, first.Value.TicksExecuted);
+        Assert.True(first.Value.TickLimitReached);
+        Assert.True(first.Value.IsBehind);
+        Assert.Equal(3 * TimeSpan.TicksPerSecond, first.Value.PendingDuration.Ticks);
+
+        var second = loop.Update(TimeSpan.Zero, _ => Result.Success());
+
+        Assert.True(second.IsSuccess);
+        Assert.Equal(2, second.Value.TicksExecuted);
+        Assert.False(second.Value.IsBehind);
+        Assert.Equal(5, loop.NextTickIndex);
+        Assert.Equal(5 * TimeSpan.TicksPerSecond, clock.CurrentInstant.Ticks);
+    }
+
+    [Fact]
+    public void Update_TimeBudgetStopsFurtherTicksWithoutDroppingBacklog()
+    {
+        var timeSource = new FakeMonotonicTimeSource();
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(
+            SessionId.New(),
+            clock,
+            new SimulationLoopOptions(
+                maxTicksPerUpdate: 10,
+                maxUpdateDuration: TimeSpan.FromMilliseconds(10)),
+            timeSource);
+
+        var result = loop.Update(TimeSpan.FromSeconds(5), _ =>
+        {
+            timeSource.Advance(TimeSpan.FromMilliseconds(6));
+            return Result.Success();
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value.TicksExecuted);
+        Assert.True(result.Value.TimeBudgetReached);
+        Assert.True(result.Value.IsBehind);
+        Assert.Equal(3 * TimeSpan.TicksPerSecond, result.Value.PendingDuration.Ticks);
+    }
+
+    [Fact]
+    public void Update_FailedTickDoesNotAdvanceClockOrTickIndex()
+    {
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(SessionId.New(), clock);
+        var failure = new Error(
+            "test.tick_failure", "Tick failed.", ErrorSeverity.Critical);
+
+        var result = loop.Update(TimeSpan.FromSeconds(2),
+            _ => Result.Failure(failure));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(failure, result.Error);
+        Assert.Equal(SimulationInstant.Zero, clock.CurrentInstant);
+        Assert.Equal(2 * TimeSpan.TicksPerSecond, clock.PendingDuration.Ticks);
+        Assert.Equal(0, loop.NextTickIndex);
+    }
+
+    [Fact]
+    public void Update_ResumesPendingTimeAfterPreviouslyFailedTick()
+    {
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(SessionId.New(), clock);
+        var failed = loop.Update(TimeSpan.FromSeconds(1),
+            _ => Result.Failure(new Error(
+                "test.failure", "Failure.", ErrorSeverity.Error)));
+
+        var resumed = loop.Update(TimeSpan.Zero, _ => Result.Success());
+
+        Assert.True(failed.IsFailure);
+        Assert.True(resumed.IsSuccess);
+        Assert.Equal(1, resumed.Value.TicksExecuted);
+        Assert.Equal(1, loop.NextTickIndex);
+        Assert.Equal(TimeSpan.TicksPerSecond, clock.CurrentInstant.Ticks);
+    }
+
+    [Fact]
+    public void Update_DoesNotExecuteWhenThereIsNoCompleteTick()
+    {
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(SessionId.New(), clock);
+        var executed = 0;
+
+        var result = loop.Update(TimeSpan.FromMilliseconds(500), _ =>
+        {
+            executed++;
+            return Result.Success();
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, executed);
+        Assert.Equal(0, result.Value.TicksExecuted);
+        Assert.False(result.Value.IsBehind);
+        Assert.Equal(TimeSpan.FromMilliseconds(500).Ticks,
+            result.Value.PendingDuration.Ticks);
+    }
+
+    [Fact]
+    public void Constructor_RejectsEmptySessionId()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new SimulationLoop(default, new SimulationClock()));
+    }
+
+    [Fact]
+    public void Constructor_RejectsNegativeInitialTickIndex()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SimulationLoop(SessionId.New(), new SimulationClock(),
+                initialTickIndex: -1));
+    }
+
+    private sealed class FakeMonotonicTimeSource : IMonotonicTimeSource
+    {
+        private long _ticks;
+
+        public long GetTimestamp() => _ticks;
+
+        public TimeSpan GetElapsedTime(long startingTimestamp, long endingTimestamp)
+            => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
+
+        public void Advance(TimeSpan duration)
+            => _ticks = checked(_ticks + duration.Ticks);
+    }
+}
