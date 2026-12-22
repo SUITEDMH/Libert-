@@ -270,6 +270,7 @@ public sealed class SqliteSessionSnapshotStoreTests
 
         public ValueTask DisposeAsync()
         {
+            SqliteConnection.ClearAllPools();
             var directory = System.IO.Path.GetDirectoryName(Path);
             if (directory is not null && Directory.Exists(directory))
                 Directory.Delete(directory, recursive: true);
