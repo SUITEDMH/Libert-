@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Libert.Core</RootNamespace>
+    <AssemblyName>Libert.Core</AssemblyName>
+  </PropertyGroup>
+</Project>
