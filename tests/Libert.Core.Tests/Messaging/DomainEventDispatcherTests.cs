@@ -81,12 +81,14 @@ public sealed class DomainEventDispatcherTests
             1,
             _ => laterSubscriberCalled = true);
 
-        dispatcher.Publish(CreateEvent());
+        var publishedEvent = CreateEvent();
+        dispatcher.Publish(publishedEvent);
 
         var failures = dispatcher.DispatchPending();
 
         Assert.True(laterSubscriberCalled);
         var failure = Assert.Single(failures);
+        Assert.Equal(publishedEvent.Id, failure.EventId);
         Assert.Equal("failing", failure.SubscriberId);
         Assert.IsType<InvalidOperationException>(failure.Exception);
     }
