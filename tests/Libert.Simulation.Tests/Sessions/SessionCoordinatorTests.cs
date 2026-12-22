@@ -79,6 +79,25 @@ public sealed class SessionCoordinatorTests
     }
 
     [Fact]
+    public async Task ExecuteTick_IsRejectedWhilePausedAndAllowedAfterResume()
+    {
+        var system = CreateSystem("test.pause-execution");
+        var coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.True((await coordinator.PauseAsync()).IsSuccess);
+
+        var pausedResult = coordinator.ExecuteTick(Context(coordinator.Id));
+        Assert.True(pausedResult.IsFailure);
+        Assert.Equal(0, system.ExecuteCount);
+
+        Assert.True((await coordinator.ResumeAsync()).IsSuccess);
+        var resumedResult = coordinator.ExecuteTick(Context(coordinator.Id));
+
+        Assert.True(resumedResult.IsSuccess);
+        Assert.Equal(1, system.ExecuteCount);
+    }
+
+    [Fact]
     public async Task CriticalSystemFailure_FaultsSessionAndPreventsFurtherTicks()
     {
         var failure = new Error("test.critical_failure", "Critical failure.", ErrorSeverity.Critical);
