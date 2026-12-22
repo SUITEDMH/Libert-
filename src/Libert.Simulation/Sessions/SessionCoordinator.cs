@@ -70,8 +70,7 @@ public sealed class SessionCoordinator
                     $"Session initialization was cancelled: {exception.Message}",
                     ErrorSeverity.Warning);
                 Fault(error);
-                await CleanupAfterInitializationFailureAsync().ConfigureAwait(false);
-                return Result.Failure(error);
+                return await CleanupAfterInitializationFailureAsync(error).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
@@ -79,15 +78,13 @@ public sealed class SessionCoordinator
                     $"Session initialization failed unexpectedly: {exception.Message}",
                     ErrorSeverity.Critical);
                 Fault(error);
-                await CleanupAfterInitializationFailureAsync().ConfigureAwait(false);
-                return Result.Failure(error);
+                return await CleanupAfterInitializationFailureAsync(error).ConfigureAwait(false);
             }
 
             if (result.IsFailure)
             {
                 Fault(result.Error!);
-                await CleanupAfterInitializationFailureAsync().ConfigureAwait(false);
-                return result;
+                return await CleanupAfterInitializationFailureAsync(result.Error!).ConfigureAwait(false);
             }
 
             lock (_sync)
@@ -238,8 +235,38 @@ public sealed class SessionCoordinator
         }
     }
 
-    private async ValueTask CleanupAfterInitializationFailureAsync()
-        => await _scheduler.StopAsync(CancellationToken.None).ConfigureAwait(false);
+    private async ValueTask<Result> CleanupAfterInitializationFailureAsync(Error initializationError)
+    {
+        Result cleanupResult;
+        try
+        {
+            cleanupResult = await _scheduler.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            cleanupResult = Result.Failure(new Error(
+                "session.initialization_cleanup_exception",
+                $"Cleanup threw unexpectedly: {exception.Message}",
+                ErrorSeverity.Critical));
+        }
+
+        if (cleanupResult.IsSuccess)
+            return Result.Failure(initializationError);
+
+        var cleanupError = cleanupResult.Error
+            ?? new Error("session.initialization_cleanup_failed",
+                "Cleanup failed without providing an error.", ErrorSeverity.Critical);
+        var combinedError = new Error(
+            "session.initialization_cleanup_failed",
+            $"Initialization failed ({initializationError.Code}): {initializationError.Message} " +
+            $"Cleanup also failed ({cleanupError.Code}): {cleanupError.Message}",
+            ErrorSeverity.Critical);
+
+        lock (_sync)
+            _failureReason = combinedError;
+
+        return Result.Failure(combinedError);
+    }
 
     private Result InvalidState(string message)
         => Result.Failure(new Error("session.invalid_state", message, ErrorSeverity.Warning));
