@@ -9,4 +9,6 @@ public readonly record struct SimulationLoopUpdateResult(
     bool IsBehind,
     bool TickLimitReached,
     bool TimeBudgetReached,
-    TimeSpan ElapsedUpdateDuration);
+    TimeSpan ElapsedUpdateDuration,
+    SimulationSpeed RequestedSpeed,
+    decimal? EffectiveSpeedFactor);
