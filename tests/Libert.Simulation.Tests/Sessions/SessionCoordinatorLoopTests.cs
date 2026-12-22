@@ -85,6 +85,31 @@ public sealed class SessionCoordinatorLoopTests
     }
 
     [Fact]
+    public async Task Update_TimeOverflowFaultsSessionWithoutChangingClock()
+    {
+        var scheduler = new SimulationScheduler();
+        var system = new RecordingSystem("test.session-time-overflow");
+        Assert.True(scheduler.Register(system).IsSuccess);
+        var clock = new SimulationClock(
+            initialInstant: new SimulationInstant(long.MaxValue - 10));
+        var coordinator = new SessionCoordinator(
+            SessionId.New(),
+            scheduler,
+            clock,
+            timeSource: new FakeMonotonicTimeSource());
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var result = coordinator.Update(TimeSpan.FromSeconds(1));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("simulation_loop.time_overflow", result.Error?.Code);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+        Assert.Equal(long.MaxValue - 10, coordinator.Clock.CurrentInstant.Ticks);
+        Assert.Equal(SimulationDuration.Zero, coordinator.Clock.PendingDuration);
+        Assert.Empty(system.Contexts);
+    }
+
+    [Fact]
     public async Task Update_UsesConfiguredSpeedForFutureElapsedTime()
     {
         var system = new RecordingSystem("test.session-speed");
