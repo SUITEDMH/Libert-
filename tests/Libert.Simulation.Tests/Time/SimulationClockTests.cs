@@ -140,6 +140,20 @@ public sealed class SimulationClockTests
     }
 
     [Fact]
+    public void Accumulate_RejectsTimeBeyondRemainingSimulationTimeline()
+    {
+        var clock = new SimulationClock(
+            new SimulationDuration(1),
+            initialInstant: new SimulationInstant(long.MaxValue - 5));
+
+        Assert.Throws<OverflowException>(
+            () => clock.Accumulate(TimeSpan.FromTicks(6)));
+
+        Assert.Equal(SimulationDuration.Zero, clock.PendingDuration);
+        Assert.Equal(long.MaxValue - 5, clock.CurrentInstant.Ticks);
+    }
+
+    [Fact]
     public void Constructor_RejectsNonPositiveFixedStep()
     {
         Assert.Throws<ArgumentOutOfRangeException>(
