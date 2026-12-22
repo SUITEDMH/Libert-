@@ -32,6 +32,7 @@ Une fonctionnalité décrite dans la vision ou la documentation n'est pas réput
 - [Index documentaire](docs/README.md)
 - [Vision et périmètre](docs/conception/VISION.md)
 - [Architecture — cadrage initial](docs/architecture/ARCH-000-cadrage.md)
+- [ARCH-003 — Spécification technique C#](docs/architecture/ARCH-003-specification-technique-csharp.md)
 - [Décisions techniques validées](docs/decisions/ADR-0001-decisions-techniques-initiales.md)
 - [Gouvernance et responsabilités](docs/gouvernance/RESPONSABILITES.md)
 - [Organisation Git et contributions](CONTRIBUTING.md)
