@@ -1,12 +1,16 @@
 namespace Libert.Simulation.Systems;
 
-/// <summary>Stable execution stages within one simulation tick.</summary>
+/// <summary>
+/// Stable execution stages within one simulation tick.
+/// The numbers are part of the contract (ARCH-003 §5.1).
+/// </summary>
 public enum SimulationPhase : byte
 {
-    CollectCommands = 0,
+    CommandCollection = 0,
     CriticalSystems = 1,
     ScheduledSystems = 2,
-    ResolveInteractions = 3,
-    PublishEvents = 4,
-    PersistChanges = 5
+    InteractionResolution = 3,
+    EventPublication = 4,
+    PersistenceMarking = 5,
+    PresentationSummary = 6
 }

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Time;
@@ -7,19 +8,44 @@ namespace Libert.Simulation.Scheduling;
 
 /// <summary>
 /// Deterministic, sequential scheduler for one simulation session.
-/// Systems are ordered by phase, dependency, descending priority, then stable ID.
+/// Systems are ordered by phase, dependency, priority, then stable ID.
 /// </summary>
 public sealed class SimulationScheduler
 {
     private readonly Dictionary<ContentId, ISimulationSystem> _systems = [];
     private readonly Dictionary<ContentId, SystemLifecycleState> _states = [];
-    private readonly Dictionary<ContentId, SimulationInstant> _lastExecution = [];
-    private IReadOnlyList<ISimulationSystem> _executionOrder = Array.Empty<ISimulationSystem>();
+
+    // Immutable snapshots let observers read states without touching the mutable
+    // scheduler dictionary while a tick changes system lifecycles.
+    private volatile ImmutableDictionary<ContentId, SystemLifecycleState> _stateSnapshot =
+        ImmutableDictionary<ContentId, SystemLifecycleState>.Empty;
+
+    // Systems whose initialization was attempted, in execution order. They are the only
+    // ones to run and to be stopped.
+    private readonly List<ISimulationSystem> _started = [];
+
+    // End of the simulated time already handled by the completed runs of each system.
+    private readonly Dictionary<ContentId, SimulationInstant> _handledUntil = [];
+
+    // Planned start of the next run of each periodic system.
+    private readonly Dictionary<ContentId, SimulationInstant> _nextDue = [];
+
+    // Replaced and never modified, so that it can be read during a tick.
+    private volatile ImmutableDictionary<ContentId, Error> _failures =
+        ImmutableDictionary<ContentId, Error>.Empty;
+
+    private SimulationInstant _lastTickEnd;
     private bool _initializationStarted;
     private bool _initialized;
-    private bool _stopped;
+    private bool _stopRequested;
 
-    public IReadOnlyDictionary<ContentId, SystemLifecycleState> States => _states;
+    public IReadOnlyDictionary<ContentId, SystemLifecycleState> States => _stateSnapshot;
+
+    /// <summary>
+    /// First failure of each system that no longer runs, including the systems
+    /// disabled because they need one of the others. Readable from any thread.
+    /// </summary>
+    public IReadOnlyDictionary<ContentId, Error> Failures => _failures;
 
     public bool IsCritical(ContentId systemId)
         => _systems.TryGetValue(systemId, out var system) && system.Descriptor.IsCritical;
@@ -27,7 +53,7 @@ public sealed class SimulationScheduler
     public Result Register(ISimulationSystem system)
     {
         ArgumentNullException.ThrowIfNull(system);
-        if (_initialized || _stopped)
+        if (_initializationStarted || _stopRequested)
             return Result.Failure(new Error("scheduler.registration_closed",
                 "Systems can only be registered before initialization.", ErrorSeverity.Error));
 
@@ -38,12 +64,18 @@ public sealed class SimulationScheduler
 
         _systems.Add(id, system);
         _states.Add(id, SystemLifecycleState.Registered);
+        _stateSnapshot = _stateSnapshot.Add(id, SystemLifecycleState.Registered);
         return Result.Success();
     }
 
+    /// <summary>
+    /// Initializes the systems in execution order. Only the failure of a critical system
+    /// fails the whole: a secondary one is isolated with the systems that need it.
+    /// After a failure or a cancellation, StopAsync releases what was started.
+    /// </summary>
     public async ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
     {
-        if (_initializationStarted || _stopped)
+        if (_initializationStarted || _stopRequested)
             return Result.Failure(new Error("scheduler.invalid_state",
                 "The scheduler cannot be initialized in its current state.", ErrorSeverity.Error));
 
@@ -51,80 +83,78 @@ public sealed class SimulationScheduler
         if (!TryBuildExecutionOrder(out var order, out var error))
             return Result.Failure(error!);
 
-        _executionOrder = order;
-        foreach (var system in _executionOrder)
+        foreach (var system in order)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var id = system.Descriptor.Id;
-            _states[id] = SystemLifecycleState.Initializing;
+            var failure = DisableIfDependencyLost(system.Descriptor)
+                ?? await StartAsync(system, cancellationToken).ConfigureAwait(false);
 
-            Result result;
-            try
-            {
-                result = await system.InitializeAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                _states[id] = SystemLifecycleState.Faulted;
-                return Result.Failure(new Error("scheduler.initialization_exception",
-                    $"System '{id}' threw during initialization: {exception.Message}", ErrorSeverity.Error));
-            }
-
-            if (result.IsFailure)
-            {
-                _states[id] = SystemLifecycleState.Faulted;
-                return result;
-            }
-
-            _states[id] = SystemLifecycleState.Active;
+            if (failure is not null && system.Descriptor.IsCritical)
+                return Result.Failure(failure);
         }
 
         _initialized = true;
         return Result.Success();
     }
 
+    /// <returns>Null once the system is active, otherwise the reason why it is not.</returns>
+    private async ValueTask<Error?> StartAsync(
+        ISimulationSystem system, CancellationToken cancellationToken)
+    {
+        var id = system.Descriptor.Id;
+        _started.Add(system);
+        SetState(id, SystemLifecycleState.Initializing);
+
+        Result result;
+        try
+        {
+            result = await system.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (
+            exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            result = Result.Failure(Error.FromException("scheduler.initialization_exception",
+                $"System '{id}' threw during initialization", ErrorSeverity.Error, exception));
+        }
+
+        if (result.IsSuccess)
+        {
+            SetState(id, SystemLifecycleState.Active);
+            return null;
+        }
+
+        var failure = result.Error ?? InvalidResult(id);
+        PutOutOfService(id, SystemLifecycleState.Faulted, failure);
+        return failure;
+    }
+
     public IReadOnlyList<SystemExecutionRecord> Execute(in SimulationStepContext context)
     {
-        if (!_initialized || _stopped)
+        if (!_initialized || _stopRequested)
             throw new InvalidOperationException("The scheduler must be initialized and not stopped.");
+        if (context.Instant.Ticks < _lastTickEnd.Ticks)
+            throw new ArgumentOutOfRangeException(nameof(context),
+                "A tick cannot start before the end of the previous one.");
 
-        var records = new List<SystemExecutionRecord>(_executionOrder.Count);
-        foreach (var system in _executionOrder)
+        _lastTickEnd = context.Instant + context.Delta;
+        var records = new List<SystemExecutionRecord>(_started.Count);
+        foreach (var system in _started)
         {
             var id = system.Descriptor.Id;
             if (_states[id] != SystemLifecycleState.Active)
                 continue;
 
-            if (!DependenciesAreActive(system.Descriptor))
-            {
-                _states[id] = SystemLifecycleState.Disabled;
-                records.Add(new SystemExecutionRecord(id, SystemExecutionResult.Skipped()));
-                continue;
-            }
-
-            if (!IsDue(system.Descriptor, context.Instant))
-                continue;
-
             SystemExecutionResult result;
-            try
-            {
-                result = system.Execute(in context);
-            }
-            catch (Exception exception)
-            {
-                result = SystemExecutionResult.Failed(new Error(
-                    "scheduler.execution_exception",
-                    $"System '{id}' threw during execution: {exception.Message}",
-                    ErrorSeverity.Error));
-            }
-
-            if (result.Status == SystemExecutionStatus.Failed)
-                _states[id] = SystemLifecycleState.Faulted;
-            else if (result.Status == SystemExecutionStatus.Completed)
-                _lastExecution[id] = context.Instant;
+            if (DisableIfDependencyLost(system.Descriptor) is { } lost)
+                result = system.Descriptor.IsCritical
+                    ? SystemExecutionResult.Failed(lost)
+                    : SystemExecutionResult.Skipped();
+            else if (IsDue(system.Descriptor, context.Instant))
+                result = Run(system, in context);
+            else
+                continue;
 
             records.Add(new SystemExecutionRecord(id, result));
-
             if (result.Status == SystemExecutionStatus.Failed && system.Descriptor.IsCritical)
                 break;
         }
@@ -132,64 +162,148 @@ public sealed class SimulationScheduler
         return records.AsReadOnly();
     }
 
+    private SystemExecutionResult Run(ISimulationSystem system, in SimulationStepContext tick)
+    {
+        var id = system.Descriptor.Id;
+        _handledUntil.TryAdd(id, tick.Instant);
+        var context = new SimulationStepContext(
+            tick.SessionId, tick.TickIndex, tick.Instant, _lastTickEnd - _handledUntil[id]);
+
+        SystemExecutionResult result;
+        try
+        {
+            result = system.Execute(in context);
+        }
+        catch (Exception exception)
+        {
+            result = SystemExecutionResult.Failed(Error.FromException(
+                "scheduler.execution_exception",
+                $"System '{id}' threw during execution", ErrorSeverity.Error, exception));
+        }
+
+        if (result.Status == SystemExecutionStatus.Invalid)
+            result = SystemExecutionResult.Failed(InvalidResult(id));
+
+        if (result.Status == SystemExecutionStatus.Failed)
+        {
+            PutOutOfService(id, SystemLifecycleState.Faulted, result.Error!);
+        }
+        else if (result.Status == SystemExecutionStatus.Completed)
+        {
+            _handledUntil[id] = _lastTickEnd;
+            PlanNextRun(system.Descriptor, tick.Instant);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Stops in reverse order every system whose initialization was attempted. It can be
+    /// called again after a failure: only the systems that are not stopped yet are retried.
+    /// </summary>
     public async ValueTask<Result> StopAsync(CancellationToken cancellationToken = default)
     {
-        if (_stopped)
-            return Result.Success();
-
-        Error? firstError = null;
-        for (var index = _executionOrder.Count - 1; index >= 0; index--)
+        _stopRequested = true;
+        var errors = new List<Error>();
+        for (var index = _started.Count - 1; index >= 0; index--)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var system = _executionOrder[index];
+            var system = _started[index];
             var id = system.Descriptor.Id;
-            var state = _states[id];
-
-            if (state is not (SystemLifecycleState.Active or SystemLifecycleState.Disabled
-                or SystemLifecycleState.Faulted))
+            if (_states[id] is SystemLifecycleState.Stopping or SystemLifecycleState.Stopped)
                 continue;
 
-            _states[id] = SystemLifecycleState.Stopping;
+            SetState(id, SystemLifecycleState.Stopping);
+
+            Result result;
             try
             {
-                var result = await system.StopAsync(cancellationToken).ConfigureAwait(false);
-                if (result.IsFailure)
-                {
-                    _states[id] = SystemLifecycleState.Faulted;
-                    firstError ??= result.Error;
-                }
-                else
-                {
-                    _states[id] = SystemLifecycleState.Stopped;
-                }
+                result = await system.StopAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
-                _states[id] = SystemLifecycleState.Faulted;
-                firstError ??= new Error("scheduler.stop_exception",
-                    $"System '{id}' threw during shutdown: {exception.Message}", ErrorSeverity.Error);
+                result = Result.Failure(Error.FromException("scheduler.stop_exception",
+                    $"System '{id}' threw during shutdown", ErrorSeverity.Error, exception));
             }
+
+            if (result.IsSuccess)
+            {
+                SetState(id, SystemLifecycleState.Stopped);
+                continue;
+            }
+
+            errors.Add(result.Error ?? InvalidResult(id));
+            PutOutOfService(id, SystemLifecycleState.Faulted, errors[^1]);
         }
 
-        _stopped = true;
-        return firstError is null ? Result.Success() : Result.Failure(firstError);
+        return errors.Count switch
+        {
+            0 => Result.Success(),
+            1 => Result.Failure(errors[0]),
+            _ => Result.Failure(Error.Combine("scheduler.stop_failed",
+                $"{errors.Count} systems failed to stop", ErrorSeverity.Error, errors))
+        };
     }
+
+    private void SetState(ContentId id, SystemLifecycleState next)
+    {
+        var state = SystemLifecycle.Transition(_states[id], next);
+        _states[id] = state;
+        _stateSnapshot = _stateSnapshot.SetItem(id, state);
+    }
+
+    private void PutOutOfService(ContentId id, SystemLifecycleState state, Error reason)
+    {
+        SetState(id, state);
+        if (!_failures.ContainsKey(id))
+            _failures = _failures.Add(id, reason);
+    }
+
+    /// <returns>Null if every dependency is active, otherwise why the system was disabled.</returns>
+    private Error? DisableIfDependencyLost(SystemDescriptor descriptor)
+    {
+        foreach (var dependency in descriptor.Dependencies)
+        {
+            if (_states[dependency] == SystemLifecycleState.Active)
+                continue;
+
+            var reason = Error.Combine(
+                descriptor.IsCritical ? "scheduler.critical_dependency_lost" : "scheduler.dependency_lost",
+                $"System '{descriptor.Id}' cannot run without '{dependency}'",
+                descriptor.IsCritical ? ErrorSeverity.Critical : ErrorSeverity.Error,
+                _failures[dependency]);
+            PutOutOfService(descriptor.Id, SystemLifecycleState.Disabled, reason);
+            return reason;
+        }
+
+        return null;
+    }
+
+    private static Error InvalidResult(ContentId id)
+        => new("scheduler.invalid_result",
+            $"System '{id}' returned a result that is neither a success nor a failure.",
+            ErrorSeverity.Error);
 
     private bool IsDue(SystemDescriptor descriptor, SimulationInstant instant)
+        => descriptor.Interval == SimulationDuration.Zero
+            || !_nextDue.TryGetValue(descriptor.Id, out var due)
+            || instant.Ticks >= due.Ticks;
+
+    /// <summary>
+    /// Plans from the previous plan and not from the actual run, so that a late run does
+    /// not shift the next ones. Missed runs are skipped: the next one receives their time.
+    /// </summary>
+    private void PlanNextRun(SystemDescriptor descriptor, SimulationInstant instant)
     {
-        if (descriptor.MinimumInterval == SimulationDuration.Zero)
-            return true;
+        var interval = descriptor.Interval.Ticks;
+        if (interval == 0)
+            return;
 
-        if (!_lastExecution.TryGetValue(descriptor.Id, out var last))
-            return true;
-
-        return instant.Ticks >= last.Ticks
-            && (instant - last).Ticks >= descriptor.MinimumInterval.Ticks;
+        var planned = _nextDue.GetValueOrDefault(descriptor.Id, instant).Ticks;
+        var missed = (instant.Ticks - planned) / interval;
+        var next = planned + (missed + 1) * (Int128)interval;
+        _nextDue[descriptor.Id] = new SimulationInstant((long)Int128.Min(next, long.MaxValue));
     }
-
-    private bool DependenciesAreActive(SystemDescriptor descriptor)
-        => descriptor.Dependencies.All(dependency =>
-            _states.TryGetValue(dependency, out var state) && state == SystemLifecycleState.Active);
 
     private bool TryBuildExecutionOrder(
         out IReadOnlyList<ISimulationSystem> order,
@@ -230,7 +344,7 @@ public sealed class SimulationScheduler
             var next = remaining.Values
                 .Where(system => system.Descriptor.Dependencies.All(completed.Contains))
                 .OrderBy(system => system.Descriptor.Phase)
-                .ThenByDescending(system => system.Descriptor.Priority)
+                .ThenBy(system => system.Descriptor.Priority)
                 .ThenBy(system => system.Descriptor.Id.Value, StringComparer.Ordinal)
                 .FirstOrDefault();
 

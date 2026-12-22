@@ -17,29 +17,28 @@ public sealed class SessionCoordinator
     private readonly SimulationLoop _loop;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _sync = new();
-    private SessionState _state = SessionState.Created;
-    private Error? _failureReason;
+
+    // Written under _sync, which is held for a whole tick. Volatile lets other
+    // threads read them without waiting for that tick to end.
+    private volatile SessionState _state = SessionState.Created;
+    private volatile Error? _failureReason;
 
     public SessionId Id { get; }
+
+    /// <summary>Clock of the session, to be read between two updates.</summary>
     public SimulationClock Clock { get; }
 
-    public SessionState State
-    {
-        get
-        {
-            lock (_sync)
-                return _state;
-        }
-    }
+    /// <summary>Current state. Reading it never waits, even during a tick.</summary>
+    public SessionState State => _state;
 
-    public Error? FailureReason
-    {
-        get
-        {
-            lock (_sync)
-                return _failureReason;
-        }
-    }
+    /// <summary>First cause of the Faulted state, kept if the stop fails afterwards.</summary>
+    public Error? FailureReason => _failureReason;
+
+    /// <summary>
+    /// First failure of each system that no longer runs. The failure of a secondary
+    /// system leaves the session running, so it is only visible here.
+    /// </summary>
+    public IReadOnlyDictionary<ContentId, Error> SystemFailures => _scheduler.Failures;
 
     public SessionCoordinator(
         SessionId id,
@@ -77,17 +76,15 @@ public sealed class SessionCoordinator
             }
             catch (OperationCanceledException exception)
             {
-                var error = new Error("session.initialization_cancelled",
-                    $"Session initialization was cancelled: {exception.Message}",
-                    ErrorSeverity.Warning);
+                var error = Error.FromException("session.initialization_cancelled",
+                    "Session initialization was cancelled", ErrorSeverity.Warning, exception);
                 Fault(error);
                 return await CleanupAfterInitializationFailureAsync(error).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
-                var error = new Error("session.initialization_exception",
-                    $"Session initialization failed unexpectedly: {exception.Message}",
-                    ErrorSeverity.Critical);
+                var error = Error.FromException("session.initialization_exception",
+                    "Session initialization failed unexpectedly", ErrorSeverity.Critical, exception);
                 Fault(error);
                 return await CleanupAfterInitializationFailureAsync(error).ConfigureAwait(false);
             }
@@ -109,53 +106,74 @@ public sealed class SessionCoordinator
         }
     }
 
-    public async ValueTask<Result> PauseAsync(CancellationToken cancellationToken = default)
-    {
-        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            lock (_sync)
-            {
-                if (_state != SessionState.Running)
-                    return InvalidState("Only a running session can be paused.");
+    /// <summary>
+    /// Pauses the session once the update in progress has ended. A system may also
+    /// call it during a tick: that tick still completes, and no other one starts.
+    /// </summary>
+    public ValueTask<Result> PauseAsync(CancellationToken cancellationToken = default)
+        => ChangeStateAsync(SessionState.Running, SessionState.Paused,
+            "Only a running session can be paused.", cancellationToken);
 
-                TransitionUnsafe(SessionState.Paused);
-                return Result.Success();
-            }
-        }
-        finally
-        {
-            _lifecycleGate.Release();
-        }
+    public ValueTask<Result> ResumeAsync(CancellationToken cancellationToken = default)
+        => ChangeStateAsync(SessionState.Paused, SessionState.Running,
+            "Only a paused session can be resumed.", cancellationToken);
+
+    /// <summary>
+    /// Changes the speed applied to the elapsed time received from now on.
+    /// Time already accumulated is not recalculated.
+    /// </summary>
+    public void SetSpeed(SimulationSpeed speed)
+    {
+        lock (_sync)
+            Clock.SetSpeed(speed);
     }
 
-    public async ValueTask<Result> ResumeAsync(CancellationToken cancellationToken = default)
+    private async ValueTask<Result> ChangeStateAsync(
+        SessionState expected,
+        SessionState next,
+        string refusal,
+        CancellationToken cancellationToken)
     {
+        // The gate may be held by a request that waits for the current tick,
+        // so a system of that tick must not wait for the gate.
+        if (IsCalledDuringTick)
+            return ChangeState();
+
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            lock (_sync)
-            {
-                if (_state != SessionState.Paused)
-                    return InvalidState("Only a paused session can be resumed.");
-
-                TransitionUnsafe(SessionState.Running);
-                return Result.Success();
-            }
+            return ChangeState();
         }
         finally
         {
             _lifecycleGate.Release();
+        }
+
+        Result ChangeState()
+        {
+            lock (_sync)
+            {
+                if (_state != expected)
+                    return InvalidState(refusal);
+
+                TransitionUnsafe(next);
+                return Result.Success();
+            }
         }
     }
 
     /// <summary>
     /// Feeds monotonic elapsed time to the session loop. The host must reset
     /// its elapsed-time baseline across pause/resume so paused wall time is excluded.
-    /// Lifecycle changes wait until this update reaches its next safe boundary.
+    /// Lifecycle changes asked by other threads wait until this update has ended.
+    /// An unexpected failure faults the session instead of reaching the host.
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(TimeSpan elapsed)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
+        if (IsCalledDuringTick)
+            return Result<SimulationLoopUpdateResult>.Failure(TickInProgress());
+
         lock (_sync)
         {
             if (_state != SessionState.Running)
@@ -164,74 +182,106 @@ public sealed class SessionCoordinator
                         "A simulation loop update requires a running session.",
                         ErrorSeverity.Warning));
 
-            var updateResult = _loop.Update(elapsed, context =>
+            Result<SimulationLoopUpdateResult> updateResult;
+            try
             {
-                var tickResult = ExecuteTick(context);
-                return tickResult.IsSuccess
-                    ? Result.Success()
-                    : Result.Failure(tickResult.Error
-                        ?? new Error("session.tick_failed",
-                            "The session tick did not complete successfully.",
-                            ErrorSeverity.Critical));
-            });
-
-            if (updateResult.IsFailure && _state == SessionState.Running)
-            {
-                var error = updateResult.Error
-                    ?? new Error("session.loop_failed",
-                        "The simulation loop failed unexpectedly.",
-                        ErrorSeverity.Critical);
-                _failureReason = error;
-                TransitionUnsafe(SessionState.Faulted);
+                updateResult = _loop.Update(elapsed, context =>
+                {
+                    var tickResult = ExecuteTickUnsafe(in context);
+                    return tickResult.IsSuccess
+                        ? Result.Success()
+                        : Result.Failure(tickResult.Error
+                            ?? new Error("session.tick_failed",
+                                "The session tick did not complete successfully.",
+                                ErrorSeverity.Critical));
+                }, canContinue: () => _state == SessionState.Running);
             }
+            catch (Exception exception)
+            {
+                updateResult = Result<SimulationLoopUpdateResult>.Failure(
+                    Error.FromException("session.loop_exception",
+                        "The simulation loop failed unexpectedly", ErrorSeverity.Critical, exception));
+            }
+
+            // A failed tick has already faulted the session with its own reason.
+            if (!updateResult.IsSuccess && _state != SessionState.Faulted)
+                Fault(updateResult.Error
+                    ?? new Error("session.loop_failed",
+                        "The simulation loop did not complete successfully.",
+                        ErrorSeverity.Critical));
 
             return updateResult;
         }
     }
 
     /// <summary>
-    /// Executes one scheduler step. Normal host-driven progression should use
-    /// Update so the clock and tick index are committed together.
+    /// Executes one scheduler step without moving the clock, for tests only.
+    /// Hosts use Update, so that time and systems always progress together.
     /// </summary>
-    public Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTick(
+    internal Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTick(
         in SimulationStepContext context)
     {
+        if (IsCalledDuringTick)
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(TickInProgress());
+
         lock (_sync)
-        {
-            if (_state != SessionState.Running)
-                return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(
-                    new Error("session.not_running",
-                        "A simulation tick can only execute while the session is running.",
-                        ErrorSeverity.Warning));
-
-            if (context.SessionId != Id)
-                return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(
-                    new Error("session.context_mismatch",
-                        "The simulation step context belongs to a different session.",
-                        ErrorSeverity.Error));
-
-            var records = _scheduler.Execute(in context);
-            var criticalFailure = records.FirstOrDefault(record =>
-                record.Result.Status == SystemExecutionStatus.Failed
-                && _scheduler.IsCritical(record.SystemId));
-
-            if (criticalFailure is not null)
-            {
-                var error = criticalFailure.Result.Error
-                    ?? new Error("session.critical_system_failed",
-                        $"Critical system '{criticalFailure.SystemId}' failed.",
-                        ErrorSeverity.Critical);
-                _failureReason = error;
-                TransitionUnsafe(SessionState.Faulted);
-                return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(error);
-            }
-
-            return Result<IReadOnlyList<SystemExecutionRecord>>.Success(records);
-        }
+            return ExecuteTickUnsafe(in context);
     }
 
+    private Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTickUnsafe(
+        in SimulationStepContext context)
+    {
+        if (_state != SessionState.Running)
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(
+                new Error("session.not_running",
+                    "A simulation tick can only execute while the session is running.",
+                    ErrorSeverity.Warning));
+
+        if (context.SessionId != Id)
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(
+                new Error("session.context_mismatch",
+                    "The simulation step context belongs to a different session.",
+                    ErrorSeverity.Error));
+
+        IReadOnlyList<SystemExecutionRecord> records;
+        try
+        {
+            records = _scheduler.Execute(in context);
+        }
+        catch (Exception exception)
+        {
+            var error = Error.FromException("session.tick_exception",
+                "The simulation tick failed unexpectedly", ErrorSeverity.Critical, exception);
+            Fault(error);
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(error);
+        }
+
+        var criticalFailure = records.FirstOrDefault(record =>
+            record.Result.Status == SystemExecutionStatus.Failed
+            && _scheduler.IsCritical(record.SystemId));
+
+        if (criticalFailure is not null)
+        {
+            var error = criticalFailure.Result.Error
+                ?? new Error("session.critical_system_failed",
+                    $"Critical system '{criticalFailure.SystemId}' failed.",
+                    ErrorSeverity.Critical);
+            Fault(error);
+            return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(error);
+        }
+
+        return Result<IReadOnlyList<SystemExecutionRecord>>.Success(records);
+    }
+
+    /// <summary>
+    /// Stops the systems and ends the session for good. The host asks for it between
+    /// two updates; a system cannot, because the rest of its tick would be lost.
+    /// </summary>
     public async ValueTask<Result> StopAsync(CancellationToken cancellationToken = default)
     {
+        if (IsCalledDuringTick)
+            return Result.Failure(TickInProgress());
+
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -251,9 +301,8 @@ public sealed class SessionCoordinator
             }
             catch (Exception exception)
             {
-                result = Result.Failure(new Error("session.stop_exception",
-                    $"Session shutdown failed unexpectedly: {exception.Message}",
-                    ErrorSeverity.Critical));
+                result = Result.Failure(Error.FromException("session.stop_exception",
+                    "Session shutdown failed unexpectedly", ErrorSeverity.Critical, exception));
             }
 
             lock (_sync)
@@ -262,7 +311,7 @@ public sealed class SessionCoordinator
                     TransitionUnsafe(SessionState.Stopped);
                 else
                 {
-                    _failureReason = result.Error;
+                    _failureReason ??= result.Error;
                     TransitionUnsafe(SessionState.Faulted);
                 }
             }
@@ -274,6 +323,12 @@ public sealed class SessionCoordinator
             _lifecycleGate.Release();
         }
     }
+
+    /// <summary>
+    /// True when the caller is a system of the tick in progress: only the thread
+    /// that runs a tick can call this class while owning _sync.
+    /// </summary>
+    private bool IsCalledDuringTick => Monitor.IsEntered(_sync);
 
     private void Fault(Error error)
     {
@@ -294,10 +349,9 @@ public sealed class SessionCoordinator
         }
         catch (Exception exception)
         {
-            cleanupResult = Result.Failure(new Error(
+            cleanupResult = Result.Failure(Error.FromException(
                 "session.initialization_cleanup_exception",
-                $"Cleanup threw unexpectedly: {exception.Message}",
-                ErrorSeverity.Critical));
+                "Cleanup threw unexpectedly", ErrorSeverity.Critical, exception));
         }
 
         if (cleanupResult.IsSuccess)
@@ -306,17 +360,21 @@ public sealed class SessionCoordinator
         var cleanupError = cleanupResult.Error
             ?? new Error("session.initialization_cleanup_failed",
                 "Cleanup failed without providing an error.", ErrorSeverity.Critical);
-        var combinedError = new Error(
+        var combinedError = Error.Combine(
             "session.initialization_cleanup_failed",
-            $"Initialization failed ({initializationError.Code}): {initializationError.Message} " +
-            $"Cleanup also failed ({cleanupError.Code}): {cleanupError.Message}",
-            ErrorSeverity.Critical);
+            "Initialization failed, then cleanup failed too",
+            ErrorSeverity.Critical, initializationError, cleanupError);
 
         lock (_sync)
             _failureReason = combinedError;
 
         return Result.Failure(combinedError);
     }
+
+    private static Error TickInProgress()
+        => new("session.tick_in_progress",
+            "A system cannot stop the session or run another tick during a tick.",
+            ErrorSeverity.Error);
 
     private Result InvalidState(string message)
         => Result.Failure(new Error("session.invalid_state", message, ErrorSeverity.Warning));

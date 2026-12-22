@@ -12,14 +12,26 @@ public sealed class SystemDescriptorTests
         var dependency = ContentId.Parse("world.clock");
         var descriptor = new SystemDescriptor(
             ContentId.Parse("world.weather"), 1, SimulationPhase.ScheduledSystems,
-            10, new SimulationDuration(5), [dependency], true);
+            SystemPriority.High, new SimulationDuration(5), [dependency], true);
 
         Assert.Equal("world.weather", descriptor.Id.Value);
         Assert.Equal(1, descriptor.ContractVersion);
-        Assert.Equal(10, descriptor.Priority);
-        Assert.Equal(5, descriptor.MinimumInterval.Ticks);
+        Assert.Equal(SystemPriority.High, descriptor.Priority);
+        Assert.Equal(5, descriptor.Interval.Ticks);
         Assert.Equal([dependency], descriptor.Dependencies);
         Assert.True(descriptor.IsCritical);
+    }
+
+    [Fact]
+    public void PhasesAndPriorities_KeepTheOrderOfTheContract()
+    {
+        Assert.Equal(
+            ["CommandCollection", "CriticalSystems", "ScheduledSystems", "InteractionResolution",
+                "EventPublication", "PersistenceMarking", "PresentationSummary"],
+            Enum.GetNames<SimulationPhase>());
+        Assert.Equal(
+            ["Critical", "High", "Normal", "Low"],
+            Enum.GetNames<SystemPriority>());
     }
 
     [Fact]
@@ -27,9 +39,17 @@ public sealed class SystemDescriptorTests
     {
         var id = ContentId.Parse("world.weather");
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new SystemDescriptor(id, 0, SimulationPhase.ScheduledSystems, 0, SimulationDuration.Zero));
+            new SystemDescriptor(id, 0, SimulationPhase.ScheduledSystems, SystemPriority.Normal, SimulationDuration.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, 0, new SimulationDuration(-1)));
+            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal, new SimulationDuration(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SystemDescriptor(id, 1, (SimulationPhase)7, SystemPriority.Normal, SimulationDuration.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, (SystemPriority)4, SimulationDuration.Zero));
+        Assert.Throws<ArgumentException>(() =>
+            new SystemDescriptor(default, 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal, SimulationDuration.Zero));
+        Assert.Throws<ArgumentException>(() =>
+            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal, SimulationDuration.Zero, [default]));
     }
 
     [Fact]
@@ -39,9 +59,9 @@ public sealed class SystemDescriptorTests
         var dependency = ContentId.Parse("world.clock");
 
         Assert.Throws<ArgumentException>(() =>
-            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, 0, SimulationDuration.Zero, [dependency, dependency]));
+            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal, SimulationDuration.Zero, [dependency, dependency]));
         Assert.Throws<ArgumentException>(() =>
-            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, 0, SimulationDuration.Zero, [id]));
+            new SystemDescriptor(id, 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal, SimulationDuration.Zero, [id]));
     }
 
     [Fact]
@@ -49,7 +69,7 @@ public sealed class SystemDescriptorTests
     {
         var dependencies = new List<ContentId> { ContentId.Parse("world.clock") };
         var descriptor = new SystemDescriptor(
-            ContentId.Parse("world.weather"), 1, SimulationPhase.ScheduledSystems, 0,
+            ContentId.Parse("world.weather"), 1, SimulationPhase.ScheduledSystems, SystemPriority.Normal,
             SimulationDuration.Zero, dependencies);
 
         dependencies.Clear();

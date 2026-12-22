@@ -69,7 +69,11 @@ Les transitions doivent être centralisées et validées. Toute transition illé
 - Faulted → Stopping pour nettoyage contrôlé
 - Stopped est terminal
 
-Une pause conserve les systèmes et leur état en mémoire. La reprise ne réinitialise pas les systèmes. Un arrêt est définitif : une session Stopped ne redémarre pas. Pour rejouer, il faut créer une nouvelle session ou restaurer un snapshot.
+Une pause conserve les systèmes et leur état en mémoire. La reprise ne réinitialise pas les systèmes.
+
+Un système peut demander une pause pendant un tick, par exemple lors d'un événement grave : ce tick se termine, aucun autre ne commence et le temps restant est conservé. Il ne peut demander ni arrêt ni nouveau tick, car la fin du tick en cours serait perdue.
+
+Un arrêt est définitif : une session Stopped ne redémarre pas. Pour rejouer, il faut créer une nouvelle session ou restaurer un snapshot.
 
 ### 3.3 Responsabilités de l'orchestrateur
 
@@ -82,7 +86,7 @@ Le coordinateur de session :
 - coordonne les demandes de sauvegarde aux frontières de ticks ;
 - expose un état observable et une trace des transitions.
 
-L'arrêt appelle les systèmes dans l'ordre inverse de leur initialisation, conformément au contrat du scheduler. Les erreurs de nettoyage sont toutes journalisées ; elles ne doivent pas empêcher les autres systèmes d'être arrêtés.
+L'arrêt appelle les systèmes dans l'ordre inverse de leur initialisation, conformément au contrat du scheduler. Les erreurs de nettoyage sont toutes journalisées ; elles ne doivent pas empêcher les autres systèmes d'être arrêtés. Un arrêt raté peut être redemandé : seuls les systèmes qui ne sont pas encore arrêtés sont repris, et la cause de la première panne reste affichée.
 
 ## 4. Temps et horloge
 
@@ -128,7 +132,7 @@ Règles :
 - le facteur demandé et le débit réellement obtenu sont deux mesures distinctes ;
 - le moteur ne doit jamais déclarer avoir exécuté un temps simulé dont les ticks n'ont pas été effectivement terminés.
 
-Le débit effectif peut être inférieur au facteur demandé lorsque la capacité de calcul est insuffisante. Cette dégradation doit être mesurée et signalée à l'hôte, sans falsifier l'instant de simulation.
+Le débit effectif peut être inférieur au facteur demandé lorsque la capacité de calcul est insuffisante. Cette dégradation doit être mesurée et signalée à l'hôte, sans falsifier l'instant de simulation. Le débit effectif est le temps simulé divisé par le temps réel transmis par l'hôte, mesuré sur la dernière seconde environ.
 
 ## 6. Tick fixe, accumulateur et rattrapage
 
@@ -138,11 +142,15 @@ La simulation logique utilise un pas fixe configurable. La durée du pas n'est p
 
 Chaque tick reçoit :
 - l'instant de simulation au début ou à la frontière convenue du tick ;
-- un delta fixe ;
+- un delta fixe, égal au pas ;
 - un index de tick monotone ;
 - l'identifiant de session et les métadonnées de corrélation utiles.
 
 Un tick est considéré terminé uniquement lorsque toutes ses phases obligatoires sont achevées selon le contrat du scheduler.
+
+Un système qui ne tourne pas à chaque tick doit traiter tout le temps passé depuis son dernier passage. Le scheduler lui transmet donc, à la place du pas, la durée écoulée depuis la fin de son dernier passage terminé, tick en cours compris. Un système exécuté toutes les 60 secondes reçoit ainsi 60 secondes.
+
+Un système à intervalle démarre au premier tick qui atteint son échéance. Les échéances sont calculées à partir de la précédente échéance prévue : un passage en retard ne décale pas les suivants, et la cadence moyenne est tenue même si l'intervalle n'est pas un multiple du pas. Les échéances manquées ne sont pas rejouées, car le passage suivant reçoit tout le temps écoulé.
 
 ### 6.2 Accumulateur
 
@@ -171,6 +179,7 @@ Le moteur place la demande en attente, termine le tick en cours, puis capture un
 - instant de simulation et index du dernier tick terminé ;
 - état du cycle de vie et paramètres de simulation nécessaires ;
 - état sérialisé de chaque système participant ;
+- fin du dernier passage et prochaine échéance de chaque système à intervalle, sans quoi ils s'exécuteraient tous au premier tick après un chargement (§6.1) ;
 - états des générateurs aléatoires contrôlés ;
 - identifiants et versions des contenus utilisés ;
 - version du format de snapshot et métadonnées de compatibilité.
@@ -208,7 +217,10 @@ La criticité ne doit pas être déduite d'un nom de système. Elle est déclar�
 - Défaillance d'un système critique : mise en sécurité immédiate de la session, arrêt de toute nouvelle progression et transition vers Faulted.
 - Défaillance d'un système essentiel : application de la politique explicite du scénario ; à défaut de politique, traitement conservateur comme défaillance critique.
 - Défaillance d'un système secondaire : isolation du système, journalisation et désactivation de ses dépendants selon le graphe de dépendances.
+- Perte d'une dépendance par un système critique : traitement comme une défaillance critique, même si la dépendance est secondaire, car le système critique ne peut plus remplir son rôle.
 - Exception inattendue : conversion en défaillance tracée ; aucune exception ne doit être ignorée silencieusement.
+
+Ces réactions sont les mêmes pendant l'initialisation : une session démarre sans un système secondaire en échec et sans ceux qui en dépendent, mais ne démarre pas sans un système critique. En attendant la journalisation, la première défaillance de chaque système est consultable sur la session.
 
 Les événements déjà publiés ne sont pas annulés automatiquement. Le moteur ne prétend pas fournir de transaction globale englobant tous les systèmes d'un tick. La cohérence après échec dépend des frontières de mutation et des contrats de chaque système ; les tests devront démontrer qu'un tick interrompu ne peut pas être sauvegardé comme un tick terminé.
 
@@ -224,7 +236,7 @@ La restauration s'effectue en deux phases, sans exposer de session Running avant
 2. Vérifier les versions du format, du moteur, des systèmes et des contenus.
 3. Appliquer uniquement des migrations explicites et testées ; refuser les versions inconnues ou incompatibles.
 4. Construire un contexte de session isolé.
-5. Restaurer l'instant monotone, l'index du tick, les paramètres de vitesse (sans compter le temps passé hors ligne), les états des générateurs aléatoires et les données sérialisées des systèmes.
+5. Restaurer l'instant monotone, l'index du tick, les paramètres de vitesse (sans compter le temps passé hors ligne), les passages et échéances des systèmes à intervalle, les états des générateurs aléatoires et les données sérialisées des systèmes.
 6. Valider les dépendances et la cohérence croisée des états.
 
 Aucune progression de simulation n'est permise pendant cette phase. En cas d'échec, le contexte préparé est abandonné et le snapshot source reste intact.

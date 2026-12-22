@@ -4,7 +4,7 @@ using Libert.Core.Time;
 namespace Libert.Simulation.Systems;
 
 /// <summary>
-/// Immutable scheduling metadata. A zero interval means execute on every eligible tick.
+/// Immutable scheduling metadata.
 /// Runtime-time budgets are deliberately not represented until their measurement and
 /// enforcement semantics are validated by profiling.
 /// </summary>
@@ -15,8 +15,14 @@ public sealed class SystemDescriptor
     public ContentId Id { get; }
     public int ContractVersion { get; }
     public SimulationPhase Phase { get; }
-    public int Priority { get; }
-    public SimulationDuration MinimumInterval { get; }
+    public SystemPriority Priority { get; }
+
+    /// <summary>
+    /// Planned simulated time between two runs, or zero to run on every tick.
+    /// A run starts at the first tick that reaches its planned instant.
+    /// </summary>
+    public SimulationDuration Interval { get; }
+
     public bool IsCritical { get; }
     public IReadOnlyList<ContentId> Dependencies => _dependencies;
 
@@ -24,8 +30,8 @@ public sealed class SystemDescriptor
         ContentId id,
         int contractVersion,
         SimulationPhase phase,
-        int priority,
-        SimulationDuration minimumInterval,
+        SystemPriority priority,
+        SimulationDuration interval,
         IEnumerable<ContentId>? dependencies = null,
         bool isCritical = false)
     {
@@ -35,8 +41,10 @@ public sealed class SystemDescriptor
             throw new ArgumentOutOfRangeException(nameof(contractVersion));
         if (!Enum.IsDefined(phase))
             throw new ArgumentOutOfRangeException(nameof(phase));
-        if (minimumInterval.IsNegative)
-            throw new ArgumentOutOfRangeException(nameof(minimumInterval));
+        if (!Enum.IsDefined(priority))
+            throw new ArgumentOutOfRangeException(nameof(priority));
+        if (interval.IsNegative)
+            throw new ArgumentOutOfRangeException(nameof(interval));
 
         var dependencyArray = dependencies?.ToArray() ?? [];
         if (dependencyArray.Any(dependency => string.IsNullOrWhiteSpace(dependency.Value)))
@@ -50,7 +58,7 @@ public sealed class SystemDescriptor
         ContractVersion = contractVersion;
         Phase = phase;
         Priority = priority;
-        MinimumInterval = minimumInterval;
+        Interval = interval;
         IsCritical = isCritical;
         _dependencies = Array.AsReadOnly(dependencyArray);
     }

@@ -94,6 +94,47 @@ public sealed class DomainEventDispatcherTests
     }
 
     [Fact]
+    public void DispatchPending_RefusesANestedCallAndStaysUsable()
+    {
+        var dispatcher = new DomainEventDispatcher();
+        dispatcher.Subscribe<TestDomainEvent>("nested", 0, _ => dispatcher.DispatchPending());
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            dispatcher.Publish(CreateEvent());
+            Assert.IsType<InvalidOperationException>(Assert.Single(dispatcher.DispatchPending()).Exception);
+        }
+    }
+
+    [Fact]
+    public void DisposeSubscription_DuringADispatchAppliesToTheCurrentEvent()
+    {
+        var dispatcher = new DomainEventDispatcher();
+        var calls = new List<string>();
+        IDisposable? second = null;
+        IDisposable? itself = null;
+        dispatcher.Subscribe<TestDomainEvent>("first", 0, _ =>
+        {
+            calls.Add("first");
+            second!.Dispose();
+        });
+        second = dispatcher.Subscribe<TestDomainEvent>("second", 1, _ => calls.Add("second"));
+        itself = dispatcher.Subscribe<TestDomainEvent>("itself", 2, _ =>
+        {
+            calls.Add("itself");
+            itself!.Dispose();
+        });
+        dispatcher.Subscribe<TestDomainEvent>("last", 3, _ => calls.Add("last"));
+
+        dispatcher.Publish(CreateEvent());
+        Assert.Empty(dispatcher.DispatchPending());
+        dispatcher.Publish(CreateEvent());
+        Assert.Empty(dispatcher.DispatchPending());
+
+        Assert.Equal(["first", "itself", "last", "first", "last"], calls);
+    }
+
+    [Fact]
     public void DisposeSubscription_PreventsFurtherDelivery()
     {
         var dispatcher = new DomainEventDispatcher();

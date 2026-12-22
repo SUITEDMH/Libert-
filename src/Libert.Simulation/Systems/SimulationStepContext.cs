@@ -9,6 +9,12 @@ public readonly record struct SimulationStepContext
     public SessionId SessionId { get; }
     public long TickIndex { get; }
     public SimulationInstant Instant { get; }
+
+    /// <summary>
+    /// Simulated time the system has to handle, up to the end of this tick: the time
+    /// since the end of its last completed run. It is the fixed step of the session
+    /// for a system that runs on every tick.
+    /// </summary>
     public SimulationDuration Delta { get; }
 
     public SimulationStepContext(

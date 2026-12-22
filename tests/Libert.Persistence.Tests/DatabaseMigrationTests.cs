@@ -1,0 +1,171 @@
+using Libert.Core.Identity;
+using Libert.Persistence.Snapshots;
+using Libert.Persistence.Sqlite;
+using static Libert.Persistence.Tests.TestDatabase;
+
+namespace Libert.Persistence.Tests;
+
+public sealed class DatabaseMigrationTests
+{
+    // Schema of the databases created by version 1. It must never change.
+    private const string Version1Schema =
+        """
+        CREATE TABLE SessionSnapshots (
+            SessionId TEXT NOT NULL PRIMARY KEY,
+            FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
+            SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
+            SavedAtUtc TEXT NOT NULL,
+            PayloadJson TEXT NOT NULL
+        );
+        PRAGMA user_version = 1;
+        """;
+
+    private static readonly SessionId FirstSession = new(Guid.Parse("11111111-1111-1111-1111-111111111111"));
+    private static readonly SessionId SecondSession = new(Guid.Parse("22222222-2222-2222-2222-222222222222"));
+
+    [Fact]
+    public async Task Initialize_CreatesTheCurrentSchemaAndCanBeRepeated()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        Assert.True((await store.InitializeAsync()).IsSuccess);
+        await using var second = await database.OpenStoreAsync();
+
+        Assert.Equal((long)SqliteSessionSnapshotStore.CurrentDatabaseVersion,
+            database.Query("PRAGMA user_version;"));
+        Assert.Equal("wal", database.Query("PRAGMA journal_mode;"));
+    }
+
+    [Fact]
+    public async Task UnreadableFile_IsAnExplicitFailure()
+    {
+        await using var database = new TestDatabase();
+        Directory.CreateDirectory(database.Folder);
+        await File.WriteAllTextAsync(database.Path, new string('x', 5000));
+        await using var damaged = new SqliteSessionSnapshotStore(database.Path);
+        await using var folder = new SqliteSessionSnapshotStore(database.Folder);
+
+        Assert.Equal("persistence.database_initialize_failed", (await damaged.InitializeAsync()).Error?.Code);
+        Assert.Equal("persistence.database_initialize_failed", (await folder.InitializeAsync()).Error?.Code);
+        Assert.Equal(new string('x', 5000), await File.ReadAllTextAsync(database.Path));
+    }
+
+    [Fact]
+    public async Task Version1_KeepsItsSavesAsManualOnes()
+    {
+        await using var database = new TestDatabase();
+        CreateVersion1(database);
+
+        await using var store = await database.OpenStoreAsync(automaticSnapshotsToKeep: 1);
+        for (var index = 0; index < 3; index++)
+            Assert.True((await store.SaveAsync(CreateSnapshot(FirstSession, SnapshotKind.Automatic))).IsSuccess);
+
+        var migrated = Assert.Single((await store.ListAsync(FirstSession)).Value,
+            info => info.Kind == SnapshotKind.Manual);
+        var loaded = (await store.LoadAsync(migrated.Id)).Value;
+        Assert.Equal("""{"revision":1}""", loaded?.PayloadJson);
+        Assert.Equal(900, loaded?.SimulationInstant.Ticks);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-20T10:00:00Z"), loaded?.SavedAtUtc);
+        Assert.Equal("""{"revision":2}""", (await store.LoadLatestAsync(SecondSession)).Value?.PayloadJson);
+        Assert.Equal(2L, database.Query("PRAGMA user_version;"));
+    }
+
+    [Fact]
+    public async Task FailedMigration_LeavesTheOldDatabaseAsItWas()
+    {
+        await using var database = new TestDatabase();
+        CreateVersion1(database);
+        database.Query("CREATE TABLE SessionSnapshotsV1 (Unexpected TEXT);");
+
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+        var result = await store.InitializeAsync();
+
+        Assert.Equal("persistence.database_initialize_failed", result.Error?.Code);
+        Assert.Equal(1L, database.Query("PRAGMA user_version;"));
+        Assert.Equal("""{"revision":1}""", database.Query(
+            "SELECT PayloadJson FROM SessionSnapshots WHERE SessionId = $id;",
+            ("$id", FirstSession.Value.ToString("D"))));
+
+        // Once the obstacle is removed, the same database can be migrated.
+        database.Query("DROP TABLE SessionSnapshotsV1;");
+        var retried = await store.InitializeAsync();
+        Assert.True(retried.IsSuccess, retried.Error?.Message);
+        Assert.Equal(2, (await store.ListAsync()).Value.Count);
+    }
+
+    [Fact]
+    public async Task NewerDatabase_IsRefusedWithoutBeingModified()
+    {
+        await using var database = new TestDatabase();
+        database.Query("CREATE TABLE Future (Id INTEGER); PRAGMA user_version = 999;");
+        var before = await File.ReadAllBytesAsync(database.Path);
+
+        await using (var store = new SqliteSessionSnapshotStore(database.Path))
+        {
+            var result = await store.InitializeAsync();
+            Assert.Equal("persistence.database_version_newer", result.Error?.Code);
+        }
+
+        Assert.Equal(before, await File.ReadAllBytesAsync(database.Path));
+        Assert.Equal([database.Path], Directory.GetFiles(database.Folder));
+    }
+
+    [Fact]
+    public async Task SimultaneousOpenings_OfANewDatabaseAllSucceed()
+    {
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            await using var database = new TestDatabase();
+            using var start = new Barrier(4);
+            var openings = Enumerable.Range(0, 4).Select(_ => Task.Factory.StartNew(async () =>
+            {
+                await using var store = new SqliteSessionSnapshotStore(database.Path);
+                start.SignalAndWait();
+                return await store.InitializeAsync();
+            }, TaskCreationOptions.LongRunning).Unwrap());
+
+            Assert.All(await Task.WhenAll(openings),
+                result => Assert.True(result.IsSuccess, result.Error?.Message));
+        }
+    }
+
+    [Fact]
+    public async Task Opening_WaitsForTheMigrationOfAnotherProgramAndKeepsIt()
+    {
+        await using var model = new TestDatabase();
+        await using (await model.OpenStoreAsync())
+        {
+        }
+
+        var schema = (string)model.Query(
+            "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'SessionSnapshots';")!;
+        await using var database = new TestDatabase();
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+        using var otherProgram = database.Connect();
+        using var transaction = otherProgram.BeginTransaction();
+        using var command = otherProgram.CreateCommand();
+        command.CommandText = $"{schema}; PRAGMA user_version = {SqliteSessionSnapshotStore.CurrentDatabaseVersion};";
+        command.ExecuteNonQuery();
+
+        // Long enough for the store to see an empty database and wait for the lock.
+        var opening = store.InitializeAsync().AsTask();
+        await Task.Delay(300);
+        Assert.False(opening.IsCompleted);
+        transaction.Commit();
+
+        var result = await opening;
+        Assert.True(result.IsSuccess, result.Error?.Message);
+    }
+
+    private static void CreateVersion1(TestDatabase database)
+    {
+        database.Query(Version1Schema);
+        database.Query(
+            """
+            INSERT INTO SessionSnapshots VALUES ($first, 1, 900, '2026-12-20T10:00:00.0000000+00:00', '{"revision":1}');
+            INSERT INTO SessionSnapshots VALUES ($second, 1, 50, '2026-12-19T10:00:00.0000000+00:00', '{"revision":2}');
+            """,
+            ("$first", FirstSession.Value.ToString("D")),
+            ("$second", SecondSession.Value.ToString("D")));
+    }
+}

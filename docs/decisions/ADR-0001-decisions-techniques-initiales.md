@@ -46,9 +46,9 @@ Le projet vise une simulation riche, extensible et multiplateforme, tout en deva
 
 ## P7 — Git et intégration
 
-**Décision :** utiliser le dépôt privé officiel `SUITEDMH/Libert-`, avec les branches `main`, `develop`, `feature/*`, `fix/*` et `docs/*`. Les Pull Requests sont le mode normal d'intégration. Prévoir compilation, tests et analyse dans la CI. Git LFS sera utilisé pour les gros assets appropriés ; caches et artefacts de compilation seront exclus du dépôt.
+**Décision :** utiliser le dépôt privé officiel `SUITEDMH/Libert-`, avec les branches `main`, `feature/*`, `fix/*` et `docs/*`. Les Pull Requests sont le mode normal d'intégration. Prévoir compilation, tests et analyse dans la CI. Git LFS sera utilisé pour les gros assets appropriés ; caches et artefacts de compilation seront exclus du dépôt.
 
-**Conséquences :** `main` est destinée aux versions stables ; `develop` à l'intégration. Les protections GitHub doivent être configurées selon les permissions réellement disponibles et vérifiées avant de considérer le processus comme verrouillé.
+**Conséquences :** `main` est destinée à l'intégration et aux versions stables ; les branches de travail en partent et y reviennent par Pull Request. Les protections GitHub doivent être configurées selon les permissions réellement disponibles et vérifiées avant de considérer le processus comme verrouillé.
 
 ## P8 — Sécurité GitHub
 
@@ -68,3 +68,4 @@ Le projet vise une simulation riche, extensible et multiplateforme, tout en deva
 ## Historique
 
 - 2026-12-22 : P1 à P8 validées par le porteur du projet.
+- 2026-12-22 : P7 modifiée par décision du porteur du projet. Elle prévoyait une branche `develop` pour l'intégration ; cette branche est supprimée, car aucune Pull Request n'y a jamais été fusionnée.

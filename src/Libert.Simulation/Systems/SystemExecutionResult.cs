@@ -4,9 +4,11 @@ namespace Libert.Simulation.Systems;
 
 public enum SystemExecutionStatus : byte
 {
-    Completed = 0,
-    Skipped = 1,
-    Failed = 2
+    /// <summary>Value of an uninitialized result, which counts as a failure.</summary>
+    Invalid = 0,
+    Completed = 1,
+    Skipped = 2,
+    Failed = 3
 }
 
 /// <summary>Outcome of one synchronous system execution.</summary>

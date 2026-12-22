@@ -1,282 +1,251 @@
-using System.Text.Json;
 using Libert.Core.Identity;
 using Libert.Core.Time;
 using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;
-using Microsoft.Data.Sqlite;
-using Xunit;
+using static Libert.Persistence.Tests.TestDatabase;
 
 namespace Libert.Persistence.Tests;
 
 public sealed class SqliteSessionSnapshotStoreTests
 {
     [Fact]
-    public async Task Initialize_CreatesSchemaAndIsIdempotent()
-    {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-
-        Assert.True((await store.InitializeAsync()).IsSuccess);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
-
-        await using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = database.Path }.ToString());
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA user_version;";
-        Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
-    }
-
-    [Fact]
     public async Task SaveAndLoad_RoundTripsSnapshot()
     {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
-        var snapshot = CreateSnapshot();
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var snapshot = CreateSnapshot(kind: SnapshotKind.Decisive);
 
         Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
 
-        var result = await store.LoadAsync(snapshot.SessionId);
-        Assert.True(result.IsSuccess);
-        Assert.NotNull(result.Value);
-        Assert.Equal(snapshot.SessionId, result.Value!.SessionId);
-        Assert.Equal(snapshot.FormatVersion, result.Value.FormatVersion);
-        Assert.Equal(snapshot.SimulationInstant, result.Value.SimulationInstant);
-        Assert.Equal(snapshot.SavedAtUtc, result.Value.SavedAtUtc);
-        Assert.Equal(snapshot.PayloadJson, result.Value.PayloadJson);
+        Assert.Equal(snapshot, (await store.LoadAsync(snapshot.Id)).Value);
+        Assert.Equal(snapshot, (await store.LoadLatestAsync(snapshot.SessionId)).Value);
     }
 
     [Fact]
-    public async Task Save_AtomicallyReplacesExistingSessionSnapshot()
+    public async Task Save_KeepsThePreviousSavesOfTheSession()
     {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
-        var first = CreateSnapshot();
-        var second = new SessionSnapshot(first.SessionId, 1,
-            new SimulationInstant(900), DateTimeOffset.UtcNow, """{"revision":2}""");
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var session = SessionId.New();
+        var decisive = CreateSnapshot(session, SnapshotKind.Decisive, 10, """{"before":"the hunt"}""");
+        var automatic = CreateSnapshot(session, SnapshotKind.Automatic, 20);
+        var manual = CreateSnapshot(session, SnapshotKind.Manual, 30);
 
-        Assert.True((await store.SaveAsync(first)).IsSuccess);
-        Assert.True((await store.SaveAsync(second)).IsSuccess);
+        // The last one is older in game time, as after loading an earlier save.
+        var fromThePast = CreateSnapshot(session, SnapshotKind.Automatic, 5);
+        SessionSnapshot[] snapshots = [decisive, automatic, manual, fromThePast];
+        foreach (var snapshot in snapshots.Append(CreateSnapshot()))
+            Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
 
-        var loaded = await store.LoadAsync(first.SessionId);
-        Assert.True(loaded.IsSuccess);
-        Assert.Equal(second.PayloadJson, loaded.Value!.PayloadJson);
-        Assert.Equal(second.SimulationInstant, loaded.Value.SimulationInstant);
+        foreach (var snapshot in snapshots)
+            Assert.Equal(snapshot, (await store.LoadAsync(snapshot.Id)).Value);
+        Assert.Equal(fromThePast, (await store.LoadLatestAsync(session)).Value);
+        Assert.Equal(
+            snapshots.Reverse().Select(snapshot => snapshot.Id),
+            (await store.ListAsync(session)).Value.Select(info => info.Id));
+        Assert.Equal(5, (await store.ListAsync()).Value.Count);
     }
 
+    [Fact]
+    public async Task List_DescribesSavesWithoutReadingTheirContent()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var snapshot = CreateSnapshot(kind: SnapshotKind.Decisive, instant: 42);
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+        database.Query("UPDATE SessionSnapshots SET PayloadJson = '{broken';");
+
+        var list = await store.ListAsync(snapshot.SessionId);
+
+        Assert.Equal(
+            new SnapshotInfo(snapshot.Id, snapshot.SessionId, SnapshotKind.Decisive,
+                SessionSnapshot.CurrentFormatVersion, new SimulationInstant(42), snapshot.SavedAtUtc),
+            Assert.Single(list.Value));
+        Assert.Empty((await store.ListAsync(SessionId.New())).Value);
+    }
 
     [Fact]
-    public async Task FailedReplacement_PreservesPreviousSnapshot()
+    public async Task AutomaticSaves_KeepOnlyTheLatestOnesOfTheirSession()
     {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
-        var original = CreateSnapshot();
-        var replacement = new SessionSnapshot(original.SessionId, 1,
-            new SimulationInstant(999), DateTimeOffset.UtcNow, """{"revision":2}""");
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync(automaticSnapshotsToKeep: 2);
+        var session = SessionId.New();
+        var other = CreateSnapshot(kind: SnapshotKind.Automatic, instant: 1);
+        Assert.True((await store.SaveAsync(other)).IsSuccess);
+
+        SnapshotKind[] kinds =
+        [
+            SnapshotKind.Automatic, SnapshotKind.Decisive, SnapshotKind.Automatic, SnapshotKind.Manual,
+            SnapshotKind.Automatic, SnapshotKind.Decisive, SnapshotKind.Manual, SnapshotKind.Automatic
+        ];
+        for (var index = 0; index < kinds.Length; index++)
+            Assert.True((await store.SaveAsync(CreateSnapshot(session, kinds[index], index))).IsSuccess);
+
+        Assert.Equal(
+            [7, 6, 5, 4, 3, 1],
+            (await store.ListAsync(session)).Value.Select(info => info.SimulationInstant.Ticks));
+        Assert.Equal(other, (await store.LoadAsync(other.Id)).Value);
+    }
+
+    [Fact]
+    public async Task Save_NeverReplacesASaveOfTheSameId()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var original = CreateSnapshot(kind: SnapshotKind.Decisive);
         Assert.True((await store.SaveAsync(original)).IsSuccess);
 
-        await using (var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = database.Path }.ToString()))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText =
-                """
-                CREATE TRIGGER RejectSnapshotUpdate
-                BEFORE UPDATE ON SessionSnapshots
-                BEGIN
-                    SELECT RAISE(ABORT, 'forced update failure');
-                END;
-                """;
-            await command.ExecuteNonQueryAsync();
-        }
+        var result = await store.SaveAsync(
+            CreateSnapshot(original.SessionId, instant: 999, id: original.Id));
 
-        var saveResult = await store.SaveAsync(replacement);
-        var loaded = await store.LoadAsync(original.SessionId);
-
-        Assert.True(saveResult.IsFailure);
-        Assert.True(loaded.IsSuccess);
-        Assert.Equal(original.PayloadJson, loaded.Value!.PayloadJson);
-        Assert.Equal(original.SimulationInstant, loaded.Value.SimulationInstant);
+        Assert.Equal("persistence.snapshot_save_failed", result.Error?.Code);
+        Assert.Equal(original, (await store.LoadAsync(original.Id)).Value);
     }
 
     [Fact]
-    public async Task Load_ReturnsSuccessWithNullWhenSessionDoesNotExist()
+    public async Task FailedSave_WritesAndDeletesNothing()
     {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync(automaticSnapshotsToKeep: 1);
+        var original = CreateSnapshot(kind: SnapshotKind.Automatic);
+        Assert.True((await store.SaveAsync(original)).IsSuccess);
+        database.Query(
+            """
+            CREATE TRIGGER RejectCleanup BEFORE DELETE ON SessionSnapshots
+            BEGIN SELECT RAISE(ABORT, 'forced failure'); END;
+            """);
 
-        var result = await store.LoadAsync(SessionId.New());
+        var result = await store.SaveAsync(
+            CreateSnapshot(original.SessionId, SnapshotKind.Automatic));
 
-        Assert.True(result.IsSuccess);
-        Assert.Null(result.Value);
+        Assert.Equal("persistence.snapshot_save_failed", result.Error?.Code);
+        Assert.Contains("forced failure", result.Error?.Message);
+        Assert.Contains("SqliteException", result.Error?.Details);
+        Assert.Equal(original.Id, Assert.Single((await store.ListAsync()).Value).Id);
     }
 
     [Fact]
-    public async Task Initialize_RejectsDatabaseFromNewerApplicationVersion()
+    public async Task Load_ReturnsSuccessWithNullWhenTheSaveDoesNotExist()
     {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        await using (var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = database.Path }.ToString()))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA user_version = 999;";
-            await command.ExecuteNonQueryAsync();
-        }
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
 
-        var result = await store.InitializeAsync();
+        var byId = await store.LoadAsync(SnapshotId.New());
+        var latest = await store.LoadLatestAsync(SessionId.New());
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("persistence.database_version_newer", result.Error!.Code);
+        Assert.True(byId.IsSuccess);
+        Assert.Null(byId.Value);
+        Assert.True(latest.IsSuccess);
+        Assert.Null(latest.Value);
     }
 
     [Fact]
-    public async Task Load_ReportsUnsupportedSnapshotFormat()
+    public async Task Load_RejectsEmptyIds()
     {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.Equal("persistence.invalid_snapshot_id", (await store.LoadAsync(default)).Error?.Code);
+        Assert.Equal("persistence.invalid_session_id", (await store.LoadLatestAsync(default)).Error?.Code);
+    }
+
+    [Theory]
+    [InlineData("FormatVersion = 999", "persistence.unsupported_snapshot_version")]
+    [InlineData("PayloadJson = '{broken'", "persistence.snapshot_load_failed")]
+    [InlineData("PayloadJson = '[]'", "persistence.snapshot_load_failed")]
+    [InlineData("SavedAtUtc = 'yesterday'", "persistence.snapshot_load_failed")]
+    [InlineData("Kind = 'Unknown'", "persistence.snapshot_load_failed")]
+    [InlineData("Kind = '7'", "persistence.snapshot_load_failed")]
+    public async Task Load_ReportsAnUnreadableSave(string change, string expectedCode)
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
         var snapshot = CreateSnapshot();
         Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+        database.Query($"UPDATE SessionSnapshots SET {change};");
 
-        await using (var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = database.Path }.ToString()))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText =
-                "UPDATE SessionSnapshots SET FormatVersion = 999 WHERE SessionId = $id;";
-            command.Parameters.AddWithValue("$id", snapshot.SessionId.Value.ToString("D"));
-            await command.ExecuteNonQueryAsync();
-        }
+        Assert.Equal(expectedCode, (await store.LoadAsync(snapshot.Id)).Error?.Code);
+        Assert.Equal(expectedCode, (await store.LoadLatestAsync(snapshot.SessionId)).Error?.Code);
+    }
 
-        var result = await store.LoadAsync(snapshot.SessionId);
+    [Theory]
+    [InlineData("SavedAtUtc = 'yesterday'")]
+    [InlineData("Kind = 'Unknown'")]
+    [InlineData("Kind = '7'")]
+    [InlineData("SnapshotId = 'none'")]
+    public async Task List_ReportsAnUnreadableSave(string change)
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        Assert.True((await store.SaveAsync(CreateSnapshot())).IsSuccess);
+        database.Query($"UPDATE SessionSnapshots SET {change};");
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("persistence.unsupported_snapshot_version", result.Error!.Code);
+        Assert.Equal("persistence.snapshot_list_failed", (await store.ListAsync()).Error?.Code);
+    }
+
+    [Theory]
+    [InlineData("{malformed")]
+    [InlineData("""{"a":1""")]
+    [InlineData("""{"a":1} {"b":2}""")]
+    [InlineData("null")]
+    [InlineData("123")]
+    [InlineData("[]")]
+    [InlineData("\"x\"")]
+    public async Task Save_RejectsAPayloadThatIsNotAJsonObject(string payloadJson)
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+
+        var result = await store.SaveAsync(CreateSnapshot(payloadJson: payloadJson));
+
+        Assert.Equal("persistence.invalid_payload", result.Error?.Code);
+        Assert.Empty((await store.ListAsync()).Value);
     }
 
     [Fact]
-    public async Task Load_ReportsCorruptedJsonPayload()
+    public async Task Save_RejectsTextThatWouldBeAltered()
     {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
-        var snapshot = CreateSnapshot();
-        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
 
-        await using (var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = database.Path }.ToString()))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText =
-                "UPDATE SessionSnapshots SET PayloadJson = '{broken' WHERE SessionId = $id;";
-            command.Parameters.AddWithValue("$id", snapshot.SessionId.Value.ToString("D"));
-            await command.ExecuteNonQueryAsync();
-        }
+        // Half of a character pair cannot be stored: it would come back as another character.
+        var result = await store.SaveAsync(CreateSnapshot(payloadJson: "{\"a\":\"" + '\uD800' + "\"}"));
 
-        var result = await store.LoadAsync(snapshot.SessionId);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("persistence.snapshot_load_failed", result.Error!.Code);
+        Assert.Equal("persistence.invalid_payload", result.Error?.Code);
     }
 
     [Fact]
     public async Task Save_RejectsUnsupportedSnapshotVersion()
     {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
-        var snapshot = new SessionSnapshot(SessionId.New(), 999,
-            SimulationInstant.Zero, DateTimeOffset.UtcNow, """{"ok":true}""");
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
 
-        var result = await store.SaveAsync(snapshot);
+        var result = await store.SaveAsync(CreateSnapshot(formatVersion: 999));
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("persistence.unsupported_snapshot_version", result.Error!.Code);
-    }
-
-
-    [Fact]
-    public async Task Save_FailsClearlyBeforeInitialization()
-    {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-
-        var result = await store.SaveAsync(CreateSnapshot());
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("persistence.not_initialized", result.Error!.Code);
+        Assert.Equal("persistence.unsupported_snapshot_version", result.Error?.Code);
     }
 
     [Fact]
-    public async Task Load_FailsClearlyBeforeInitialization()
+    public async Task Operations_FailClearlyBeforeInitialization()
     {
-        await using var database = new TemporaryDatabase();
+        await using var database = new TestDatabase();
         await using var store = new SqliteSessionSnapshotStore(database.Path);
 
-        var result = await store.LoadAsync(SessionId.New());
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("persistence.not_initialized", result.Error!.Code);
+        Assert.Equal("persistence.not_initialized", (await store.SaveAsync(CreateSnapshot())).Error?.Code);
+        Assert.Equal("persistence.not_initialized", (await store.LoadAsync(SnapshotId.New())).Error?.Code);
+        Assert.Equal("persistence.not_initialized", (await store.LoadLatestAsync(SessionId.New())).Error?.Code);
+        Assert.Equal("persistence.not_initialized", (await store.ListAsync()).Error?.Code);
     }
 
     [Fact]
-    public void Snapshot_RejectsMalformedJsonAtConstruction()
+    public void Snapshot_RejectsInvalidMetadata()
     {
-        Assert.ThrowsAny<JsonException>(() =>
-            new SessionSnapshot(SessionId.New(), 1, SimulationInstant.Zero,
-                DateTimeOffset.UtcNow, "{malformed"));
-    }
-
-    [Fact]
-    public async Task ConcurrentSaves_LeaveOneCompleteSnapshot()
-    {
-        await using var database = new TemporaryDatabase();
-        await using var store = new SqliteSessionSnapshotStore(database.Path);
-        Assert.True((await store.InitializeAsync()).IsSuccess);
-        var sessionId = SessionId.New();
-
-        var saves = Enumerable.Range(0, 8).Select(index =>
-            store.SaveAsync(new SessionSnapshot(sessionId, 1,
-                new SimulationInstant(index + 1), DateTimeOffset.UtcNow,
-                JsonSerializer.Serialize(new { revision = index }))).AsTask());
-
-        var results = await Task.WhenAll(saves);
-
-        Assert.All(results, result => Assert.True(result.IsSuccess));
-        var loaded = await store.LoadAsync(sessionId);
-        Assert.True(loaded.IsSuccess);
-        Assert.NotNull(loaded.Value);
-        Assert.Contains(loaded.Value!.PayloadJson,
-            Enumerable.Range(0, 8).Select(index => JsonSerializer.Serialize(new { revision = index })));
-    }
-
-    private static SessionSnapshot CreateSnapshot()
-        => new(SessionId.New(), SessionSnapshot.CurrentFormatVersion,
-            new SimulationInstant(123456), DateTimeOffset.UtcNow,
-            """{"world":{"seed":42},"entities":[]}""");
-
-    private sealed class TemporaryDatabase : IAsyncDisposable
-    {
-        public string Path { get; } = System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(), "Libert.Persistence.Tests",
-            Guid.NewGuid().ToString("N"), "session.db");
-
-        public ValueTask DisposeAsync()
-        {
-            SqliteConnection.ClearAllPools();
-            var directory = System.IO.Path.GetDirectoryName(Path);
-            if (directory is not null && Directory.Exists(directory))
-                Directory.Delete(directory, recursive: true);
-            return ValueTask.CompletedTask;
-        }
+        Assert.Throws<ArgumentException>(() => CreateSnapshot(id: default(SnapshotId)));
+        Assert.Throws<ArgumentException>(() => CreateSnapshot(default(SessionId)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CreateSnapshot(kind: (SnapshotKind)3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CreateSnapshot(formatVersion: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CreateSnapshot(instant: -1));
+        Assert.Throws<ArgumentException>(() => CreateSnapshot(payloadJson: " "));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteSessionSnapshotStore("unused.db", 0));
     }
 }

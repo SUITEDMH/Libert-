@@ -9,12 +9,14 @@ namespace Libert.Simulation.Time;
 /// Converts host elapsed time into fixed simulation ticks while preserving
 /// all pending time when per-update work limits are reached.
 /// </summary>
-public sealed class SimulationLoop
+internal sealed class SimulationLoop
 {
     private readonly SessionId _sessionId;
     private readonly SimulationClock _clock;
     private readonly IMonotonicTimeSource _timeSource;
     private readonly SimulationLoopOptions _options;
+    private readonly SimulationSpeedMeter _speedMeter;
+    private SimulationSpeed _measuredSpeed;
     private long _nextTickIndex;
 
     public long NextTickIndex => _nextTickIndex;
@@ -35,18 +37,38 @@ public sealed class SimulationLoop
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _options = options ?? new SimulationLoopOptions();
         _timeSource = timeSource ?? new StopwatchTimeSource();
+        _speedMeter = new SimulationSpeedMeter(KeptUpTicks);
+        _measuredSpeed = clock.Speed;
         _nextTickIndex = initialTickIndex;
     }
 
     /// <summary>
+    /// Simulated time that is up to date. Less than one step pending is not a delay,
+    /// because that tick is not due yet. Once a tick is late, only completed ones count.
+    /// </summary>
+    private decimal KeptUpTicks
+        => _clock.CurrentInstant.Ticks + (_clock.CanCompleteTick
+            ? 0m
+            : _clock.PendingDuration.Ticks + _clock.PendingFractionalTicks);
+
+    /// <summary>
     /// Adds elapsed host time and executes complete ticks until either work
     /// limit is reached. A failed tick is not committed and stops this update.
+    /// <paramref name="canContinue"/> is asked before each tick; when it returns
+    /// false, the update ends normally and the remaining time stays pending.
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(
         TimeSpan elapsed,
-        Func<SimulationStepContext, Result> executeTick)
+        Func<SimulationStepContext, Result> executeTick,
+        Func<bool>? canContinue = null)
     {
         ArgumentNullException.ThrowIfNull(executeTick);
+
+        if (_clock.Speed != _measuredSpeed)
+        {
+            _measuredSpeed = _clock.Speed;
+            _speedMeter.Restart();
+        }
 
         var startTimestamp = _timeSource.GetTimestamp();
         try
@@ -55,17 +77,18 @@ public sealed class SimulationLoop
         }
         catch (OverflowException exception)
         {
-            return Result<SimulationLoopUpdateResult>.Failure(new Error(
+            return Result<SimulationLoopUpdateResult>.Failure(Error.FromException(
                 "simulation_loop.time_overflow",
-                $"The simulation clock cannot accept the elapsed duration: {exception.Message}",
-                ErrorSeverity.Critical));
+                "The simulation clock cannot accept the elapsed duration",
+                ErrorSeverity.Critical, exception));
         }
 
         var ticksExecuted = 0;
         var timeBudgetReached = false;
         var tickLimitReached = false;
 
-        while (_clock.CanCompleteTick && _clock.Speed.Factor > 0m)
+        while (_clock.CanCompleteTick && _clock.Speed.Factor > 0m
+            && canContinue?.Invoke() != false)
         {
             var elapsedWork = _timeSource.GetElapsedTime(
                 startTimestamp, _timeSource.GetTimestamp());
@@ -99,10 +122,9 @@ public sealed class SimulationLoop
             }
             catch (Exception exception)
             {
-                return Result<SimulationLoopUpdateResult>.Failure(new Error(
+                return Result<SimulationLoopUpdateResult>.Failure(Error.FromException(
                     "simulation_loop.tick_exception",
-                    $"Tick execution threw unexpectedly: {exception.Message}",
-                    ErrorSeverity.Critical));
+                    "Tick execution threw unexpectedly", ErrorSeverity.Critical, exception));
             }
 
             if (!execution.IsSuccess)
@@ -133,6 +155,7 @@ public sealed class SimulationLoop
             tickLimitReached = true;
         if (totalElapsed >= _options.MaxUpdateDuration)
             timeBudgetReached = true;
+        _speedMeter.Record(elapsed, KeptUpTicks);
 
         return Result<SimulationLoopUpdateResult>.Success(
             new SimulationLoopUpdateResult(
@@ -143,8 +166,6 @@ public sealed class SimulationLoop
                 timeBudgetReached,
                 totalElapsed,
                 _clock.Speed,
-                totalElapsed.Ticks > 0
-                    ? (decimal)ticksExecuted * _clock.Step.Ticks / totalElapsed.Ticks
-                    : null));
+                _speedMeter.Factor));
     }
 }

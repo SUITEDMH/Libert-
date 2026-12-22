@@ -1,4 +1,6 @@
+using System.Reflection;
 using Libert.Core.Time;
+using Libert.Simulation.Sessions;
 using Libert.Simulation.Time;
 
 namespace Libert.Simulation.Tests.Time;
@@ -151,6 +153,21 @@ public sealed class SimulationClockTests
 
         Assert.Equal(SimulationDuration.Zero, clock.PendingDuration);
         Assert.Equal(long.MaxValue - 5, clock.CurrentInstant.Ticks);
+    }
+
+    [Fact]
+    public void PublicApi_OffersNoWayToAdvanceTimeOutsideASession()
+    {
+        var publicMethods = typeof(SimulationClock)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(method => !method.IsSpecialName);
+
+        Assert.Empty(publicMethods);
+        Assert.All(typeof(SimulationClock).GetProperties(),
+            property => Assert.False(property.SetMethod?.IsPublic ?? false));
+        Assert.False(typeof(SimulationLoop).IsPublic);
+        Assert.DoesNotContain(typeof(SessionCoordinator).GetMethods(),
+            method => method.Name == nameof(SessionCoordinator.ExecuteTick));
     }
 
     [Fact]

@@ -64,6 +64,71 @@ public sealed class SessionCoordinatorLoopTests
     }
 
     [Fact]
+    public async Task Update_PauseRequestedDuringATick_FinishesThatTickAndKeepsTheRest()
+    {
+        SessionCoordinator? coordinator = null;
+        ValueTask<Result> pause = default;
+        var system = new RecordingSystem("test.session-pauses", execute: context =>
+        {
+            if (context.TickIndex == 1)
+                pause = coordinator!.PauseAsync();
+            return SystemExecutionResult.Completed();
+        });
+        coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var paused = coordinator.Update(TimeSpan.FromSeconds(5));
+
+        Assert.True(pause.IsCompleted);
+        Assert.True((await pause).IsSuccess);
+        Assert.True(paused.IsSuccess, paused.Error?.Message);
+        Assert.Equal(2, paused.Value.TicksExecuted);
+        Assert.Equal(SessionState.Paused, coordinator.State);
+        Assert.Null(coordinator.FailureReason);
+        Assert.Equal(2 * TimeSpan.TicksPerSecond, coordinator.Clock.CurrentInstant.Ticks);
+        Assert.Equal(3 * TimeSpan.TicksPerSecond, coordinator.Clock.PendingDuration.Ticks);
+
+        Assert.True((await coordinator.ResumeAsync()).IsSuccess);
+        Assert.True(coordinator.Update(TimeSpan.Zero).IsSuccess);
+
+        Assert.Equal([0, 1, 2, 3, 4], system.Contexts.Select(context => context.TickIndex));
+    }
+
+    [Fact]
+    public async Task Pause_FromASystem_DoesNotWaitForARequestThatIsWaitingForTheTick()
+    {
+        SessionCoordinator? coordinator = null;
+        ValueTask<Result> pause = default;
+        Task<Result>? hostPause = null;
+        var system = new RecordingSystem("test.session-pause-race", execute: _ =>
+        {
+            // The host's request holds the lifecycle gate and waits for this tick.
+            using var hostIsAsking = new ManualResetEventSlim();
+            hostPause = Task.Factory.StartNew(() =>
+            {
+                hostIsAsking.Set();
+                return coordinator!.PauseAsync().AsTask();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+            hostIsAsking.Wait();
+            Thread.Sleep(50);
+
+            pause = coordinator!.PauseAsync();
+            return SystemExecutionResult.Completed();
+        });
+        coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var update = coordinator.Update(TimeSpan.FromSeconds(5));
+
+        Assert.True(pause.IsCompletedSuccessfully);
+        Assert.True((await pause).IsSuccess);
+        Assert.Equal(1, update.Value.TicksExecuted);
+        Assert.Equal(SessionState.Paused, coordinator.State);
+        Assert.Equal("session.invalid_state",
+            (await hostPause!.WaitAsync(TimeSpan.FromSeconds(10))).Error?.Code);
+    }
+
+    [Fact]
     public async Task CriticalTickFailure_FaultsSessionWithoutCommittingClockOrTickIndex()
     {
         var failure = new Error(
@@ -110,13 +175,61 @@ public sealed class SessionCoordinatorLoopTests
     }
 
     [Fact]
+    public async Task Update_UnexpectedLoopExceptionFaultsSession()
+    {
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(new RecordingSystem("test.session-loop-exception")).IsSuccess);
+        var coordinator = new SessionCoordinator(
+            SessionId.New(), scheduler, timeSource: new BackwardTimeSource());
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var result = coordinator.Update(TimeSpan.FromSeconds(1));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("session.loop_exception", result.Error?.Code);
+        Assert.Equal(result.Error, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+    }
+
+    [Fact]
+    public async Task ExecuteTick_UnexpectedSchedulerExceptionFaultsSession()
+    {
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(new RecordingSystem("test.session-tick-exception")).IsSuccess);
+        var coordinator = new SessionCoordinator(SessionId.New(), scheduler);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.True((await scheduler.StopAsync()).IsSuccess);
+
+        var result = coordinator.ExecuteTick(new SimulationStepContext(
+            coordinator.Id, 0, SimulationInstant.Zero, SimulationClock.DefaultStep));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("session.tick_exception", result.Error?.Code);
+        Assert.Equal(result.Error, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+    }
+
+    [Fact]
+    public async Task Update_NegativeElapsedTimeIsACallerErrorAndLeavesSessionRunning()
+    {
+        var coordinator = CreateCoordinator(new RecordingSystem("test.session-negative-time"));
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => coordinator.Update(TimeSpan.FromTicks(-1)));
+
+        Assert.Equal(SessionState.Running, coordinator.State);
+        Assert.True(coordinator.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+    }
+
+    [Fact]
     public async Task Update_UsesConfiguredSpeedForFutureElapsedTime()
     {
         var system = new RecordingSystem("test.session-speed");
         var coordinator = CreateCoordinator(system);
         Assert.True((await coordinator.InitializeAsync()).IsSuccess);
 
-        coordinator.Clock.SetSpeed(SimulationSpeed.Quarter);
+        coordinator.SetSpeed(SimulationSpeed.Quarter);
         var first = coordinator.Update(TimeSpan.FromSeconds(2));
 
         Assert.True(first.IsSuccess);
@@ -124,7 +237,7 @@ public sealed class SessionCoordinatorLoopTests
         Assert.Equal(TimeSpan.FromMilliseconds(500).Ticks,
             coordinator.Clock.PendingDuration.Ticks);
 
-        coordinator.Clock.SetSpeed(SimulationSpeed.Fast);
+        coordinator.SetSpeed(SimulationSpeed.Fast);
         var second = coordinator.Update(TimeSpan.FromMilliseconds(100));
 
         Assert.True(second.IsSuccess);
@@ -153,6 +266,16 @@ public sealed class SessionCoordinatorLoopTests
             => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
     }
 
+    private sealed class BackwardTimeSource : IMonotonicTimeSource
+    {
+        private long _timestamp;
+
+        public long GetTimestamp() => _timestamp--;
+
+        public TimeSpan GetElapsedTime(long startingTimestamp, long endingTimestamp)
+            => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
+    }
+
     private sealed class RecordingSystem(
         string id,
         bool isCritical = false,
@@ -163,7 +286,7 @@ public sealed class SessionCoordinatorLoopTests
             ContentId.Parse(id),
             1,
             SimulationPhase.ScheduledSystems,
-            0,
+            SystemPriority.Normal,
             SimulationDuration.Zero,
             isCritical: isCritical);
 

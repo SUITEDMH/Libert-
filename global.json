@@ -1,0 +1,8 @@
+{
+  "sdk": {
+    "version": "10.0.100",
+    "rollForward": "latestFeature",
+    "allowPrerelease": false,
+    "errorMessage": "Libert- requiert le SDK .NET 10 x64 (ADR-0001 P4). Il s'installe avec : winget install Microsoft.DotNet.SDK.10"
+  }
+}

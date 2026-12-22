@@ -15,5 +15,9 @@ public interface ISimulationSystem
 
     SystemExecutionResult Execute(in SimulationStepContext context);
 
+    /// <summary>
+    /// Releases the system. It is called whenever InitializeAsync was called, even if
+    /// that failed or was cancelled, and once more if it fails and the stop is retried.
+    /// </summary>
     ValueTask<Result> StopAsync(CancellationToken cancellationToken);
 }

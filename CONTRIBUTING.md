@@ -3,12 +3,11 @@
 ## Branches
 
 - `main` : versions stables et références validées.
-- `develop` : intégration des travaux validés avant stabilisation.
 - `feature/<nom>` : nouvelles fonctionnalités.
 - `fix/<nom>` : corrections.
 - `docs/<nom>` : documentation et gouvernance.
 
-Les branches de travail partent de `develop`, sauf décision explicite contraire.
+Les branches de travail partent de `main`, sauf décision explicite contraire.
 
 ## Changements
 
@@ -16,7 +15,7 @@ Les branches de travail partent de `develop`, sauf décision explicite contraire
 2. Définir le périmètre et les critères d'acceptation de la tâche.
 3. Travailler dans une branche dédiée.
 4. Ajouter ou mettre à jour les tests et la documentation nécessaires.
-5. Ouvrir une Pull Request vers `develop`.
+5. Ouvrir une Pull Request vers `main`.
 6. Obtenir la validation du responsable humain du système concerné.
 7. Faire intervenir l'architecte logiciel principal pour les changements transversaux ou structurants.
 8. Fusionner uniquement après les contrôles requis.
