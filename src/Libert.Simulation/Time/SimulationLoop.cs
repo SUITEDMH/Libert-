@@ -131,7 +131,7 @@ public sealed class SimulationLoop
         var isBehind = _clock.CanCompleteTick;
         if (isBehind && ticksExecuted >= _options.MaxTicksPerUpdate)
             tickLimitReached = true;
-        if (isBehind && totalElapsed >= _options.MaxUpdateDuration)
+        if (totalElapsed >= _options.MaxUpdateDuration)
             timeBudgetReached = true;
 
         return Result<SimulationLoopUpdateResult>.Success(
