@@ -7,6 +7,7 @@
 | [Vision](conception/VISION.md) | Vision produit, piliers et périmètre | Référence de cadrage |
 | [ARCH-000](architecture/ARCH-000-cadrage.md) | Cadrage initial du moteur et des domaines | Base de travail |
 | [ARCH-001](architecture/ARCH-001-architecture-generale.md) | Architecture générale détaillée | Validé |
+| [ARCH-002](architecture/ARCH-002-core-et-simulation.md) | Spécification du Core et du système de simulation | Proposition à valider |
 | [ADR-0001](decisions/ADR-0001-decisions-techniques-initiales.md) | Décisions techniques P1 à P8 | Validé |
 | [ADR-0002](decisions/ADR-0002-validation-architecture-generale.md) | Validation de l'architecture générale | Validé |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
