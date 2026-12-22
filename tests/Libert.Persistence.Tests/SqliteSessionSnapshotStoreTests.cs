@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Libert.Core.Identity;
 using Libert.Core.Time;
 using Libert.Persistence.Snapshots;
@@ -246,7 +247,7 @@ public sealed class SqliteSessionSnapshotStoreTests
         var saves = Enumerable.Range(0, 8).Select(index =>
             store.SaveAsync(new SessionSnapshot(sessionId, 1,
                 new SimulationInstant(index + 1), DateTimeOffset.UtcNow,
-                $"""{"revision":{{index}}}""")).AsTask());
+                JsonSerializer.Serialize(new { revision = index }))).AsTask());
 
         var results = await Task.WhenAll(saves);
 
@@ -255,7 +256,7 @@ public sealed class SqliteSessionSnapshotStoreTests
         Assert.True(loaded.IsSuccess);
         Assert.NotNull(loaded.Value);
         Assert.Contains(loaded.Value!.PayloadJson,
-            Enumerable.Range(0, 8).Select(index => $"""{"revision":{{index}}}"""));
+            Enumerable.Range(0, 8).Select(index => JsonSerializer.Serialize(new { revision = index })));
     }
 
     private static SessionSnapshot CreateSnapshot()
