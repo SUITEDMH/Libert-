@@ -114,7 +114,18 @@ public sealed class SessionCoordinatorLoopTests
         var scheduler = new SimulationScheduler();
         Assert.True(scheduler.Register(system).IsSuccess);
         return new SessionCoordinator(
-            SessionId.New(), scheduler, loopOptions: options);
+            SessionId.New(),
+            scheduler,
+            loopOptions: options,
+            timeSource: new FakeMonotonicTimeSource());
+    }
+
+    private sealed class FakeMonotonicTimeSource : IMonotonicTimeSource
+    {
+        public long GetTimestamp() => 0;
+
+        public TimeSpan GetElapsedTime(long startingTimestamp, long endingTimestamp)
+            => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
     }
 
     private sealed class RecordingSystem(
