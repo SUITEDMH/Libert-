@@ -13,7 +13,7 @@ public sealed class SimulationLoopTests
     {
         var sessionId = SessionId.New();
         var clock = new SimulationClock();
-        var loop = new SimulationLoop(sessionId, clock);
+        var loop = new SimulationLoop(sessionId, clock, timeSource: new FakeMonotonicTimeSource());
         var contexts = new List<SimulationStepContext>();
 
         var result = loop.Update(TimeSpan.FromSeconds(3),
@@ -55,7 +55,8 @@ public sealed class SimulationLoopTests
         var loop = new SimulationLoop(
             SessionId.New(),
             clock,
-            new SimulationLoopOptions(maxTicksPerUpdate: 2));
+            new SimulationLoopOptions(maxTicksPerUpdate: 2),
+            new FakeMonotonicTimeSource());
 
         var first = loop.Update(TimeSpan.FromSeconds(5), _ => Result.Success());
 
@@ -127,7 +128,7 @@ public sealed class SimulationLoopTests
     public void Update_FailedTickDoesNotAdvanceClockOrTickIndex()
     {
         var clock = new SimulationClock();
-        var loop = new SimulationLoop(SessionId.New(), clock);
+        var loop = new SimulationLoop(SessionId.New(), clock, timeSource: new FakeMonotonicTimeSource());
         var failure = new Error(
             "test.tick_failure", "Tick failed.", ErrorSeverity.Critical);
 
@@ -145,7 +146,7 @@ public sealed class SimulationLoopTests
     public void Update_ResumesPendingTimeAfterPreviouslyFailedTick()
     {
         var clock = new SimulationClock();
-        var loop = new SimulationLoop(SessionId.New(), clock);
+        var loop = new SimulationLoop(SessionId.New(), clock, timeSource: new FakeMonotonicTimeSource());
         var failed = loop.Update(TimeSpan.FromSeconds(1),
             _ => Result.Failure(new Error(
                 "test.failure", "Failure.", ErrorSeverity.Error)));
