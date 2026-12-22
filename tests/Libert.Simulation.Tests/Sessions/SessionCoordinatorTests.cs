@@ -153,6 +153,50 @@ public sealed class SessionCoordinatorTests
     }
 
     [Fact]
+    public async Task InitializationFailure_ReportsCleanupFailureAlongsideOriginalFailure()
+    {
+        var failed = CreateSystem("test.init-primary-failure",
+            initialize: _ => Result.Failure(new Error(
+                "test.init_failure", "Initialization failed.", ErrorSeverity.Error)));
+        var cleanupFailure = new Error(
+            "test.cleanup_failure", "Cleanup failed.", ErrorSeverity.Error);
+        var cleanup = CreateSystem("test.init-cleanup-failure",
+            stop: _ => Result.Failure(cleanupFailure));
+        var coordinator = CreateCoordinator(failed, cleanup);
+
+        var result = await coordinator.InitializeAsync();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("session.initialization_cleanup_failed", result.Error?.Code);
+        Assert.Contains("test.init_failure", result.Error?.Message);
+        Assert.Contains("test.cleanup_failure", result.Error?.Message);
+        Assert.Equal(result.Error, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+        Assert.Equal(1, cleanup.StopCount);
+    }
+
+    [Fact]
+    public async Task InitializationFailure_ReportsUnexpectedCleanupException()
+    {
+        var failed = CreateSystem("test.init-primary-exception",
+            initialize: _ => Result.Failure(new Error(
+                "test.init_failure", "Initialization failed.", ErrorSeverity.Error)));
+        var cleanup = CreateSystem("test.init-cleanup-exception",
+            stop: _ => throw new InvalidOperationException("Unexpected cleanup exception."));
+        var coordinator = CreateCoordinator(failed, cleanup);
+
+        var result = await coordinator.InitializeAsync();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("session.initialization_cleanup_failed", result.Error?.Code);
+        Assert.Contains("test.init_failure", result.Error?.Message);
+        Assert.Contains("Unexpected cleanup exception.", result.Error?.Message);
+        Assert.Equal(result.Error, coordinator.FailureReason);
+        Assert.Equal(SessionState.Faulted, coordinator.State);
+        Assert.Equal(1, cleanup.StopCount);
+    }
+
+    [Fact]
     public async Task StopFromPaused_IsTerminalAndStopsSystemsOnce()
     {
         var system = CreateSystem("test.stop");
@@ -211,17 +255,20 @@ public sealed class SessionCoordinatorTests
         int priority = 0,
         bool isCritical = false,
         Func<SimulationStepContext, SystemExecutionResult>? execute = null,
-        Func<CancellationToken, Result>? initialize = null)
+        Func<CancellationToken, Result>? initialize = null,
+        Func<CancellationToken, Result>? stop = null)
         => new(
             new SystemDescriptor(ContentId.Parse(id), 1, SimulationPhase.ScheduledSystems,
                 priority, SimulationDuration.Zero, isCritical: isCritical),
             execute,
-            initialize);
+            initialize,
+            stop);
 
     private sealed class TestSystem(
         SystemDescriptor descriptor,
         Func<SimulationStepContext, SystemExecutionResult>? execute,
-        Func<CancellationToken, Result>? initialize) : ISimulationSystem
+        Func<CancellationToken, Result>? initialize,
+        Func<CancellationToken, Result>? stop) : ISimulationSystem
     {
         public SystemDescriptor Descriptor { get; } = descriptor;
         public int InitializeCount { get; private set; }
@@ -243,7 +290,7 @@ public sealed class SessionCoordinatorTests
         public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
         {
             StopCount++;
-            return ValueTask.FromResult(Result.Success());
+            return ValueTask.FromResult(stop?.Invoke(cancellationToken) ?? Result.Success());
         }
     }
 }
