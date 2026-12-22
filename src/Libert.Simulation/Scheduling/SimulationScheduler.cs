@@ -15,6 +15,11 @@ public sealed class SimulationScheduler
     private readonly Dictionary<ContentId, ISimulationSystem> _systems = [];
     private readonly Dictionary<ContentId, SystemLifecycleState> _states = [];
 
+    // Immutable snapshots let observers read states without touching the mutable
+    // scheduler dictionary while a tick changes system lifecycles.
+    private volatile ImmutableDictionary<ContentId, SystemLifecycleState> _stateSnapshot =
+        ImmutableDictionary<ContentId, SystemLifecycleState>.Empty;
+
     // Systems whose initialization was attempted, in execution order. They are the only
     // ones to run and to be stopped.
     private readonly List<ISimulationSystem> _started = [];
@@ -34,7 +39,7 @@ public sealed class SimulationScheduler
     private bool _initialized;
     private bool _stopRequested;
 
-    public IReadOnlyDictionary<ContentId, SystemLifecycleState> States => _states;
+    public IReadOnlyDictionary<ContentId, SystemLifecycleState> States => _stateSnapshot;
 
     /// <summary>
     /// First failure of each system that no longer runs, including the systems
@@ -59,6 +64,7 @@ public sealed class SimulationScheduler
 
         _systems.Add(id, system);
         _states.Add(id, SystemLifecycleState.Registered);
+        _stateSnapshot = _stateSnapshot.Add(id, SystemLifecycleState.Registered);
         return Result.Success();
     }
 
@@ -240,7 +246,11 @@ public sealed class SimulationScheduler
     }
 
     private void SetState(ContentId id, SystemLifecycleState next)
-        => _states[id] = SystemLifecycle.Transition(_states[id], next);
+    {
+        var state = SystemLifecycle.Transition(_states[id], next);
+        _states[id] = state;
+        _stateSnapshot = _stateSnapshot.SetItem(id, state);
+    }
 
     private void PutOutOfService(ContentId id, SystemLifecycleState state, Error reason)
     {
