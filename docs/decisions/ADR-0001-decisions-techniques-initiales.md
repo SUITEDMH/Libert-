@@ -1,0 +1,70 @@
+# ADR-0001 — Décisions techniques initiales
+
+**Statut :** Validé  
+**Date :** 2026-12-22  
+**Périmètre :** socle technique et workflow de développement
+
+## Contexte
+
+Le projet vise une simulation riche, extensible et multiplateforme, tout en devant rester exploitable sur une configuration PC modeste. Les décisions ci-dessous ont été explicitement validées par le porteur du projet.
+
+## P1 — Profil matériel de référence
+
+**Décision :** utiliser le PC de référence communiqué pour le projet comme profil bas officiel initial. La résolution de test de référence est 1280 × 720.
+
+**Conséquences :** les choix de mémoire, rendu, chargement et simulation doivent être évalués sur ce profil. Les extensions de qualité ou de population ne sont activées que si les mesures le permettent.
+
+## P2 — Fréquence d'affichage
+
+**Décision :** viser 60 FPS dans les scènes courantes, avec un mode de repli adaptatif visant 30 FPS en cas de charge.
+
+**Conséquences :** budget de 16,67 ms par image à 60 FPS et 33,33 ms à 30 FPS. Les scènes et systèmes doivent être profilés ; aucune promesse de fréquence sans test sur matériel réel.
+
+## P3 — Renderer Godot
+
+**Décision :** commencer les prototypes avec le renderer Compatibility. Comparer le renderer Mobile lorsque le GPU et le pilote le permettent.
+
+**Conséquences :** le choix final sera documenté à partir de tests représentatifs. Ce choix ne remet pas en cause la direction artistique 3D de niveau A retenue.
+
+## P4 — Versions Godot et .NET
+
+**Décision :** utiliser Godot 4.8 .NET et cibler .NET 10 LTS. Installer le SDK .NET 10 x64 en parallèle du SDK .NET 11 déjà installé ; ne pas désinstaller .NET 11.
+
+**Conséquences :** vérifier les versions effectives de l'éditeur .NET, du SDK et du runtime sur les postes de développement et dans la CI. Réaliser tôt un prototype d'export Android, car le support C# Android doit être considéré comme une zone de risque à valider expérimentalement.
+
+## P5 — Formats de données
+
+**Décision :** JSON versionné pour les contenus éditables ; SQLite pour les sauvegardes, l'état persistant et les index nécessaires ; blocs binaires compressés uniquement si des mesures démontrent leur utilité.
+
+**Conséquences :** les schémas JSON doivent être validés, versionnés et migrables. La persistance doit prévoir transactions, intégrité, sauvegardes distinctes et migrations.
+
+## P6 — Parallélisme
+
+**Décision :** réserver le thread principal aux interactions Godot, scènes, interface et rendu. Utiliser des workers C# pour les calculs purs.
+
+**Conséquences :** aucun worker ne modifie directement les nœuds ou scènes Godot. Les tâches sont bornées, priorisées, annulables et adaptées au nombre de cœurs disponibles.
+
+## P7 — Git et intégration
+
+**Décision :** utiliser le dépôt privé officiel `SUITEDMH/Libert-`, avec les branches `main`, `develop`, `feature/*`, `fix/*` et `docs/*`. Les Pull Requests sont le mode normal d'intégration. Prévoir compilation, tests et analyse dans la CI. Git LFS sera utilisé pour les gros assets appropriés ; caches et artefacts de compilation seront exclus du dépôt.
+
+**Conséquences :** `main` est destinée aux versions stables ; `develop` à l'intégration. Les protections GitHub doivent être configurées selon les permissions réellement disponibles et vérifiées avant de considérer le processus comme verrouillé.
+
+## P8 — Sécurité GitHub
+
+**Décision :** privilégier la connexion GitHub autorisée de ChatGPT pour les opérations sur le dépôt. Ne jamais transmettre de clé privée SSH, jeton ou secret dans une conversation.
+
+**Conséquences :** si une clé SSH personnelle est créée, sa clé privée reste sur la machine de son propriétaire ; seule la clé publique peut être ajoutée à GitHub. L'accès du connecteur est limité aux dépôts et permissions explicitement accordés.
+
+## Suivi et vérifications
+
+- [ ] Confirmer la compilation d'un projet Godot 4.8 .NET avec .NET 10 sur le poste de référence.
+- [ ] Comparer Compatibility et Mobile avec une scène de test représentative.
+- [ ] Prototyper l'export Android C# et consigner les limites.
+- [ ] Mesurer CPU, RAM, VRAM, temps de chargement et FPS.
+- [ ] Mettre en place les workflows CI et les protections de branches.
+- [ ] Évaluer Git LFS et définir les règles de taille/format des assets.
+
+## Historique
+
+- 2026-12-22 : P1 à P8 validées par le porteur du projet.
