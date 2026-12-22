@@ -1,0 +1,109 @@
+using Libert.Core.Identity;
+using Libert.Core.Messaging;
+using Libert.Core.Time;
+
+namespace Libert.Core.Tests.Messaging;
+
+public sealed class DomainEventDispatcherTests
+{
+    [Fact]
+    public void DispatchPending_UsesOrderThenRegistrationSequence()
+    {
+        var dispatcher = new DomainEventDispatcher();
+        var calls = new List<string>();
+
+        using var first = dispatcher.Subscribe<TestDomainEvent>(
+            "first", 10, _ => calls.Add("first"));
+        using var second = dispatcher.Subscribe<TestDomainEvent>(
+            "second", 0, _ => calls.Add("second"));
+        using var third = dispatcher.Subscribe<TestDomainEvent>(
+            "third", 10, _ => calls.Add("third"));
+
+        dispatcher.Publish(CreateEvent());
+
+        var failures = dispatcher.DispatchPending();
+
+        Assert.Empty(failures);
+        Assert.Equal(["second", "first", "third"], calls);
+    }
+
+    [Fact]
+    public void DispatchPending_DefersEventsPublishedByHandlersToNextPass()
+    {
+        var dispatcher = new DomainEventDispatcher();
+        var calls = new List<Guid>();
+        var nestedEvent = CreateEvent();
+
+        using var subscription = dispatcher.Subscribe<TestDomainEvent>(
+            "publisher",
+            0,
+            domainEvent =>
+            {
+                calls.Add(domainEvent.Id.Value);
+                if (domainEvent.Id != nestedEvent.Id)
+                    dispatcher.Publish(nestedEvent);
+            });
+
+        var firstEvent = CreateEvent();
+        dispatcher.Publish(firstEvent);
+
+        dispatcher.DispatchPending();
+
+        Assert.Equal([firstEvent.Id.Value], calls);
+
+        dispatcher.DispatchPending();
+
+        Assert.Equal([firstEvent.Id.Value, nestedEvent.Id.Value], calls);
+    }
+
+    [Fact]
+    public void DispatchPending_ContinuesAfterSubscriberFailure()
+    {
+        var dispatcher = new DomainEventDispatcher();
+        var laterSubscriberCalled = false;
+
+        using var failing = dispatcher.Subscribe<TestDomainEvent>(
+            "failing",
+            0,
+            _ => throw new InvalidOperationException("Expected test failure."));
+        using var succeeding = dispatcher.Subscribe<TestDomainEvent>(
+            "succeeding",
+            1,
+            _ => laterSubscriberCalled = true);
+
+        dispatcher.Publish(CreateEvent());
+
+        var failures = dispatcher.DispatchPending();
+
+        Assert.True(laterSubscriberCalled);
+        var failure = Assert.Single(failures);
+        Assert.Equal("failing", failure.SubscriberId);
+        Assert.IsType<InvalidOperationException>(failure.Exception);
+    }
+
+    [Fact]
+    public void DisposeSubscription_PreventsFurtherDelivery()
+    {
+        var dispatcher = new DomainEventDispatcher();
+        var calls = 0;
+        var subscription = dispatcher.Subscribe<TestDomainEvent>(
+            "temporary", 0, _ => calls++);
+
+        subscription.Dispose();
+        dispatcher.Publish(CreateEvent());
+        dispatcher.DispatchPending();
+
+        Assert.Equal(0, calls);
+    }
+
+    private static TestDomainEvent CreateEvent()
+        => new(EventId.New(), 1, new SimulationInstant(1),
+            SessionId.New(), Guid.NewGuid());
+
+    private sealed record TestDomainEvent(
+        EventId Id,
+        int Version,
+        SimulationInstant OccurredAt,
+        SessionId SessionId,
+        Guid CorrelationId) : IDomainEvent;
+}
