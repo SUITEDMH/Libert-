@@ -232,11 +232,48 @@ public sealed class SessionCoordinatorTests
     }
 
     [Fact]
+    public async Task StateAndFailureReason_AreReadableWhileATickIsRunning()
+    {
+        using var tickStarted = new ManualResetEventSlim();
+        using var finishTick = new ManualResetEventSlim();
+        var system = CreateSystem("test.long-tick", execute: _ =>
+        {
+            tickStarted.Set();
+            finishTick.Wait();
+            return SystemExecutionResult.Completed();
+        });
+        var coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var tick = RunOnOwnThread(() => coordinator.ExecuteTick(Context(coordinator.Id)));
+        try
+        {
+            Assert.True(tickStarted.Wait(Timeout));
+
+            var read = RunOnOwnThread(() => (coordinator.State, coordinator.FailureReason));
+
+            Assert.Equal((SessionState.Running, null), await read.WaitAsync(Timeout));
+        }
+        finally
+        {
+            finishTick.Set();
+        }
+
+        Assert.True((await tick.WaitAsync(Timeout)).IsSuccess);
+    }
+
+    [Fact]
     public void Constructor_RejectsEmptySessionId()
     {
         Assert.Throws<ArgumentException>(() =>
             new SessionCoordinator(default, new SimulationScheduler()));
     }
+
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    private static Task<T> RunOnOwnThread<T>(Func<T> action)
+        => Task.Factory.StartNew(action, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     private static SessionCoordinator CreateCoordinator(params TestSystem[] systems)
     {

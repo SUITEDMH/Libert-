@@ -17,29 +17,20 @@ public sealed class SessionCoordinator
     private readonly SimulationLoop _loop;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _sync = new();
-    private SessionState _state = SessionState.Created;
-    private Error? _failureReason;
+
+    // Written under _sync, which is held for a whole tick. Volatile lets other
+    // threads read them without waiting for that tick to end.
+    private volatile SessionState _state = SessionState.Created;
+    private volatile Error? _failureReason;
 
     public SessionId Id { get; }
     public SimulationClock Clock { get; }
 
-    public SessionState State
-    {
-        get
-        {
-            lock (_sync)
-                return _state;
-        }
-    }
+    /// <summary>Current state. Reading it never waits, even during a tick.</summary>
+    public SessionState State => _state;
 
-    public Error? FailureReason
-    {
-        get
-        {
-            lock (_sync)
-                return _failureReason;
-        }
-    }
+    /// <summary>Set before the session enters the Faulted state.</summary>
+    public Error? FailureReason => _failureReason;
 
     public SessionCoordinator(
         SessionId id,
