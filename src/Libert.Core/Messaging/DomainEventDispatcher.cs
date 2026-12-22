@@ -88,7 +88,7 @@ public sealed class DomainEventDispatcher
                     catch (Exception exception)
                     {
                         failures.Add(new EventDispatchFailure(
-                            domainEvent.Id.Value,
+                            domainEvent.Id,
                             domainEvent.GetType(),
                             subscription.SubscriberId,
                             exception));
