@@ -76,6 +76,37 @@ public sealed class SimulationLoopTests
     }
 
     [Fact]
+    public void Update_ZeroSpeedPreservesBacklogWithoutExecutingTicks()
+    {
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(
+            SessionId.New(),
+            clock,
+            new SimulationLoopOptions(maxTicksPerUpdate: 1),
+            new FakeMonotonicTimeSource());
+
+        var first = loop.Update(TimeSpan.FromSeconds(2), _ => Result.Success());
+        Assert.True(first.IsSuccess);
+        Assert.Equal(1, first.Value.TicksExecuted);
+        Assert.True(first.Value.IsBehind);
+
+        clock.SetSpeed(SimulationSpeed.Paused);
+        var paused = loop.Update(TimeSpan.FromSeconds(10), _ => Result.Success());
+
+        Assert.True(paused.IsSuccess);
+        Assert.Equal(0, paused.Value.TicksExecuted);
+        Assert.True(paused.Value.IsBehind);
+        Assert.Equal(TimeSpan.TicksPerSecond, paused.Value.PendingDuration.Ticks);
+
+        clock.SetSpeed(SimulationSpeed.Normal);
+        var resumed = loop.Update(TimeSpan.Zero, _ => Result.Success());
+
+        Assert.True(resumed.IsSuccess);
+        Assert.Equal(1, resumed.Value.TicksExecuted);
+        Assert.False(resumed.Value.IsBehind);
+    }
+
+    [Fact]
     public void Update_TimeBudgetStopsFurtherTicksWithoutDroppingBacklog()
     {
         var timeSource = new FakeMonotonicTimeSource();
