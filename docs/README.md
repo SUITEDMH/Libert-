@@ -1,0 +1,19 @@
+# Documentation
+
+## Références principales
+
+| Document | Objet | Statut |
+|---|---|---|
+| [Vision](conception/VISION.md) | Vision produit, piliers et périmètre | Référence de cadrage |
+| [ARCH-000](architecture/ARCH-000-cadrage.md) | Cadrage initial du moteur et des domaines | Base à détailler |
+| [ADR-0001](decisions/ADR-0001-decisions-techniques-initiales.md) | Décisions techniques P1 à P8 | Validé |
+| [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
+| [Feuille de route](ROADMAP.md) | Étapes de réalisation | Prévisionnel |
+
+## Règles documentaires
+
+- Les décisions durables sont enregistrées dans `docs/decisions/`.
+- Les documents d'architecture décrivent composants, responsabilités, contrats et dépendances.
+- Les statuts doivent être visibles : brouillon, proposé, validé, obsolète.
+- Une décision remplacée reste dans l'historique et référence celle qui la remplace.
+- Une fonctionnalité décrite n'est pas réputée développée ou testée sans preuves correspondantes.
