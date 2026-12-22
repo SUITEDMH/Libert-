@@ -131,6 +131,10 @@ public sealed class SimulationLoop
                 isBehind,
                 tickLimitReached,
                 timeBudgetReached,
-                totalElapsed));
+                totalElapsed,
+                _clock.Speed,
+                totalElapsed.Ticks > 0
+                    ? (decimal)ticksExecuted * _clock.Step.Ticks / totalElapsed.Ticks
+                    : null));
     }
 }
