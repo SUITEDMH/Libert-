@@ -75,13 +75,26 @@ public sealed class SimulationLoop
                 break;
             }
 
+            var nextTickIndex = checked(_nextTickIndex + 1);
             var context = new SimulationStepContext(
                 _sessionId,
                 _nextTickIndex,
                 _clock.CurrentInstant,
                 _clock.Step);
 
-            var execution = executeTick(context);
+            Result execution;
+            try
+            {
+                execution = executeTick(context);
+            }
+            catch (Exception exception)
+            {
+                return Result<SimulationLoopUpdateResult>.Failure(new Error(
+                    "simulation_loop.tick_exception",
+                    $"Tick execution threw unexpectedly: {exception.Message}",
+                    ErrorSeverity.Critical));
+            }
+
             if (!execution.IsSuccess)
             {
                 var error = execution.Error
@@ -96,7 +109,7 @@ public sealed class SimulationLoop
                     "The simulation clock lost a pending tick during execution.");
 
             ticksExecuted++;
-            _nextTickIndex = checked(_nextTickIndex + 1);
+            _nextTickIndex = nextTickIndex;
         }
 
         var totalElapsed = _timeSource.GetElapsedTime(
