@@ -15,6 +15,7 @@ public sealed class SimulationScheduler
     private readonly Dictionary<ContentId, SystemLifecycleState> _states = [];
     private readonly Dictionary<ContentId, SimulationInstant> _lastExecution = [];
     private IReadOnlyList<ISimulationSystem> _executionOrder = Array.Empty<ISimulationSystem>();
+    private bool _initializationStarted;
     private bool _initialized;
     private bool _stopped;
 
@@ -39,10 +40,11 @@ public sealed class SimulationScheduler
 
     public async ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
     {
-        if (_initialized || _stopped)
+        if (_initializationStarted || _stopped)
             return Result.Failure(new Error("scheduler.invalid_state",
                 "The scheduler cannot be initialized in its current state.", ErrorSeverity.Error));
 
+        _initializationStarted = true;
         if (!TryBuildExecutionOrder(out var order, out var error))
             return Result.Failure(error!);
 
