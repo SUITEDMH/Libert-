@@ -1,12 +1,12 @@
 # ARCH-002 — Spécification du Core et du système de simulation
 
-**Version :** 0.1  
-**Statut :** proposition technique à examiner et valider  
+**Version :** 1.0  
+**Statut :** Validé  
 **Document parent :** ARCH-001 — Architecture générale du moteur Libert-  
 **Décisions de référence :** ADR-0001 et ADR-0002  
 **Dépôt :** `SUITEDMH/Libert-`
 
-> Ce document définit les contrats techniques du socle commun et de l'ordonnanceur. Il prépare l'implémentation, mais ne constitue pas encore une API C# figée. Les signatures proposées seront confirmées par le prototype et les tests.
+> Spécification validée par le porteur du projet le 2026-12-22. Les décisions de conception sont adoptées ; les signatures C# exactes et paramètres encore indiqués comme à préciser seront confirmés par le prototype et les tests.
 
 ## 1. Objectifs
 
@@ -381,7 +381,7 @@ Les noms et sous-dossiers sont indicatifs. Ne pas créer des fichiers vides uniq
 - détecter une dépendance manquante ;
 - vérifier qu'aucun système ne modifie directement les données d'un autre.
 
-## 15. Décisions à valider
+## 15. Décisions validées
 
 1. **Identifiants :** adopter un identifiant opaque stable basé sur GUID pour les entités persistantes, et des clés textuelles versionnées pour les contenus.
 2. **Résultats :** utiliser des résultats explicites pour les échecs attendus ; réserver les exceptions aux défaillances inattendues.
@@ -407,9 +407,9 @@ Les noms et sous-dossiers sont indicatifs. Ne pas créer des fichiers vides uniq
 
 Ces choix doivent être décidés à partir d'un prototype compilable et de tests, pas par spéculation.
 
-## 17. Critères d'acceptation
+## 17. Critères de suivi après validation
 
-ARCH-002 pourra être validé lorsque :
+ARCH-002 est validé. Les points suivants deviennent des critères de suivi pour la spécification C# et la réalisation :
 - chaque contrat possède un propriétaire et un périmètre explicite ;
 - les notions d'identité, de temps, de résultat et d'événement ne se chevauchent pas ;
 - les phases et règles de l'ordonnanceur sont sans ambiguïté ;
@@ -418,7 +418,7 @@ ARCH-002 pourra être validé lorsque :
 - les décisions de la section 15 sont approuvées ;
 - le plan de tests permet de vérifier les invariants sans lancer Godot.
 
-## 18. Suite après validation
+## 18. Suite de réalisation
 
 1. transformer les contrats validés en spécification C# concise ;
 2. créer `Libert.sln`, `Libert.Core` et `Libert.Simulation` ;
