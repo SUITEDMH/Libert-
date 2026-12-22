@@ -72,9 +72,10 @@ public sealed class SimulationClock
         var contribution = checked((decimal)elapsed.Ticks * Speed.Factor);
         var updatedPending = checked(_pendingTicks + contribution);
 
-        if (updatedPending > long.MaxValue)
+        var remainingTimeline = long.MaxValue - CurrentInstant.Ticks;
+        if (updatedPending > remainingTimeline)
             throw new OverflowException(
-                "The pending simulation duration exceeds the supported range.");
+                "The accumulated simulation time exceeds the supported timeline.");
 
         _pendingTicks = updatedPending;
     }
