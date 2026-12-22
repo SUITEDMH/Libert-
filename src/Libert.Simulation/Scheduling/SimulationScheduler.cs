@@ -56,7 +56,7 @@ public sealed class SimulationScheduler
         {
             cancellationToken.ThrowIfCancellationRequested();
             var id = system.Descriptor.Id;
-            _states[id] = SystemLifecycleState.Initializing;
+            SetState(id, SystemLifecycleState.Initializing);
 
             Result result;
             try
@@ -65,18 +65,17 @@ public sealed class SimulationScheduler
             }
             catch (Exception exception)
             {
-                _states[id] = SystemLifecycleState.Faulted;
-                return Result.Failure(new Error("scheduler.initialization_exception",
+                result = Result.Failure(new Error("scheduler.initialization_exception",
                     $"System '{id}' threw during initialization: {exception.Message}", ErrorSeverity.Error));
             }
 
-            if (result.IsFailure)
+            if (!result.IsSuccess)
             {
-                _states[id] = SystemLifecycleState.Faulted;
-                return result;
+                SetState(id, SystemLifecycleState.Faulted);
+                return Result.Failure(result.Error ?? InvalidResult(id));
             }
 
-            _states[id] = SystemLifecycleState.Active;
+            SetState(id, SystemLifecycleState.Active);
         }
 
         _initialized = true;
@@ -97,7 +96,7 @@ public sealed class SimulationScheduler
 
             if (!DependenciesAreActive(system.Descriptor))
             {
-                _states[id] = SystemLifecycleState.Disabled;
+                SetState(id, SystemLifecycleState.Disabled);
                 records.Add(new SystemExecutionRecord(id, SystemExecutionResult.Skipped()));
                 continue;
             }
@@ -119,7 +118,7 @@ public sealed class SimulationScheduler
             }
 
             if (result.Status == SystemExecutionStatus.Failed)
-                _states[id] = SystemLifecycleState.Faulted;
+                SetState(id, SystemLifecycleState.Faulted);
             else if (result.Status == SystemExecutionStatus.Completed)
                 _lastExecution[id] = context.Instant;
 
@@ -149,31 +148,38 @@ public sealed class SimulationScheduler
                 or SystemLifecycleState.Faulted))
                 continue;
 
-            _states[id] = SystemLifecycleState.Stopping;
+            SetState(id, SystemLifecycleState.Stopping);
+
+            Result result;
             try
             {
-                var result = await system.StopAsync(cancellationToken).ConfigureAwait(false);
-                if (result.IsFailure)
-                {
-                    _states[id] = SystemLifecycleState.Faulted;
-                    firstError ??= result.Error;
-                }
-                else
-                {
-                    _states[id] = SystemLifecycleState.Stopped;
-                }
+                result = await system.StopAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
-                _states[id] = SystemLifecycleState.Faulted;
-                firstError ??= new Error("scheduler.stop_exception",
-                    $"System '{id}' threw during shutdown: {exception.Message}", ErrorSeverity.Error);
+                result = Result.Failure(new Error("scheduler.stop_exception",
+                    $"System '{id}' threw during shutdown: {exception.Message}", ErrorSeverity.Error));
             }
+
+            if (!result.IsSuccess)
+                firstError ??= result.Error ?? InvalidResult(id);
+
+            SetState(id, result.IsSuccess
+                ? SystemLifecycleState.Stopped
+                : SystemLifecycleState.Faulted);
         }
 
         _stopped = true;
         return firstError is null ? Result.Success() : Result.Failure(firstError);
     }
+
+    private void SetState(ContentId id, SystemLifecycleState next)
+        => _states[id] = SystemLifecycle.Transition(_states[id], next);
+
+    private static Error InvalidResult(ContentId id)
+        => new("scheduler.invalid_result",
+            $"System '{id}' returned a result that is neither a success nor a failure.",
+            ErrorSeverity.Error);
 
     private bool IsDue(SystemDescriptor descriptor, SimulationInstant instant)
     {
