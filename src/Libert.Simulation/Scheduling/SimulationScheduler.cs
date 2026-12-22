@@ -21,6 +21,9 @@ public sealed class SimulationScheduler
 
     public IReadOnlyDictionary<ContentId, SystemLifecycleState> States => _states;
 
+    public bool IsCritical(ContentId systemId)
+        => _systems.TryGetValue(systemId, out var system) && system.Descriptor.IsCritical;
+
     public Result Register(ISimulationSystem system)
     {
         ArgumentNullException.ThrowIfNull(system);
