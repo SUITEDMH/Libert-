@@ -20,6 +20,7 @@ internal sealed class SimulationLoop
     private long _nextTickIndex;
 
     public long NextTickIndex => _nextTickIndex;
+    public long? LastCompletedTickIndex => _nextTickIndex == 0 ? null : _nextTickIndex - 1;
 
     public SimulationLoop(
         SessionId sessionId,
@@ -56,11 +57,14 @@ internal sealed class SimulationLoop
     /// limit is reached. A failed tick is not committed and stops this update.
     /// <paramref name="canContinue"/> is asked before each tick; when it returns
     /// false, the update ends normally and the remaining time stays pending.
+    /// <paramref name="onTickCompleted"/> is called after each completed tick, once
+    /// the clock and the tick index have moved.
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(
         TimeSpan elapsed,
         Func<SimulationStepContext, Result> executeTick,
-        Func<bool>? canContinue = null)
+        Func<bool>? canContinue = null,
+        Action? onTickCompleted = null)
     {
         ArgumentNullException.ThrowIfNull(executeTick);
 
@@ -142,6 +146,7 @@ internal sealed class SimulationLoop
 
             ticksExecuted++;
             _nextTickIndex = nextTickIndex;
+            onTickCompleted?.Invoke();
         }
 
         var totalElapsed = _timeSource.GetElapsedTime(
