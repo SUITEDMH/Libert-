@@ -1,0 +1,42 @@
+# .NET
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Godot generated data
+.godot/
+.import/
+
+# Build and test outputs
+[Bb]uild/
+[Dd]ist/
+[Tt]est[Rr]esults/
+coverage/
+artifacts/
+
+# Local saves and runtime data
+user_data/
+saves/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_ed25519
+id_rsa
