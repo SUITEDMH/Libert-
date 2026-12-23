@@ -15,7 +15,7 @@ namespace Libert.Host;
 /// Every step is journaled to user://libert-host.log so a black screen can be
 /// diagnosed from the log alone.
 /// </summary>
-public partial class Main : Node
+public partial class Main : Control
 {
     private SessionCoordinator? _session;
     private EntityStore? _store;
@@ -27,7 +27,15 @@ public partial class Main : Node
 
     public override void _Ready()
     {
-        _status = new Label { Position = new Vector2(16, 16) };
+        // The root must be a Control (a CanvasItem): a Label added to a plain
+        // Node is never drawn, which produced the blank grey window.
+        _status = new Label
+        {
+            Position = new Vector2(16, 16),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _status.AddThemeFontSizeOverride("font_size", 20);
+        _status.AddThemeColorOverride("font_color", Colors.White);
         AddChild(_status);
         _status.Text = "Démarrage…";
         Log("hôte démarré");
