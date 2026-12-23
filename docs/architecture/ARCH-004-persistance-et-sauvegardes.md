@@ -1,6 +1,6 @@
 # ARCH-004 — Persistance et sauvegardes
 
-**Version :** 1.0
+**Version :** 1.1
 **Statut :** Proposé
 **Dépendances :** ARCH-001, ARCH-002, ARCH-003, ARCH-005, ARCH-006
 **Document parent :** ARCH-001 — Architecture générale
@@ -134,9 +134,10 @@ Couverts aujourd'hui (494 tests Release + Debug, gate quotidienne) :
 - accès avant initialisation ; opération après fermeture (`persistence.store_closed`) ; annulation sans écriture ;
 - sauvegardes simultanées ; fermeture pendant des sauvegardes ; base verrouillée par un autre programme ;
 - fixtures WAL + clés étrangères ; écriture qui échoue sans corrompre l'existant ;
-- chaîne de session : capture → écriture → restauration → reprise (suites `SessionNeedsTests`, `FamilyRestoreTests`, `PersonalityHistoryRestoreTests`, `SessionCoordinatorTests`, …) ; premiers refus du parseur ; attente du résultat d'écriture ; première erreur conservée ; états `SaveFailed` et file vidée jusqu'à l'arrêt.
+- chaîne de session : capture → écriture → restauration → reprise (suites `SessionNeedsTests`, `FamilyRestoreTests`, `PersonalityHistoryRestoreTests`, `SessionCoordinatorTests`, …) ; premiers refus du parseur ; attente du résultat d'écriture ; première erreur conservée ; états `SaveFailed` et file vidée jusqu'à l'arrêt ;
+- reprise après **arrêt brutal** : un store jamais fermé ne retient aucune connexion (chaque opération ferme la sienne) — une réouverture fraîche relit la sauvegarde (`ReopenWithoutDisposing_StillLoadsTheSavedSnapshot`, v1.1).
 
-Reste à ajouter avant la validation finale de l'architecture : test automatique de reprise après **arrêt brutal** du processus.
+Aucun test de la liste n'est plus en attente.
 
 ## 8. Limites connues et chantiers ouverts
 
@@ -154,5 +155,5 @@ Reste à ajouter avant la validation finale de l'architecture : test automatique
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
 5. ✅ Gate Release + Debug verte (494 tests) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
-7. ⬜ Reprise après arrêt brutal testée automatiquement (§7, reste).
+7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).
