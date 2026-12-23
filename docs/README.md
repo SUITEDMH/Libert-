@@ -11,12 +11,13 @@
 | [ARCH-003](architecture/ARCH-003-specification-technique-csharp.md) | Spécification technique C# du socle | Validé |
 | [ARCH-004](architecture/ARCH-004-persistance-et-sauvegardes.md) | Persistance SQLite et instantanés de session | Brouillon / prototype |
 | [ARCH-005](architecture/ARCH-005-orchestration-des-sessions.md) | Orchestration du cycle de vie, du temps, des ticks, des sauvegardes et de la restauration des sessions | Validé pour réalisation |
-| [ARCH-006](architecture/ARCH-006-modele-entite-composants.md) | Modèle d'entité et de composants partagé par les modules de domaine | Brouillon à valider |
+| [ARCH-006](architecture/ARCH-006-modele-entite-composants.md) | Modèle d'entité et de composants partagé par les modules de domaine | Validé pour réalisation |
 | [ADR-0001](decisions/ADR-0001-decisions-techniques-initiales.md) | Décisions techniques P1 à P8 | Validé |
 | [ADR-0002](decisions/ADR-0002-validation-architecture-generale.md) | Validation de l'architecture générale | Validé |
 | [ADR-0003](decisions/ADR-0003-validation-core-simulation.md) | Validation de la spécification Core et Simulation | Validé |
 | [ADR-0004](decisions/ADR-0004-validation-specification-technique-csharp.md) | Validation de la spécification technique C# | Validé |
 | [ADR-0005](decisions/ADR-0005-validation-orchestration-sessions.md) | Validation des décisions d'orchestration des sessions | Accepté |
+| [ADR-0006](decisions/ADR-0006-validation-modele-entite.md) | Validation du modèle d'entité et de composants | Accepté |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
 | [Feuille de route](ROADMAP.md) | Étapes de réalisation | Prévisionnel |
 
