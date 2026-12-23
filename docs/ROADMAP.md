@@ -14,7 +14,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 ## Phase 1 — Architecture détaillée
 
 - [x] ARCH-001 : contexte, domaines, composants et dépendances (ADR-0002).
-- [ ] Architecture de la solution C# et des projets Godot : solution C# faite, projets Godot à définir.
+- [x] Architecture de la solution C# et des projets Godot : fait — solution C# à 7 projets (gate quotidienne Release + Debug) + projet `godot/` : Godot 4.8 .NET, hôte minimal qui démarre une session et la fait tourner, références directes aux bibliothèques du moteur (2026-12-23).
 - [x] Contrats des services centraux, interfaces et événements (ARCH-003, ADR-0004).
 - [x] Ordonnanceur de simulation et modèle temporel (ARCH-002 et ARCH-005, ADR-0003 et ADR-0005).
 - [x] Modèle d'entité et de composants : fait — ARCH-006 Validé (v1.0, ADR-0006) et implémenté (SES-008 : socle `EntityStore` partagé, composants typés par module propriétaire, identifiants tirés de l'aléatoire de session SES-007 ; SES-010 : état capturé/restauré par les systèmes selon SES-006, contrats de codec par module, refus à l'écriture comme à la lecture).
@@ -24,7 +24,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 
 ## Phase 2 — Prototype technique vertical
 
-- [ ] Projet Godot 4.8 .NET minimal.
+- [x] Projet Godot 4.8 .NET minimal : fait — `godot/` : `project.godot`, `Libert.Host.csproj` (Godot.NET.Sdk 4.8.0), scène `main.tscn` hébergeant la boucle de session avec affichage tick/horloge/besoins ; validé headless le 2026-12-23 (session initialisée, premier tick exécuté).
 - [x] Vérification .NET 10 et compilation reproductible : `global.json` et CI sous Windows et Linux.
 - [ ] Test renderer Compatibility / Mobile.
 - [ ] Prototype de chargement 2D vers une scène 3D.
