@@ -75,6 +75,18 @@ public sealed class CharacterFactoryTests
     }
 
     [Fact]
+    public void Create_WithANegativeBirth_IsRefused()
+    {
+        var store = new EntityStore();
+
+        var refused = CharacterFactory.Create(store, "Tor",
+            new SimulationInstant(-1));
+
+        Assert.Equal("character.invalid_birth", refused.Error?.Code);
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
     public void Create_WithABoundaryHealthValue_IsAccepted()
     {
         var store = new EntityStore();
