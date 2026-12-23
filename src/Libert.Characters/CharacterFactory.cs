@@ -27,6 +27,9 @@ public static class CharacterFactory
         if (string.IsNullOrWhiteSpace(name))
             return Failure("character.invalid_name",
                 "A character needs a non-empty name.");
+        if (bornAt.Ticks < 0)
+            return Failure("character.invalid_birth",
+                "The birth instant cannot be negative.");
         if (health is < 0 or > VitalAttributes.MaxHealth)
             return Failure("character.invalid_health",
                 $"Health must be between 0 and {VitalAttributes.MaxHealth}.");
