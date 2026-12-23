@@ -16,7 +16,9 @@ public static class Lineage
 {
     /// <summary>
     /// Records a parent on a child. Refuses non-characters, self-links, an
-    /// undefined kind or a parent that is already recorded.
+    /// undefined kind, a parent that is already recorded, and a parent whose
+    /// own chain climbs back to the child — two valid calls must not be able
+    /// to make characters each other's ancestor.
     /// </summary>
     public static Result AddParent(
         EntityStore store, EntityId child, EntityId parent,
@@ -53,6 +55,27 @@ public static class Lineage
         if (current.Value.Any(link => link.Parent == parent))
             return Failure("lineage.exists",
                 $"Parent '{parent}' is already recorded.");
+
+        // The parent's own chain must not climb back to the child: no kind of
+        // parenthood can mean that, and the walk itself must never spin on a
+        // cycle a crafted save already restored.
+        var seen = new HashSet<EntityId> { parent };
+        var toVisit = new Stack<EntityId>();
+        toVisit.Push(parent);
+        while (toVisit.Count > 0)
+        {
+            var ancestorLinks = Parents(store, toVisit.Pop());
+            if (ancestorLinks.IsFailure)
+                return Result.Failure(ancestorLinks.Error!);
+            foreach (var link in ancestorLinks.Value)
+            {
+                if (link.Parent == child)
+                    return Failure("lineage.cycle",
+                        $"'{parent}' is already a descendant of '{child}'.");
+                if (seen.Add(link.Parent))
+                    toVisit.Push(link.Parent);
+            }
+        }
 
         return store.Set(child, new Parentage(
             current.Value.Add(new ParentLink(parent, kind))));
