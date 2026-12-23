@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
@@ -82,12 +83,14 @@ public sealed record SessionCapturePayload(
                 return Failure("Capture payload has an unknown session state.");
 
             var instantTicks = GetInt64(root, "simulationInstantTicks");
-            var lastCompletedTickIndex = root.GetProperty("lastCompletedTickIndex").ValueKind switch
-            {
-                JsonValueKind.Null => null,
-                JsonValueKind.Number => GetInt64(root, "lastCompletedTickIndex"),
-                _ => throw new FormatException("lastCompletedTickIndex must be a number or null.")
-            };
+            long? lastCompletedTickIndex =
+                root.GetProperty("lastCompletedTickIndex").ValueKind switch
+                {
+                    JsonValueKind.Null => null,
+                    JsonValueKind.Number => GetInt64(root, "lastCompletedTickIndex"),
+                    _ => throw new FormatException(
+                        "lastCompletedTickIndex must be a number or null.")
+                };
             var stepTicks = GetInt64(root, "stepTicks");
             var speedFactor = GetDecimal(root, "speedFactor");
             var pendingDurationTicks = GetInt64(root, "pendingDurationTicks");
