@@ -188,7 +188,9 @@ public sealed class SqliteSessionCaptureWriterTests
         Assert.Equal(2 * TimeSpan.TicksPerSecond, capture.Instant.Ticks);
         Assert.Equal(1, capture.LastCompletedTickIndex);
         Assert.Equal(TimeSpan.TicksPerSecond / 2, capture.PendingDuration.Ticks);
-        Assert.Equal(0.5m, capture.PendingFractionalTicks);
+        // The remaining half second is made of whole 100 ns ticks: nothing is
+        // smaller than a tick, so the retained fraction is zero.
+        Assert.Equal(0m, capture.PendingFractionalTicks);
     }
 
     private sealed class FrozenTimeSource : IMonotonicTimeSource
