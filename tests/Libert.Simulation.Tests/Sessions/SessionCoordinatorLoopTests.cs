@@ -95,6 +95,39 @@ public sealed class SessionCoordinatorLoopTests
     }
 
     [Fact]
+    public async Task Update_PauseRequestedByAResult_PausesAfterThatTickAndKeepsTheRest()
+    {
+        Assert.False(SystemExecutionResult.Completed().PauseRequested);
+        var system = new RecordingSystem("test.session-pause-by-result",
+            execute: context => context.TickIndex == 1
+                ? SystemExecutionResult.CompletedWithPauseRequest()
+                : SystemExecutionResult.Completed());
+        var coordinator = CreateCoordinator(system);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+
+        var paused = coordinator.Update(TimeSpan.FromSeconds(5));
+
+        Assert.True(paused.IsSuccess, paused.Error?.Message);
+        Assert.Equal(2, paused.Value.TicksExecuted);
+        Assert.Equal(SessionState.Paused, coordinator.State);
+        Assert.Null(coordinator.FailureReason);
+        Assert.Equal(2 * TimeSpan.TicksPerSecond,
+            coordinator.Clock.CurrentInstant.Ticks);
+        Assert.Equal(3 * TimeSpan.TicksPerSecond,
+            coordinator.Clock.PendingDuration.Ticks);
+
+        // The request was spent on that tick: resuming runs the following
+        // ones without pausing again, because the system only asks on tick 1.
+        Assert.True((await coordinator.ResumeAsync()).IsSuccess);
+        var resumed = coordinator.Update(TimeSpan.FromSeconds(2));
+
+        Assert.True(resumed.IsSuccess, resumed.Error?.Message);
+        Assert.Equal(SessionState.Running, coordinator.State);
+        Assert.True(resumed.Value.TicksExecuted > 0);
+        Assert.Equal(2, system.Contexts[2].TickIndex);
+    }
+
+    [Fact]
     public async Task Pause_FromASystem_DoesNotWaitForARequestThatIsWaitingForTheTick()
     {
         SessionCoordinator? coordinator = null;

@@ -76,6 +76,55 @@ public sealed class SessionHealthRestoreTests
         Assert.Equal(77, restoredStore.Get<VitalAttributes>(id).Value.Health);
     }
 
+    [Fact]
+    public async Task HealthDepletion_PausesTheSessionOnce()
+    {
+        var writer = new RecordingWriter();
+        var store = new EntityStore();
+        var entitySystem = new EntityStoreSystem(store, CodecsWithNeedsAndVitals());
+        var needsSystem = new NeedsSystem(store);
+        var healthSystem = new HealthSystem(store);
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(entitySystem).IsSuccess);
+        Assert.True(scheduler.Register(needsSystem).IsSuccess);
+        Assert.True(scheduler.Register(healthSystem).IsSuccess);
+        var session = new SessionCoordinator(SessionId.New(), scheduler,
+            timeSource: new FrozenTimeSource(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
+            saveOptions: new SessionSaveOptions(writer, automaticInterval: null));
+        Assert.True((await session.InitializeAsync()).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new VitalAttributes(1)).IsSuccess);
+        Assert.True(store.Set(id, new Needs(Needs.MaxValue, 50)).IsSuccess);
+
+        // The first tick drops the last point: the request pauses the session
+        // right after that tick, and the rest of the elapsed time stays pending.
+        var paused = session.Update(TimeSpan.FromSeconds(2.5));
+
+        Assert.True(paused.IsSuccess, paused.Error?.Message);
+        Assert.Equal(1, paused.Value.TicksExecuted);
+        Assert.Equal(SessionState.Paused, session.State);
+        Assert.Equal(0, store.Get<VitalAttributes>(id).Value.Health);
+        Assert.Equal(new Needs(Needs.MaxValue, 49),
+            store.Get<Needs>(id).Value);
+        Assert.Equal(TimeSpan.FromSeconds(1.5).Ticks,
+            session.Clock.PendingDuration.Ticks);
+
+        // Resuming does not re-pause: the character stays at zero, but the
+        // crossing to zero happened only once.
+        Assert.True((await session.ResumeAsync()).IsSuccess);
+        var resumed = session.Update(TimeSpan.FromSeconds(1));
+
+        Assert.True(resumed.IsSuccess, resumed.Error?.Message);
+        Assert.Equal(SessionState.Running, session.State);
+        // 1.5 s were still pending, plus the second given: two ticks, no
+        // second pause — the character simply stays at zero.
+        Assert.Equal(2, resumed.Value.TicksExecuted);
+        Assert.Equal(0, store.Get<VitalAttributes>(id).Value.Health);
+        Assert.Equal(new Needs(Needs.MaxValue, 47),
+            store.Get<Needs>(id).Value);
+    }
+
     private static ComponentCodecRegistry CodecsWithNeedsAndVitals()
     {
         var codecs = new ComponentCodecRegistry();
