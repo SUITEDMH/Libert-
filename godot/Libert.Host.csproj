@@ -1,0 +1,14 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Libert.Host</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The engine, referenced directly: same tree, same commits (decision 2026-12-23). -->
+    <ProjectReference Include="../src/Libert.Core/Libert.Core.csproj" />
+    <ProjectReference Include="../src/Libert.Simulation/Libert.Simulation.csproj" />
+    <ProjectReference Include="../src/Libert.AI/Libert.AI.csproj" />
+  </ItemGroup>
+</Project>
