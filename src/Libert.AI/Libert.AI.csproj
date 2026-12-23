@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Libert.AI</RootNamespace>
+    <AssemblyName>Libert.AI</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
+    <ProjectReference Include="../Libert.Simulation/Libert.Simulation.csproj" />
+  </ItemGroup>
+</Project>
