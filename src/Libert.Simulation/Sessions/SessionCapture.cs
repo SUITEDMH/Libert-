@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Libert.Core.Identity;
 using Libert.Core.Snapshots;
 using Libert.Core.Time;
+using Libert.Simulation.Randomness;
 using Libert.Simulation.Systems;
 using Libert.Simulation.Time;
 
@@ -33,4 +34,10 @@ public sealed record SessionCapture(
     /// </summary>
     public ImmutableArray<SystemStateCapture> Systems { get; init; }
         = ImmutableArray<SystemStateCapture>.Empty;
+
+    /// <summary>
+    /// Seed and stream states of the session, or null when the session was created
+    /// without randomness.
+    /// </summary>
+    public RandomnessCapture? Randomness { get; init; }
 }
