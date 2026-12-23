@@ -1,0 +1,228 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Simulation.Entities;
+
+namespace Libert.Simulation.Tests.Entities;
+
+public sealed class EntityStoreSystemTests
+{
+    private sealed record ProbeComponent(int Value) : IEntityComponent;
+
+    private sealed record OtherComponent(string Tag) : IEntityComponent;
+
+    [Fact]
+    public void CaptureState_WithAnEmptyStore_ReturnsNull()
+    {
+        var (system, _, _) = NewSystem();
+
+        Assert.Null(system.CaptureState());
+    }
+
+    [Fact]
+    public void CaptureAndRestore_RoundTripsEntitiesComponentsAndOrder()
+    {
+        var (source, store, _) = NewSystem();
+        var first = store.Create(ContentId.Parse("test.widget"), 3).Value;
+        var second = store.Create().Value;
+        Assert.True(store.Add(first, new ProbeComponent(7)).IsSuccess);
+        Assert.True(store.Add(second, new ProbeComponent(9)).IsSuccess);
+
+        var state = source.CaptureState();
+
+        Assert.NotNull(state);
+        Assert.Contains("test.probe", state);
+        var (target, targetStore, _) = NewSystem();
+        Assert.True(target.RestoreState(state).IsSuccess);
+
+        Assert.Equal([first, second], targetStore.All().ToArray());
+        Assert.Equal(store.GetEntity(first).Value,
+            targetStore.GetEntity(first).Value);
+        Assert.Equal(store.GetEntity(second).Value,
+            targetStore.GetEntity(second).Value);
+        Assert.Equal(7, targetStore.Get<ProbeComponent>(first).Value.Value);
+        Assert.Equal(9, targetStore.Get<ProbeComponent>(second).Value.Value);
+    }
+
+    [Fact]
+    public void CaptureState_WithAnUnregisteredComponent_Throws()
+    {
+        var (system, store, _) = NewSystem();
+        var id = store.Create().Value;
+        Assert.True(store.Add(id, new OtherComponent("tag")).IsSuccess);
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => system.CaptureState());
+
+        Assert.Contains("OtherComponent", exception.Message);
+    }
+
+    [Fact]
+    public void RestoreState_WithNullOnAnEmptyStore_Succeeds()
+    {
+        var (system, _, _) = NewSystem();
+
+        Assert.True(system.RestoreState(null).IsSuccess);
+    }
+
+    [Fact]
+    public void RestoreState_RefusesAStoreThatIsNotEmpty()
+    {
+        var (system, store, _) = NewSystem();
+        Assert.True(store.Create().IsSuccess);
+
+        var withState = system.RestoreState(null);
+
+        Assert.True(withState.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", withState.Error?.Code);
+    }
+
+    [Fact]
+    public void RestoreState_WithMalformedJson_IsRefused()
+    {
+        var (system, _, _) = NewSystem();
+
+        var result = system.RestoreState("not json at all");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+    }
+
+    [Fact]
+    public void RestoreState_WithoutAnEntitiesArray_IsRefused()
+    {
+        var (system, _, _) = NewSystem();
+
+        var result = system.RestoreState("{}");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+    }
+
+    [Fact]
+    public void RestoreState_WithAnUnknownComponentKey_IsRefused()
+    {
+        var (system, _, _) = NewSystem();
+        var state = StateOf(Entity(Guid.NewGuid(), null, 0,
+            new JsonObject
+            {
+                ["key"] = "test.missing",
+                ["value"] = new JsonObject()
+            }));
+
+        var result = system.RestoreState(state);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_unknown_component", result.Error?.Code);
+    }
+
+    [Fact]
+    public void RestoreState_WithADuplicateEntity_IsRefused()
+    {
+        var (system, _, _) = NewSystem();
+        var id = Guid.NewGuid();
+        var state = StateOf(Entity(id, null, 0), Entity(id, null, 0));
+
+        var result = system.RestoreState(state);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_duplicate_id", result.Error?.Code);
+    }
+
+    [Fact]
+    public void RestoreState_WithADuplicateComponentKey_IsRefused()
+    {
+        var (system, _, _) = NewSystem();
+        var state = StateOf(Entity(Guid.NewGuid(), null, 0,
+            Probe(1, "test.probe"), Probe(2, "test.probe")));
+
+        var result = system.RestoreState(state);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_duplicate_component", result.Error?.Code);
+    }
+
+    [Fact]
+    public void RestoreState_WithAnInconsistentDefinitionVersion_IsRefused()
+    {
+        var (system, _, _) = NewSystem();
+        var state = StateOf(Entity(Guid.NewGuid(), null, 1));
+
+        var result = system.RestoreState(state);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+    }
+
+    private static string StateOf(params JsonNode[] entities)
+        => new JsonObject { ["entities"] = new JsonArray(entities) }.ToJsonString();
+
+    private static JsonObject Entity(
+        Guid id, string? definitionId, long definitionVersion,
+        params JsonNode[] components)
+        => new()
+        {
+            ["id"] = id.ToString("D"),
+            ["definitionId"] = definitionId,
+            ["definitionVersion"] = definitionVersion,
+            ["components"] = new JsonArray(components)
+        };
+
+    private static JsonObject Probe(int value, string key)
+        => new()
+        {
+            ["key"] = key,
+            ["value"] = new JsonObject { ["value"] = value }
+        };
+
+    [Fact]
+    public void RestoreState_LeavesTheStoreUntouchedWhenItRefuses()
+    {
+        var (system, store, _) = NewSystem();
+        var kept = store.Create().Value;
+        Assert.True(store.Add(kept, new ProbeComponent(1)).IsSuccess);
+
+        var result = system.RestoreState("{}");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal([kept], store.All().ToArray());
+    }
+
+    private static (EntityStoreSystem System, EntityStore Store,
+        ComponentCodecRegistry Codecs) NewSystem()
+    {
+        var store = new EntityStore();
+        var codecs = new ComponentCodecRegistry();
+        Assert.True(codecs.Register(new ProbeCodec()).IsSuccess);
+        return (new EntityStoreSystem(store, codecs), store, codecs);
+    }
+
+    private sealed class ProbeCodec : IComponentCodec<ProbeComponent>
+    {
+        public ContentId Key { get; } = ContentId.Parse("test.probe");
+
+        public string Write(ProbeComponent component)
+            => new JsonObject { ["value"] = component.Value }.ToJsonString();
+
+        public Result<ProbeComponent> Read(string json)
+        {
+            try
+            {
+                if (JsonNode.Parse(json) is not JsonObject obj
+                    || obj["value"] is not JsonValue value
+                    || !value.TryGetValue<int>(out var parsed))
+                    return Result<ProbeComponent>.Failure(new Error(
+                        "test.probe_invalid", "A probe value is required.",
+                        ErrorSeverity.Error));
+                return Result<ProbeComponent>.Success(new ProbeComponent(parsed));
+            }
+            catch (JsonException exception)
+            {
+                return Result<ProbeComponent>.Failure(new Error(
+                    "test.probe_invalid", exception.Message, ErrorSeverity.Error));
+            }
+        }
+    }
+}
