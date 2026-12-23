@@ -5,6 +5,7 @@ using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
 using Libert.Core.Time;
+using Libert.Simulation.Randomness;
 using Libert.Simulation.Sessions;
 using Libert.Simulation.Systems;
 using Libert.Simulation.Time;
@@ -58,7 +59,24 @@ public sealed record SessionCapturePayload(
                     ["handledUntilTicks"] = system.HandledUntil is { } handled
                         ? JsonValue.Create(handled.Ticks)
                         : null
-                }).ToArray())
+                }).ToArray()),
+            ["randomness"] = capture.Randomness is { } randomness
+                ? new JsonObject
+                {
+                    ["sessionSeed"] = randomness.SessionSeed,
+                    ["streams"] = new JsonArray(randomness.Streams
+                        .Select(stream => (JsonNode?)new JsonObject
+                        {
+                            ["streamId"] = stream.StreamId.Value,
+                            ["algorithm"] = stream.Algorithm,
+                            ["algorithmVersion"] = stream.AlgorithmVersion,
+                            ["state0"] = stream.State0,
+                            ["state1"] = stream.State1,
+                            ["state2"] = stream.State2,
+                            ["state3"] = stream.State3
+                        }).ToArray())
+                }
+                : null
         };
         return document.ToJsonString();
     }
@@ -80,7 +98,8 @@ public sealed record SessionCapturePayload(
             {
                 "sessionId", "kind", "state", "simulationInstantTicks",
                 "lastCompletedTickIndex", "stepTicks", "speedFactor",
-                "pendingDurationTicks", "pendingFractionalTicks", "systems"
+                "pendingDurationTicks", "pendingFractionalTicks", "systems",
+                "randomness"
             };
             foreach (var property in document.RootElement.EnumerateObject())
             {
@@ -173,6 +192,63 @@ public sealed record SessionCapturePayload(
                         : null));
             }
 
+            RandomnessCapture? randomness = null;
+            var randomnessElement = root.GetProperty("randomness");
+            if (randomnessElement.ValueKind == JsonValueKind.Object)
+            {
+                var seedElement = randomnessElement.GetProperty("sessionSeed");
+                if (seedElement.ValueKind != JsonValueKind.Number)
+                    return Failure("Capture payload field 'sessionSeed' must be a number.");
+
+                var streamsElement = randomnessElement.GetProperty("streams");
+                if (streamsElement.ValueKind != JsonValueKind.Array)
+                    return Failure("Capture payload field 'streams' must be an array.");
+
+                var streams = ImmutableArray.CreateBuilder<RandomStateCapture>();
+                var seenStreams = new HashSet<ContentId>();
+                foreach (var element in streamsElement.EnumerateArray())
+                {
+                    if (element.ValueKind != JsonValueKind.Object)
+                        return Failure("Each random stream must be a JSON object.");
+
+                    var streamFields = new HashSet<string>
+                    {
+                        "streamId", "algorithm", "algorithmVersion",
+                        "state0", "state1", "state2", "state3"
+                    };
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        if (!streamFields.Remove(property.Name))
+                            return Failure($"Unknown random stream field '{property.Name}'.");
+                    }
+                    if (streamFields.Count > 0)
+                        return Failure($"Random stream is missing '{streamFields.First()}'.");
+
+                    if (!ContentId.TryParse(GetString(element, "streamId"), out var streamId))
+                        return Failure("A random stream has an invalid stream ID.");
+                    if (!seenStreams.Add(streamId))
+                        return Failure($"Random stream '{streamId}' appears twice.");
+
+                    var algorithm = GetString(element, "algorithm");
+                    var algorithmVersion = element.GetProperty("algorithmVersion").GetInt32();
+                    if (algorithm.Length == 0 || algorithmVersion <= 0)
+                        return Failure("Capture payload contains out-of-range values.");
+
+                    streams.Add(new RandomStateCapture(
+                        streamId, algorithm, algorithmVersion,
+                        element.GetProperty("state0").GetUInt64(),
+                        element.GetProperty("state1").GetUInt64(),
+                        element.GetProperty("state2").GetUInt64(),
+                        element.GetProperty("state3").GetUInt64()));
+                }
+
+                randomness = new RandomnessCapture(seedElement.GetUInt64(), streams.ToImmutable());
+            }
+            else if (randomnessElement.ValueKind != JsonValueKind.Null)
+            {
+                return Failure("Capture payload field 'randomness' must be an object or null.");
+            }
+
             return Result<SessionCapture>.Success(new SessionCapture(
                 new SessionId(sessionId),
                 kind,
@@ -184,7 +260,8 @@ public sealed record SessionCapturePayload(
                 new SimulationDuration(pendingDurationTicks),
                 pendingFractionalTicks)
             {
-                Systems = systems.ToImmutable()
+                Systems = systems.ToImmutable(),
+                Randomness = randomness
             });
         }
         catch (Exception exception) when (

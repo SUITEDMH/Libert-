@@ -3,6 +3,7 @@ using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
 using Libert.Core.Time;
+using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Sessions;
 using Libert.Simulation.Systems;
@@ -122,6 +123,72 @@ public sealed class SessionRestoreRoundTripTests
     }
 
     [Fact]
+    public void Payload_RoundTripsTheRandomness()
+    {
+        var capture = CaptureWith() with
+        {
+            Randomness = new RandomnessCapture(
+                42,
+                [new RandomStateCapture(
+                    ContentId.Parse("test.roll"),
+                    SimulationRandomStream.AlgorithmName,
+                    SimulationRandomStream.AlgorithmVersion,
+                    1, 2, 3, 4)])
+        };
+
+        var restored = SessionCapturePayload.FromJson(
+            SessionCapturePayload.ToJson(capture));
+
+        Assert.True(restored.IsSuccess);
+        Assert.Equal(capture.Randomness!.SessionSeed, restored.Value.Randomness!.SessionSeed);
+        Assert.Equal(capture.Randomness.Streams.ToArray(),
+            restored.Value.Randomness.Streams.ToArray());
+    }
+
+    [Fact]
+    public void Payload_RejectsADuplicateRandomStream()
+    {
+        var stream = new RandomStateCapture(
+            ContentId.Parse("test.roll"),
+            SimulationRandomStream.AlgorithmName,
+            SimulationRandomStream.AlgorithmVersion,
+            1, 2, 3, 4);
+        var capture = CaptureWith() with
+        {
+            Randomness = new RandomnessCapture(42, [stream, stream])
+        };
+
+        var result = SessionCapturePayload.FromJson(
+            SessionCapturePayload.ToJson(capture));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture_payload", result.Error?.Code);
+    }
+
+    [Fact]
+    public async Task WriteAsync_RejectsADuplicateRandomStream()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(store);
+        var stream = new RandomStateCapture(
+            ContentId.Parse("test.roll"),
+            SimulationRandomStream.AlgorithmName,
+            SimulationRandomStream.AlgorithmVersion,
+            1, 2, 3, 4);
+        var capture = CaptureWith() with
+        {
+            Randomness = new RandomnessCapture(42, [stream, stream])
+        };
+
+        var result = await writer.WriteAsync(capture);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture", result.Error?.Code);
+        Assert.Empty((await store.ListAsync()).Value);
+    }
+
+    [Fact]
     public async Task WriteAsync_RejectsTheSameSystemTwice()
     {
         await using var database = new TestDatabase();
@@ -145,6 +212,8 @@ public sealed class SessionRestoreRoundTripTests
         {
             Systems = [.. systems]
         };
+
+
 
     /// <summary>Frozen monotonic source: the loop's work budget never defers a tick.</summary>
     private sealed class FrozenTimeSource : IMonotonicTimeSource

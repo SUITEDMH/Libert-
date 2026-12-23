@@ -63,6 +63,23 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             }
         }
 
+        if (capture.Randomness is { } randomness)
+        {
+            var seenStreams = new HashSet<ContentId>();
+            foreach (var stream in randomness.Streams)
+            {
+                if (!ContentId.TryParse(stream.StreamId.Value, out _)
+                    || !seenStreams.Add(stream.StreamId)
+                    || string.IsNullOrWhiteSpace(stream.Algorithm)
+                    || stream.AlgorithmVersion <= 0)
+                {
+                    return ValueTask.FromResult(Result.Failure(new Error(
+                        "composition.invalid_capture",
+                        "The session capture cannot be stored.", ErrorSeverity.Error)));
+                }
+            }
+        }
+
         var snapshot = new SessionSnapshot(
             SnapshotId.New(),
             capture.SessionId,

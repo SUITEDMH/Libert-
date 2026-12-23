@@ -1,6 +1,7 @@
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
+using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Systems;
 using Libert.Simulation.Time;
@@ -20,6 +21,7 @@ public sealed class SessionCoordinator
     private readonly object _sync = new();
     private readonly SessionSaveQueue? _saveQueue;
     private readonly TimeSpan? _automaticSaveInterval;
+    private readonly SimulationRandomness? _randomness;
 
     // Saves asked by the systems of the current tick, to start once it has ended.
     private readonly List<Action> _savesAfterTick = [];
@@ -63,13 +65,18 @@ public sealed class SessionCoordinator
     public SessionSaveReport? LastSave => _saveQueue?.LastReport;
 
     /// <param name="saveOptions">Null if the session cannot be saved.</param>
+    /// <param name="randomness">
+    /// Null if the session needs no random stream. The host creates it and shares
+    /// it with the systems that draw numbers from it.
+    /// </param>
     public SessionCoordinator(
         SessionId id,
         SimulationScheduler scheduler,
         SimulationClock? clock = null,
         SimulationLoopOptions? loopOptions = null,
         IMonotonicTimeSource? timeSource = null,
-        SessionSaveOptions? saveOptions = null)
+        SessionSaveOptions? saveOptions = null,
+        SimulationRandomness? randomness = null)
     {
         if (id.IsEmpty)
             throw new ArgumentException("A non-empty session ID is required.", nameof(id));
@@ -79,6 +86,7 @@ public sealed class SessionCoordinator
         Clock = clock ?? new SimulationClock();
         timeSource ??= new StopwatchTimeSource();
         _loop = new SimulationLoop(id, Clock, loopOptions, timeSource);
+        _randomness = randomness;
 
         if (saveOptions is null)
             return;
@@ -104,6 +112,10 @@ public sealed class SessionCoordinator
             Result result;
             try
             {
+                // Systems may draw from their streams while they initialize.
+                if (_randomness is not null)
+                    _randomness.StartSession();
+
                 result = await _scheduler.InitializeAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException exception)
@@ -173,6 +185,11 @@ public sealed class SessionCoordinator
                         "The capture was taken with a different simulation step.",
                         ErrorSeverity.Error));
 
+                if ((capture.Randomness is null) != (_randomness is null))
+                    return Result.Failure(new Error("session.randomness_mismatch",
+                        "The capture and the session do not agree on randomness.",
+                        ErrorSeverity.Error));
+
                 if (capture.Instant.Ticks < 0
                     || capture.LastCompletedTickIndex is < 0
                     || capture.PendingDuration.IsNegative
@@ -232,6 +249,15 @@ public sealed class SessionCoordinator
         SessionCapture capture,
         CancellationToken cancellationToken)
     {
+        // Before the systems initialize: they may draw from their streams, which
+        // must then resume the captured numbers instead of the first ones.
+        if (_randomness is not null)
+        {
+            var randomness = _randomness.RestoreState(capture.Randomness!);
+            if (randomness.IsFailure)
+                return randomness;
+        }
+
         var initialization = await _scheduler.InitializeAsync(cancellationToken)
             .ConfigureAwait(false);
         if (initialization.IsFailure)
@@ -553,11 +579,21 @@ public sealed class SessionCoordinator
         if (systems.IsFailure)
             return Task.FromResult(Result.Failure(systems.Error!));
 
+        RandomnessCapture? randomness = null;
+        if (_randomness is not null)
+        {
+            var captured = _randomness.CaptureState();
+            if (captured.IsFailure)
+                return Task.FromResult(Result.Failure(captured.Error!));
+            randomness = captured.Value;
+        }
+
         return _saveQueue.Add(
             new SessionCapture(Id, kind, _state, Clock.CurrentInstant, LastCompletedTickIndex,
                 Clock.Step, Clock.Speed, Clock.PendingDuration, Clock.PendingFractionalTicks)
             {
-                Systems = systems.Value
+                Systems = systems.Value,
+                Randomness = randomness
             },
             cancellationToken);
     }
