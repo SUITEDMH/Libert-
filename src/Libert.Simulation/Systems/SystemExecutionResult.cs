@@ -17,11 +17,26 @@ public readonly record struct SystemExecutionResult
     public SystemExecutionStatus Status { get; }
     public Error? Error { get; }
 
-    private SystemExecutionResult(SystemExecutionStatus status, Error? error)
-        => (Status, Error) = (status, error);
+    /// <summary>
+    /// Set by <see cref="CompletedWithPauseRequest"/>: the system asks the
+    /// session to pause once this tick has ended (ARCH-005 §6). The session
+    /// honours the request only if the tick completes.
+    /// </summary>
+    public bool PauseRequested { get; }
+
+    private SystemExecutionResult(
+        SystemExecutionStatus status, Error? error, bool pauseRequested = false)
+        => (Status, Error, PauseRequested) = (status, error, pauseRequested);
 
     public static SystemExecutionResult Completed()
         => new(SystemExecutionStatus.Completed, null);
+
+    /// <summary>
+    /// Completes the system's work and asks the session to pause after the
+    /// tick in progress: no later tick starts, and the pending time stays.
+    /// </summary>
+    public static SystemExecutionResult CompletedWithPauseRequest()
+        => new(SystemExecutionStatus.Completed, null, pauseRequested: true);
 
     public static SystemExecutionResult Skipped()
         => new(SystemExecutionStatus.Skipped, null);
