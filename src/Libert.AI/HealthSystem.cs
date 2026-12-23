@@ -1,0 +1,82 @@
+using Libert.Characters;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Core.Time;
+using Libert.Simulation.Systems;
+
+namespace Libert.AI;
+
+/// <summary>
+/// The needs-to-health coupling: every simulated second, a starving or
+/// exhausted character loses health, a character under no stress recovers
+/// it toward the maximum, and the value never leaves 0..100. Death is not
+/// handled here — health at 0 means dying, and the life-cycle rules come
+/// with the first universe. Characters without vitals are untouched; a
+/// character without needs is never stressed, so it only recovers. The
+/// state itself is the Characters module's <see cref="VitalAttributes"/>:
+/// this system reads needs, writes health, and the entity store captures
+/// the result with everything else.
+/// </summary>
+public sealed class HealthSystem : ISimulationSystem
+{
+    public const int HealthLostPerRun = 1;
+    public const int HealthGainedPerRun = 1;
+
+    private readonly EntityStore _store;
+
+    public HealthSystem(EntityStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _store = store;
+    }
+
+    public SystemDescriptor Descriptor { get; } = new(
+        ContentId.Parse("ai.health"),
+        contractVersion: 1,
+        SimulationPhase.ScheduledSystems,
+        SystemPriority.Normal,
+        interval: new SimulationDuration(TimeSpan.TicksPerSecond),
+        dependencies: new[] { ContentId.Parse("ai.needs") });
+
+    public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
+        => ValueTask.FromResult(Result.Success());
+
+    public SystemExecutionResult Execute(in SimulationStepContext context)
+    {
+        foreach (var id in _store.With<VitalAttributes>())
+        {
+            var vitals = _store.Get<VitalAttributes>(id);
+            if (vitals.IsFailure)
+                return SystemExecutionResult.Failed(vitals.Error!);
+
+            var needs = _store.Get<Needs>(id);
+            bool stressed;
+            if (needs.IsSuccess)
+                stressed = needs.Value.Hunger >= Needs.MaxValue
+                    || needs.Value.Energy <= 0;
+            else if (needs.Error?.Code == "entity.component_missing")
+                stressed = false;
+            else
+                return SystemExecutionResult.Failed(needs.Error!);
+
+            var current = vitals.Value.Health;
+            var next = Math.Clamp(
+                stressed
+                    ? current - HealthLostPerRun
+                    : current + HealthGainedPerRun,
+                0, VitalAttributes.MaxHealth);
+            if (next == current)
+                continue;
+
+            var stored = _store.Set(id, new VitalAttributes(next));
+            if (stored.IsFailure)
+                return SystemExecutionResult.Failed(stored.Error!);
+        }
+
+        return SystemExecutionResult.Completed();
+    }
+
+    public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
+        => ValueTask.FromResult(Result.Success());
+}
