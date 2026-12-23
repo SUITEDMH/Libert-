@@ -9,8 +9,10 @@ namespace Libert.World;
 /// Creates zones and answers where things are. Rules enforced at creation:
 /// a child lives inside its parent, interiors never overlap except along the
 /// ancestor chain, names are non-empty. Because a parent must exist before
-/// its child, the hierarchy cannot contain cycles. Queries return the
-/// deepest zone that contains a point, ties broken by creation order.
+/// its child, the hierarchy cannot contain cycles — and a cycle smuggled in
+/// by a tampered save is refused as `world.broken_hierarchy` instead of
+/// spinning forever. Queries return the deepest zone that contains a point,
+/// ties broken by creation order.
 /// </summary>
 public static class Zones
 {
@@ -55,7 +57,11 @@ public static class Zones
             var cursor = parentZone.Value.Parent;
             while (cursor is { } ancestorId)
             {
-                ancestors.Add(ancestorId);
+                // A cycle is only possible in a tampered save: creation
+                // always walks towards entities that already existed.
+                if (!ancestors.Add(ancestorId))
+                    return Failure<EntityId>("world.broken_hierarchy",
+                        $"Zone '{ancestorId}' of the chain points back to itself.");
                 var ancestor = store.Get<Zone>(ancestorId);
                 if (ancestor.IsFailure)
                     return Failure<EntityId>("world.broken_hierarchy",
@@ -112,13 +118,21 @@ public static class Zones
                 current.Error.Message);
 
         var builder = ImmutableArray.CreateBuilder<EntityId>();
+        // The starting zone joins the seen set: a tampered save can make the
+        // chain point back on itself, which must refuse, never spin forever.
+        var seen = new HashSet<EntityId> { zone };
         var cursor = current.Value.Parent;
         while (cursor is { } parentId)
         {
+            if (!seen.Add(parentId))
+                return Failure<ImmutableArray<EntityId>>(
+                    "world.broken_hierarchy",
+                    $"Zone '{parentId}' of the chain points back to itself.");
             builder.Add(parentId);
             var parent = store.Get<Zone>(parentId);
             if (parent.IsFailure)
-                return Failure<ImmutableArray<EntityId>>("world.broken_hierarchy",
+                return Failure<ImmutableArray<EntityId>>(
+                    "world.broken_hierarchy",
                     $"Zone '{parentId}' of the chain is missing.");
             cursor = parent.Value.Parent;
         }
