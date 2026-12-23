@@ -1,0 +1,348 @@
+using System.Diagnostics;
+using Libert.Characters;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Core.Time;
+using Libert.Simulation.Entities;
+using Libert.Simulation.Scheduling;
+using Libert.Simulation.Systems;
+using Libert.World;
+
+namespace Libert.Benchmarks;
+
+/// <summary>
+/// Hand-rolled measurements that feed ARCH-007. Nothing here asserts:
+/// the test suite stays free of timing thresholds, and these numbers are
+/// recorded in the architecture document, to be re-measured when the code
+/// they describe changes. Run with:
+/// <c>dotnet run --project benchmarks/Libert.Benchmarks -c Release</c>.
+/// </summary>
+internal static class Program
+{
+    public static void Main()
+    {
+        Console.WriteLine(
+            "Libert- benchmarks — median of the iterations, microseconds");
+        Console.WriteLine();
+
+        StoreBenchmarks();
+        CaptureBenchmarks();
+        SchedulerBenchmarks();
+        ZonesBenchmarks();
+    }
+
+    private static void StoreBenchmarks()
+    {
+        Console.WriteLine("EntityStore (per operation, population N)");
+        foreach (var count in new[] { 100, 1_000, 10_000 })
+        {
+            var store = BuildStore(count, out var ids);
+
+            Report($"  Get<BenchComponent>        N={count,6}",
+                MedianOf(50, 5, () =>
+                {
+                    foreach (var id in ids)
+                        _ = store.Get<BenchComponent>(id);
+                }), ids.Count);
+
+            Report($"  Set                        N={count,6}",
+                MedianOf(50, 5, () =>
+                {
+                    for (var index = 0; index < ids.Count; index++)
+                        _ = store.Set(ids[index], new BenchComponent(index));
+                }), ids.Count);
+
+            Report($"  Contains                   N={count,6}",
+                MedianOf(50, 5, () =>
+                {
+                    foreach (var id in ids)
+                        _ = store.Contains(id);
+                }), ids.Count);
+
+            Report($"  With<BenchComponent> full  N={count,6}",
+                MedianOf(30, 5, () =>
+                {
+                    _ = store.With<BenchComponent>();
+                }), ids.Count);
+        }
+
+        // The known O(n) debt: every Remove scans the creation order.
+        foreach (var count in new[] { 100, 1_000, 10_000 })
+        {
+            var store = BuildStore(count, out _);
+            const int batch = 100;
+            Report($"  Create+Add+Remove cycle    N={count,6}",
+                MedianOf(10, 2, () =>
+                {
+                    var created = new List<EntityId>(batch);
+                    for (var index = 0; index < batch; index++)
+                    {
+                        var id = store.Create().Value;
+                        _ = store.Add(id, new BenchComponent(index));
+                        created.Add(id);
+                    }
+
+                    foreach (var id in created)
+                        _ = store.Remove(id);
+                }), batch);
+        }
+
+        Console.WriteLine();
+    }
+
+    private static void CaptureBenchmarks()
+    {
+        Console.WriteLine("EntityStoreSystem capture/restore (whole store)");
+        foreach (var count in new[] { 100, 1_000, 10_000 })
+        {
+            var store = BuildStore(count, out _);
+            var system = new EntityStoreSystem(store, NewRegistry());
+            string? captured = null;
+
+            Report($"  CaptureState               N={count,6}",
+                MedianOf(10, 2, () => captured = system.CaptureState()),
+                1);
+            if (captured is null)
+                throw new InvalidOperationException("Capture produced nothing.");
+
+            var size = System.Text.Encoding.UTF8.GetByteCount(captured);
+            Console.WriteLine(
+                $"    capture size N={count,6}: {size} bytes");
+
+            Report($"  RestoreState               N={count,6}",
+                MedianOfRestore(captured), 1);
+        }
+
+        Console.WriteLine();
+    }
+
+    private static void SchedulerBenchmarks()
+    {
+        Console.WriteLine("SimulationScheduler.Execute (one tick, S systems)");
+        foreach (var systemCount in new[] { 10, 50 })
+        {
+            var scheduler = new SimulationScheduler();
+            for (var index = 0; index < systemCount; index++)
+            {
+                var system = new NoOpSystem(
+                    ContentId.Parse($"bench.system{index}"));
+                _ = scheduler.Register(system);
+            }
+
+            _ = scheduler.InitializeAsync().AsTask().GetAwaiter().GetResult();
+
+            // The scheduler refuses a tick that starts before the end of the
+            // previous one, so the index keeps rising across the runs.
+            var tick = 0;
+            Report($"  Execute all                S={systemCount,6}",
+                MedianOf(200, 20, () =>
+                {
+                    for (var step = 0; step < 200; step++)
+                    {
+                        _ = scheduler.Execute(new SimulationStepContext(
+                            SessionId.New(), tick,
+                            new SimulationInstant(tick),
+                            new SimulationDuration(1)));
+                        tick++;
+                    }
+                }), 200);
+        }
+
+        Console.WriteLine();
+    }
+
+    private static void ZonesBenchmarks()
+    {
+        Console.WriteLine("Zones (grid of children inside one root)");
+        foreach (var count in new[] { 100, 1_000 })
+        {
+            var store = BuildZones(count, out _);
+            var (columns, cell) = Grid(count);
+            var probeColumn = (count / 2) % columns;
+            var probeRow = count / 2 / columns;
+            var probe = new WorldPosition(
+                probeColumn * cell + cell / 2,
+                probeRow * cell + cell / 2);
+
+            Report($"  At(point)                  M={count,6}",
+                MedianOf(100, 10, () =>
+                {
+                    var located = Zones.At(store, probe);
+                    if (located.IsFailure)
+                        throw new InvalidOperationException(
+                            located.Error!.Message);
+                }), 1);
+
+            var extraColumn = count % columns;
+            var extraRow = count / columns;
+            var extraBounds = new ZoneBounds(
+                extraColumn * cell, extraRow * cell,
+                (extraColumn + 1) * cell - 1, (extraRow + 1) * cell - 1);
+            Report($"  Create (overlap check)     M={count,6}",
+                MedianOfCreateZones(count, extraBounds), 1);
+        }
+
+        Console.WriteLine();
+    }
+
+    private static EntityStore BuildStore(int count, out List<EntityId> ids)
+    {
+        var store = new EntityStore();
+        ids = new List<EntityId>(count);
+        for (var index = 0; index < count; index++)
+        {
+            var id = store.Create().Value;
+            _ = store.Add(id, new BenchComponent(index));
+            ids.Add(id);
+        }
+
+        return store;
+    }
+
+    /// <summary>
+    /// Columns and cell size of the zone grid: sized for count + 1 cells,
+    /// so the extra zone always fits a free cell inside the root.
+    /// </summary>
+    private static (int Columns, int Cell) Grid(int count)
+    {
+        var columns = (int)Math.Ceiling(Math.Sqrt(count + 1));
+        return (columns, 1000 / columns);
+    }
+
+    private static EntityStore BuildZones(int count, out EntityId root)
+    {
+        var store = new EntityStore();
+        root = Zones.Create(store, "root",
+            new ZoneBounds(0, 0, 1000, 1000)).Value;
+        var (columns, cell) = Grid(count);
+        for (var index = 0; index < count; index++)
+        {
+            var column = index % columns;
+            var row = index / columns;
+            _ = Zones.Create(store, $"zone{index}",
+                new ZoneBounds(
+                    column * cell, row * cell,
+                    (column + 1) * cell - 1, (row + 1) * cell - 1),
+                root);
+        }
+
+        return store;
+    }
+
+    private static ComponentCodecRegistry NewRegistry()
+    {
+        var registry = new ComponentCodecRegistry();
+        _ = registry.Register(new BenchComponentCodec());
+        _ = registry.Register(new CharacterIdentityCodec());
+        _ = registry.Register(new VitalAttributesCodec());
+        return registry;
+    }
+
+    /// <summary>Median microseconds of <paramref name="iterations"/> runs.</summary>
+    private static double MedianOf(
+        int iterations, int warmup, Action action)
+    {
+        for (var run = 0; run < warmup; run++)
+            action();
+
+        var samples = new double[iterations];
+        for (var run = 0; run < iterations; run++)
+        {
+            var watch = Stopwatch.StartNew();
+            action();
+            watch.Stop();
+            samples[run] = watch.Elapsed.TotalMilliseconds * 1000d;
+        }
+
+        Array.Sort(samples);
+        return samples[samples.Length / 2];
+    }
+
+    /// <summary>Restore needs a fresh store every run, built outside the timing.</summary>
+    private static double MedianOfRestore(string captured)
+    {
+        const int iterations = 10;
+        var samples = new double[iterations];
+        for (var run = 0; run < iterations; run++)
+        {
+            var store = new EntityStore();
+            var system = new EntityStoreSystem(store, NewRegistry());
+            var watch = Stopwatch.StartNew();
+            _ = system.RestoreState(captured);
+            watch.Stop();
+            samples[run] = watch.Elapsed.TotalMilliseconds * 1000d;
+        }
+
+        Array.Sort(samples);
+        return samples[samples.Length / 2];
+    }
+
+    /// <summary>One more zone needs a fresh grid every run, built outside the timing.</summary>
+    private static double MedianOfCreateZones(int count, ZoneBounds extraBounds)
+    {
+        const int iterations = 10;
+        var samples = new double[iterations];
+        for (var run = 0; run < iterations; run++)
+        {
+            // The root must belong to THIS store: passing another store's
+            // root would measure entity.unknown instead of the checks.
+            var store = BuildZones(count, out var root);
+            var watch = Stopwatch.StartNew();
+            var created = Zones.Create(
+                store, $"extra{run}", extraBounds, root);
+            watch.Stop();
+            if (created.IsFailure)
+                throw new InvalidOperationException(created.Error!.Message);
+            samples[run] = watch.Elapsed.TotalMilliseconds * 1000d;
+        }
+
+        Array.Sort(samples);
+        return samples[samples.Length / 2];
+    }
+
+    private static void Report(string label, double medianMicros, int operations)
+    {
+        var perOperation = medianMicros / operations;
+        Console.WriteLine(
+            $"{label}  {medianMicros,10:F2} µs total  " +
+            $"{perOperation,10:F3} µs/op");
+    }
+
+    private sealed record BenchComponent(int Value) : IEntityComponent;
+
+    private sealed class BenchComponentCodec : IComponentCodec<BenchComponent>
+    {
+        public ContentId Key { get; } = ContentId.Parse("bench.component");
+
+        public string Write(BenchComponent component)
+            => $"{{\"value\":{component.Value}}}";
+
+        public Result<BenchComponent> Read(string json)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            return Result<BenchComponent>.Success(new BenchComponent(
+                document.RootElement.GetProperty("value").GetInt32()));
+        }
+    }
+
+    private sealed class NoOpSystem(ContentId id) : ISimulationSystem
+    {
+        public SystemDescriptor Descriptor { get; } = new(
+            id,
+            contractVersion: 1,
+            SimulationPhase.ScheduledSystems,
+            SystemPriority.Normal,
+            SimulationDuration.Zero);
+
+        public ValueTask<Result> InitializeAsync(
+            CancellationToken cancellationToken)
+            => ValueTask.FromResult(Result.Success());
+
+        public SystemExecutionResult Execute(in SimulationStepContext context)
+            => SystemExecutionResult.Completed();
+
+        public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
+            => ValueTask.FromResult(Result.Success());
+    }
+}

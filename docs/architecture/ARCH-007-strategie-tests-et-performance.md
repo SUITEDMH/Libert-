@@ -1,0 +1,121 @@
+# ARCH-007 — Stratégie de tests et critères de performance
+
+**Version :** 1.0
+**Statut :** Proposé
+**Dépendances :** ARCH-001, ARCH-003, ARCH-005
+**Document parent :** ARCH-001 — Architecture générale
+**Décisions techniques applicables :** ADR-0007
+
+> Stratégie de vérification du moteur et seuils de performance, consignés à la demande du porteur du projet le 2026-12-23. Les mesures de référence de ce document ont été prises dans le bac de développement Linux (SDK .NET 10.0.405, configuration Release) ; elles servent de point de comparaison, à remesurer sur la machine cible.
+
+## 1. Objectifs
+
+- Dire ce qui est testé, à quel niveau, et comment un changement prouve qu'il est sûr.
+- Donner des seuils de performance mesurables, pas des impressions.
+- Séparer clairement ce qui **gate** une livraison (la suite de tests) de ce qui **mesure** (les benchmarks), pour que la suite reste déterministe sur toutes les machines (ADR-0007).
+
+## 2. Stratégie de tests
+
+### 2.1 Niveaux
+
+| Niveau | Où | Ce qu'il couvre | Exemples |
+|---|---|---|---|
+| Unitaire | `tests/Libert.*.Tests` | Règles métier pures : refus, bornes, ordres, égalités | `Zones.At`, `Skills.Set`, codecs |
+| Composant | même suite | Services + `EntityStore` ensemble, sans session | `Lineage.AddParent`, `Personalities` |
+| Session (E2E) | suites AI, Characters, Composition | Capture → sauvegarde → restauration → reprise, sur sessions réelles | `SessionNeedsTests`, `FamilyRestoreTests`, `PersonalityHistoryRestoreTests` |
+| Persistance | `Libert.Persistence.Tests`, `Libert.Composition.Tests` | SQLite, migrations, rétention, refus de payloads | `SqliteSessionSnapshotStore` |
+
+Le projet `benchmarks/Libert.Benchmarks` n'est **pas** une suite de tests : il mesure et imprime (§4).
+
+### 2.2 Règles de déterminisme (obligatoires)
+
+1. **Pas d'horloge murale** dans les assertions : sources de temps figées (`FrozenTimeSource`, `FakeMonotonicTimeSource`) ou graines fixées.
+2. **Pas d'aléatoire non semé** : les scénarios passent par `SimulationRandomness` avec une graine connue.
+3. **Pas d'attente, pas de sommeil, pas de réseau.**
+4. **Pas d'assertion de durée** dans la suite de tests : un test qui échoue « parce que c'est lent » est un test à supprimer ou à déplacer vers les benchmarks (ADR-0007).
+5. Chaque fonctionnalité (SES) livre **code + tests verts en Release et Debug** avant fusion ; la gate complète est `dotnet test Libert.sln -c Release` puis `-c Debug`.
+
+### 2.3 Commandes
+
+```text
+dotnet test Libert.sln -c Release
+dotnet test Libert.sln -c Debug
+dotnet run --project benchmarks/Libert.Benchmarks -c Release
+```
+
+## 3. Critères de performance
+
+### 3.1 Budgets
+
+| Budget | Seuil | Origine |
+|---|---|---|
+| Une mise à jour hôte (`Update`) | **4 ms** de travail max (`SimulationLoopOptions.MaxUpdateDuration` par défaut) | Dans le code depuis l'orchestration des sessions (ARCH-005) |
+| Surcoût de l'ordonnanceur par tick | ≈ 7 µs mesurés à 10–50 systèmes — **< 0,2 %** du budget de mise à jour | Mesure §5 |
+| Tick qui dépasse le budget | Priorité donnée aux systèmes ; le temps restant reste en attente, aucun tick n'est sauté | Comportement existant |
+
+### 3.2 Populations cibles (preiers jalons)
+
+| Indicateur | Cible | Seuil d'alerte | Avant d'atteindre |
+|---|---|---|---|
+| Entités vivantes par session | ≤ 1 000 (capture ≈ 5 ms) | ~1 500 (capture ≈ une image à 60 Hz) | 10 000 (capture ≈ 114 ms, §5) — **la capture devra sortir du lock ou se parcelliser** |
+| Zones dans `Zones.At` | ≤ 1 000 (≈ 0,2 ms) | ~5 000 (≈ 1 ms) | un index spatial (Phase 5) |
+| Éléments d'un historique / d'un ensemble de traits ou de compétences | centaines, composant lu d'un bloc | — | pagination du composant si un personnage dépasse ~1 000 entrées |
+
+Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locales). Les grandes populations relèvent de la Phase 5 (optimisations).
+
+### 3.3 Dette de performance connue (mesurée, pas subie)
+
+- **`EntityStore.Remove` et `With<T>` sont O(n)** sur l'ordre de création (dette notée en revue, assumée dans le code : « O(n): fine while populations stay modest »). Mesure §5 : le cycle create+add+remove passe de ~4 µs à ~31 µs par entité entre 100 et 10 000 entités — **sans effet à la cible ≤ 1 000**. Point de réévaluation : si ce cycle dépasse 50 µs/entité à la population cible, ou si un profilage le montre chaud, indexer l'ordre de création.
+- **La capture du store est synchrone et tient le lock de session** : 114 ms à 10 000 entités (§5). C'est le premier chantier d'optimisation à enclencher avant les grandes populations.
+- **`Zones.At` est un balayage linéaire** : mesuré 168 µs à 1 000 zones. Un index spatial viendra avec les cartes larges (Phase 5), pas avant.
+
+## 4. Outils de mesure
+
+`benchmarks/Libert.Benchmarks` — console sans dépendance externe, médianes sur itérations (chauffage inclus), quatre familles :
+
+1. **EntityStore** : `Get`, `Set`, `Contains`, `With` complets, cycle create+add+remove, à N ∈ {100, 1 000, 10 000} ;
+2. **Capture/RESTAURATION** : `EntityStoreSystem.CaptureState` / `RestoreState` avec taille du payload ;
+3. **Ordonnanceur** : un tick complet à 10 et 50 systèmes ;
+4. **Zones** : `Zones.At` et `Zones.Create` (contrôle de chevauchement) sur une grille de 100 et 1 000 zones.
+
+Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, médiane, aucune assertion. **Les chiffres du §5 sont un instantané** : les remettre à jour à chaque changement des code mesuré, en gardant la date et la machine.
+
+## 5. Mesures de référence (2026-12-23, bac Linux, Release)
+
+### EntityStore — par opération (µs)
+
+| Opération | N=100 | N=1 000 | N=10 000 |
+|---|---|---|---|
+| `Get<T>` | 0,13 | 0,14 | 0,13 |
+| `Set` | 0,15 | 0,15 | 0,21 |
+| `Contains` | 0,10 | 0,11 | 0,02 |
+| `With<T>` complet (par entité) | 0,20 | 0,15 | 0,24 |
+| Cycle create+add+remove (par entité) | 4,4 | 21,9 | 30,6 |
+
+### Capture et restauration du store
+
+| | N=100 | N=1 000 | N=10 000 |
+|---|---|---|---|
+| `CaptureState` | 0,48 ms | 4,6 ms | 114 ms |
+| Taille du payload | 15 ko | 151 ko | 1,52 Mo |
+| `RestoreState` | 0,96 ms | 10,4 ms | 118 ms |
+
+### Ordonnanceur — un tick complet
+
+| Systèmes | Coût par `Execute` |
+|---|---|
+| 10 | 7,0 µs |
+| 50 | 6,5 µs |
+
+### Zones
+
+| | 100 zones | 1 000 zones |
+|---|---|---|
+| `Zones.At(un point)` | 19,5 µs | 168 µs |
+| `Zones.Create` (contrôle de chevauchement) | 20,7 µs | 101 µs |
+
+## 6. Ce que ce document ne fait pas
+
+- Pas de seuils dans la suite de tests (ADR-0007) : la gate reste binaire et déterministe.
+- Pas de promesse de date : les seuils décrivent des moments où **commencer** un chantier d'optimisation, pas des échéances.
+- Pas de couverture des chemins Godot (rendu, scène) : mesurés avec le prototype Godot, hors de ce document.
