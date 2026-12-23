@@ -33,6 +33,15 @@ Les agents IA peuvent coder, documenter, tester et produire des ressources dans 
 - Exclure caches, artefacts de compilation et sauvegardes locales.
 - Mesurer les performances plutôt que les supposer.
 
+## Style rédactionnel
+
+- Ne pas utiliser de tiret cadratin (`—`) dans les textes, les commentaires,
+  les messages d'erreur, les messages de commit ou les interfaces du projet.
+- Préférer le tiret normal (`-`) ou un connecteur logique explicite (virgule,
+  deux-points, `puis`, `car`, `donc`, etc.) selon le sens de la phrase.
+- Les contenus déjà rédigés avec un tiret cadratin seront convertis
+  progressivement ; tout nouveau texte doit respecter cette règle.
+
 ## Messages de commit
 
 Exemples : `feat: add lineage identity model`, `fix: prevent invalid save slot overwrite`, `docs: record simulation scheduling decision`, `test: cover inheritance rules`.

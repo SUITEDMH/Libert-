@@ -43,7 +43,10 @@ public partial class Main : Control
             AddChild(_status);
         }
 
-        _status.Text = "Démarrage…";
+        // Distinct from the scene default: if this text is on screen, the
+        // script ran. If the scene default is still shown, the assembly is
+        // stale and Godot has not rebuilt it.
+        _status.Text = "Script chargé - démarrage…";
         Log("hôte démarré");
         _ = InitializeAsync();
     }
@@ -67,20 +70,20 @@ public partial class Main : Control
             var initialized = await _session.InitializeAsync();
             if (!initialized.IsSuccess)
                 throw new InvalidOperationException(
-                    $"Initialisation impossible : {initialized.Error?.Code} — {initialized.Error?.Message}");
+                    $"Initialisation impossible : {initialized.Error?.Code} - {initialized.Error?.Message}");
 
             var created = _store.Create();
             if (!created.IsSuccess)
                 throw new InvalidOperationException(
-                    $"Création de l'habitant impossible : {created.Error?.Code} — {created.Error?.Message}");
+                    $"Création de l'habitant impossible : {created.Error?.Code} - {created.Error?.Message}");
 
             _habitant = created.Value;
             var equipped = _store.Set(_habitant, Needs.Fresh);
             if (!equipped.IsSuccess)
                 throw new InvalidOperationException(
-                    $"Équipement de l'habitant impossible : {equipped.Error?.Code} — {equipped.Error?.Message}");
+                    $"Équipement de l'habitant impossible : {equipped.Error?.Code} - {equipped.Error?.Message}");
 
-            Log($"session {_session.Id} initialisée — tick 0");
+            Log($"session {_session.Id} initialisée - tick 0");
         }
         catch (Exception exception)
         {
@@ -106,7 +109,7 @@ public partial class Main : Control
         {
             _status.Text = $"État : {_session.State}"
                 + (_session.FailureReason is { } failure
-                    ? $"\n{failure.Code} — {failure.Message}"
+                    ? $"\n{failure.Code} - {failure.Message}"
                     : string.Empty);
             return;
         }
@@ -116,7 +119,7 @@ public partial class Main : Control
             var update = _session.Update(TimeSpan.FromSeconds(delta));
             if (!update.IsSuccess)
             {
-                Log($"erreur de tick : {update.Error?.Code} — {update.Error?.Message}");
+                Log($"erreur de tick : {update.Error?.Code} - {update.Error?.Message}");
                 _status.Text = $"Erreur de tick : {update.Error?.Code}\n{update.Error?.Message}";
                 return;
             }
@@ -129,12 +132,12 @@ public partial class Main : Control
 
             var needs = _store.Get<Needs>(_habitant);
             _status.Text =
-                "Libert — hôte Godot\n"
-                + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "—"}\n"
+                "Libert - hôte Godot\n"
+                + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "-"}\n"
                 + $"Horloge : {_session.Clock.CurrentInstant.Ticks} ticks"
                 + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
                 + (needs.IsSuccess
-                    ? $"Habitant — faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
+                    ? $"Habitant - faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
                     : $"Lecture des besoins impossible : {needs.Error?.Code}");
         }
         catch (Exception exception)
