@@ -156,6 +156,37 @@ public sealed class LineageTests
                 .Error?.Code);
     }
 
+    [Fact]
+    public void AddParent_RefusesToCloseAParentageCycle()
+    {
+        var (store, child) = OneCharacter();
+        var parent = CharacterFactory.Create(store, "Nara", BornAt).Value;
+
+        Assert.True(Lineage.AddParent(store, child, parent).IsSuccess);
+
+        var refused = Lineage.AddParent(store, parent, child);
+
+        Assert.Equal("lineage.cycle", refused.Error?.Code);
+        Assert.Empty(Lineage.Parents(store, parent).Value);
+    }
+
+    [Fact]
+    public void AddParent_RefusesALongerParentageCycle()
+    {
+        var (store, child) = OneCharacter();
+        var parent = CharacterFactory.Create(store, "Nara", BornAt).Value;
+        var grandparent = CharacterFactory.Create(store, "Ken", BornAt).Value;
+        Assert.True(Lineage.AddParent(store, child, parent).IsSuccess);
+        Assert.True(Lineage.AddParent(store, parent, grandparent).IsSuccess);
+
+        var refused = Lineage.AddParent(store, grandparent, child);
+
+        Assert.Equal("lineage.cycle", refused.Error?.Code);
+        Assert.Empty(Lineage.Parents(store, grandparent).Value);
+        Assert.Equal(parent,
+            Lineage.Parents(store, child).Value[0].Parent);
+    }
+
     private static (EntityStore Store, EntityId Child) OneCharacter()
     {
         var store = new EntityStore();
