@@ -1,0 +1,103 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+
+namespace Libert.World;
+
+/// <summary>
+/// Serialization contract of <see cref="Zone"/> under the stable key
+/// "world.zone". The reader re-checks the per-zone rules — non-empty name,
+/// valid bounds, well-formed parent reference. Cross-zone rules (containment,
+/// overlap) were enforced when the zone was created and cannot be re-derived
+/// from one entity alone; a tampered save can therefore carry inconsistent
+/// zones, which the queries then report as <c>world.broken_hierarchy</c>.
+/// </summary>
+public sealed class ZoneCodec : IComponentCodec<Zone>
+{
+    public ContentId Key { get; } = ContentId.Parse("world.zone");
+
+    public string Write(Zone component)
+    {
+        if (string.IsNullOrWhiteSpace(component.Name))
+            throw new InvalidOperationException("A zone needs a non-empty name.");
+        if (!component.Bounds.IsValid)
+            throw new InvalidOperationException(
+                "Zone bounds must have a minimum that is not past the maximum.");
+        if (component.Parent is { } parent && parent.IsEmpty)
+            throw new InvalidOperationException(
+                "A zone parent must be a valid id or absent.");
+
+        return new JsonObject
+        {
+            ["name"] = component.Name,
+            ["minX"] = component.Bounds.MinX,
+            ["minY"] = component.Bounds.MinY,
+            ["maxX"] = component.Bounds.MaxX,
+            ["maxY"] = component.Bounds.MaxY,
+            ["parent"] = component.Parent?.Value.ToString("D")
+        }.ToJsonString();
+    }
+
+    public Result<Zone> Read(string json)
+    {
+        JsonNode? node;
+        try
+        {
+            node = JsonNode.Parse(json);
+        }
+        catch (JsonException exception)
+        {
+            return Invalid(exception.Message);
+        }
+
+        if (node is not JsonObject obj)
+            return Invalid("The zone must be a JSON object.");
+        if (obj["name"] is not JsonValue nameValue
+            || !nameValue.TryGetValue<string>(out var name)
+            || string.IsNullOrWhiteSpace(name))
+            return Invalid("A zone needs a non-empty name.");
+        if (!TryReadLong(obj, "minX", out var minX)
+            || !TryReadLong(obj, "minY", out var minY)
+            || !TryReadLong(obj, "maxX", out var maxX)
+            || !TryReadLong(obj, "maxY", out var maxY))
+            return Invalid("A zone needs four integer bounds.");
+        var bounds = new ZoneBounds(minX, minY, maxX, maxY);
+        if (!bounds.IsValid)
+            return Invalid(
+                "Zone bounds must have a minimum that is not past the maximum.");
+
+        if (!obj.ContainsKey("parent"))
+            return Invalid("The zone needs a parent reference.");
+        EntityId? parent = null;
+        var parentNode = obj["parent"];
+        var parentKind = parentNode?.GetValueKind() ?? JsonValueKind.Null;
+        if (parentKind == JsonValueKind.String)
+        {
+            var parentText = parentNode!.GetValue<string>();
+            if (!Guid.TryParse(parentText, out var parentGuid)
+                || parentGuid == Guid.Empty)
+                return Invalid("The zone parent must be a valid id.");
+            parent = new EntityId(parentGuid);
+        }
+        else if (parentKind != JsonValueKind.Null)
+        {
+            return Invalid("The zone parent must be an id or null.");
+        }
+
+        return Result<Zone>.Success(new Zone(name.Trim(), bounds, parent));
+    }
+
+    private static bool TryReadLong(
+        JsonObject obj, string field, out long value)
+    {
+        value = 0;
+        return obj[field] is JsonValue node
+            && node.TryGetValue<long>(out value);
+    }
+
+    private static Result<Zone> Invalid(string message)
+        => Result<Zone>.Failure(new Error(
+            "world.zone_invalid", message, ErrorSeverity.Error));
+}
