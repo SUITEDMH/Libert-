@@ -1,6 +1,6 @@
 # ARCH-001 — Architecture générale du moteur Libert-
 
-**Version :** 1.0  
+**Version :** 1.1  
 **Statut :** Validé  
 **Document parent :** ARCH-000 — Cadrage initial du moteur  
 **Décisions techniques applicables :** ADR-0001  
@@ -269,7 +269,7 @@ Un personnage doit pouvoir exister sans être instancié en scène Godot. Son é
 
 La lignée est un graphe de parenté et de succession. La filiation biologique, l'adoption, la tutelle, la garde et la succession doivent être des notions distinctes. Les règles précises dépendent de l'époque et des systèmes actifs.
 
-Le module AI décide des actions des PNJ à partir d'objectifs, besoins, mémoire et contexte. Il soumet des commandes aux modules propriétaires ; il ne modifie pas directement leurs données. La mémoire doit être sélective et pondérée selon l'importance, la récence et l'utilité.
+Le module AI décide des actions des PNJ à partir d'objectifs, besoins, mémoire et contexte. Il soumet des commandes aux modules propriétaires ; il ne modifie pas directement leurs données. Cette exigence porte sur les décisions : une action choisie par l'IA est soumise comme commande au module propriétaire. Les règles automatiques de simulation ne sont pas des décisions : elles sont portées par un système désigné, qui met à jour l'état concerné tandis que le module propriétaire reste propriétaire du type et du codec — le couplage besoins → santé (`ai.health` sur `VitalAttributes`) est l'exemple actuel. La mémoire doit être sélective et pondérée selon l'importance, la récence et l'utilité.
 
 Les personnages historiques documentés doivent être séparés des personnages générés. Les informations non connues ne doivent pas être inventées comme des faits historiques.
 
