@@ -15,7 +15,7 @@ namespace Libert.Composition.Tests;
 public sealed class PersonalityHistoryRestoreTests
 {
     [Fact]
-    public async Task Restore_KeepsThePersonalityAndTheHistory()
+    public async Task Restore_KeepsTheProfileOfTheCharacter()
     {
         await using var database = new TestDatabase();
         SessionCapture capture;
@@ -24,6 +24,7 @@ public sealed class PersonalityHistoryRestoreTests
         var bold = ContentId.Parse("trait.bold");
         var birth = ContentId.Parse("event.birth");
         var wound = ContentId.Parse("event.wound");
+        var hair = ContentId.Parse("appearance.hair_color");
 
         // A character with two traits and two life facts: save and stop.
         await using (var store = await database.OpenStoreAsync())
@@ -53,6 +54,8 @@ public sealed class PersonalityHistoryRestoreTests
                 entitySystem.Store, characterId,
                 new SimulationInstant(5 * TimeSpan.TicksPerSecond), wound)
                 .IsSuccess);
+            Assert.True(Appearances.Set(
+                entitySystem.Store, characterId, hair, "black").IsSuccess);
 
             var save = await session.SaveAsync();
             Assert.True(save.IsSuccess, $"save failed: {save.Error}");
@@ -89,6 +92,10 @@ public sealed class PersonalityHistoryRestoreTests
         Assert.Equal(new[] { calm, bold },
             Personalities.TraitsOf(restoredSystem.Store, characterId)
                 .Value.ToArray());
+        var feature = Assert.Single(
+            Appearances.FeaturesOf(restoredSystem.Store, characterId).Value);
+        Assert.Equal(hair, feature.Feature);
+        Assert.Equal("black", feature.Value);
         var entries = History.Entries(restoredSystem.Store, characterId).Value;
         Assert.Equal(2, entries.Length);
         Assert.Equal(birth, entries[0].Kind);
@@ -114,6 +121,7 @@ public sealed class PersonalityHistoryRestoreTests
         Assert.True(codecs.Register(new VitalAttributesCodec()).IsSuccess);
         Assert.True(codecs.Register(new PersonalityCodec()).IsSuccess);
         Assert.True(codecs.Register(new HistoryCodec()).IsSuccess);
+        Assert.True(codecs.Register(new AppearanceCodec()).IsSuccess);
         return new EntityStoreSystem(
             new EntityStore(randomness.CreateEntityIdFactory()), codecs);
     }
