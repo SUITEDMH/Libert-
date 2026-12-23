@@ -85,6 +85,7 @@ public sealed class SessionRestoreRoundTripTests
         await using var database = new TestDatabase();
         SessionCapture capture;
         EntityId characterId;
+        EntityId torId;
 
         // Create a character, save and stop the first session.
         await using (var store = await database.OpenStoreAsync())
@@ -102,6 +103,10 @@ public sealed class SessionRestoreRoundTripTests
             Assert.True((await session.InitializeAsync()).IsSuccess);
             characterId = CharacterFactory.Create(entitySystem.Store, "Ayla",
                 new SimulationInstant(5 * TimeSpan.TicksPerSecond)).Value;
+            torId = CharacterFactory.Create(entitySystem.Store, "Tor",
+                new SimulationInstant(6 * TimeSpan.TicksPerSecond)).Value;
+            Assert.True(Relations.Add(entitySystem.Store, characterId, torId,
+                RelationKind.Friend, 80).IsSuccess);
             Assert.True((await session.SaveAsync()).IsSuccess);
 
             var saved = await store.LoadLatestAsync(session.Id);
@@ -133,7 +138,7 @@ public sealed class SessionRestoreRoundTripTests
 
         Assert.Equal(SessionState.Paused, restored.State);
         Assert.Equal(42ul, restoredRandomness.SessionSeed);
-        Assert.Equal(characterId, Assert.Single(restoredEntitySystem.Store.All()));
+        Assert.Equal(2, restoredEntitySystem.Store.Count);
         var identity = restoredEntitySystem.Store
             .Get<CharacterIdentity>(characterId).Value;
         Assert.Equal("Ayla", identity.Name);
@@ -142,6 +147,15 @@ public sealed class SessionRestoreRoundTripTests
         Assert.Equal(VitalAttributes.MaxHealth,
             restoredEntitySystem.Store
                 .Get<VitalAttributes>(characterId).Value.Health);
+        var link = Assert.Single(
+            Relations.Outgoing(restoredEntitySystem.Store, characterId).Value);
+        Assert.Equal(torId, link.Other);
+        Assert.Equal(RelationKind.Friend, link.Kind);
+        Assert.Equal(80, link.Strength);
+        Assert.True(Relations.AreRelated(
+            restoredEntitySystem.Store, characterId, torId).Value);
+        Assert.Equal("Tor", restoredEntitySystem.Store
+            .Get<CharacterIdentity>(torId).Value.Name);
 
         // The restored character id would draw from the same sequence as the
         // source session: a second character lands where it would have.
@@ -150,7 +164,7 @@ public sealed class SessionRestoreRoundTripTests
         Assert.Equal(sourceNext, restoredNext);
     }
 
-    /// <summary>The id a fresh source session would draw after the character.</summary>
+    /// <summary>The id a fresh source session would draw after its characters.</summary>
     private static EntityId NextIdAfterRestore()
     {
         var sourceRandomness = new SimulationRandomness(42);
@@ -159,6 +173,8 @@ public sealed class SessionRestoreRoundTripTests
             sourceRandomness.CreateEntityIdFactory());
         _ = CharacterFactory.Create(sourceStore, "Ayla",
             new SimulationInstant(5 * TimeSpan.TicksPerSecond)).Value;
+        _ = CharacterFactory.Create(sourceStore, "Tor",
+            new SimulationInstant(6 * TimeSpan.TicksPerSecond)).Value;
         return sourceStore.Create().Value;
     }
 
@@ -168,6 +184,7 @@ public sealed class SessionRestoreRoundTripTests
         var codecs = new ComponentCodecRegistry();
         Assert.True(codecs.Register(new CharacterIdentityCodec()).IsSuccess);
         Assert.True(codecs.Register(new VitalAttributesCodec()).IsSuccess);
+        Assert.True(codecs.Register(new SocialRelationsCodec()).IsSuccess);
         return new EntityStoreSystem(
             new EntityStore(randomness.CreateEntityIdFactory()), codecs);
     }
