@@ -17,11 +17,20 @@ public sealed class CharacterIdentityCodec : IComponentCodec<CharacterIdentity>
     public ContentId Key { get; } = ContentId.Parse("character.identity");
 
     public string Write(CharacterIdentity component)
-        => new JsonObject
+    {
+        if (string.IsNullOrWhiteSpace(component.Name))
+            throw new InvalidOperationException(
+                "A character identity needs a non-empty name.");
+        if (component.BornAt.Ticks < 0)
+            throw new InvalidOperationException(
+                "A character identity needs a birth instant that is not negative.");
+
+        return new JsonObject
         {
             ["name"] = component.Name,
             ["bornAtTicks"] = component.BornAt.Ticks
         }.ToJsonString();
+    }
 
     public Result<CharacterIdentity> Read(string json)
     {
@@ -46,8 +55,9 @@ public sealed class CharacterIdentityCodec : IComponentCodec<CharacterIdentity>
             || ticks < 0)
             return Invalid("The identity needs a valid birth instant.");
 
+        // The factory stores trimmed names; keep the reader on the same rule.
         return Result<CharacterIdentity>.Success(
-            new CharacterIdentity(name, new SimulationInstant(ticks)));
+            new CharacterIdentity(name.Trim(), new SimulationInstant(ticks)));
     }
 
     private static Result<CharacterIdentity> Invalid(string message)

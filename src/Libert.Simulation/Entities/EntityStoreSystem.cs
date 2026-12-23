@@ -74,8 +74,15 @@ public sealed class EntityStoreSystem : ISimulationSystem, IStatefulSimulationSy
                     throw new InvalidOperationException(
                         $"No codec is registered for component '{entry.Type.FullName}'.");
 
-                components.Add((codec.Key,
-                    JsonNode.Parse(codec.Write(entry.Value))!));
+                // A codec that writes something other than a JSON object would
+                // produce a save that only fails at restore time; refuse here
+                // instead, while the save can still be rejected as a whole.
+                var written = JsonNode.Parse(codec.Write(entry.Value));
+                if (written is not JsonObject)
+                    throw new InvalidOperationException(
+                        $"The codec for '{entry.Type.FullName}' did not write a JSON object.");
+
+                components.Add((codec.Key, written));
             }
 
             components.Sort((left, right) =>

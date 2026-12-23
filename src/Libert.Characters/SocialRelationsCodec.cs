@@ -22,6 +22,11 @@ public sealed class SocialRelationsCodec : IComponentCodec<SocialRelations>
         var links = new JsonArray();
         foreach (var link in component.Links)
         {
+            if (link.Other.IsEmpty || !Enum.IsDefined(link.Kind)
+                || link.Strength is < 0 or > RelationLink.MaxStrength)
+                throw new InvalidOperationException(
+                    $"The link toward '{link.Other}' breaks the relation rules.");
+
             links.Add(new JsonObject
             {
                 ["other"] = link.Other.Value.ToString("D"),

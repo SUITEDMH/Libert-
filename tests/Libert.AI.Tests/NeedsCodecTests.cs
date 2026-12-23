@@ -17,6 +17,19 @@ public sealed class NeedsCodecTests
     }
 
     [Fact]
+    public void Write_RefusesValuesTheRulesWouldRefuse()
+    {
+        var codec = new NeedsCodec();
+
+        // An invalid value must fail the save now, not poison it for later.
+        Assert.Throws<InvalidOperationException>(
+            () => codec.Write(new Needs(101, 50)));
+        Assert.Throws<InvalidOperationException>(
+            () => codec.Write(new Needs(50, -1)));
+        Assert.NotNull(codec.Write(new Needs(0, 100)));
+    }
+
+    [Fact]
     public void Read_RechecksBothRanges()
     {
         var codec = new NeedsCodec();

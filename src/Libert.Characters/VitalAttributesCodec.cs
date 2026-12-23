@@ -16,7 +16,13 @@ public sealed class VitalAttributesCodec : IComponentCodec<VitalAttributes>
     public ContentId Key { get; } = ContentId.Parse("character.vitals");
 
     public string Write(VitalAttributes component)
-        => new JsonObject { ["health"] = component.Health }.ToJsonString();
+    {
+        if (component.Health is < 0 or > VitalAttributes.MaxHealth)
+            throw new InvalidOperationException(
+                $"Health {component.Health} is out of range.");
+
+        return new JsonObject { ["health"] = component.Health }.ToJsonString();
+    }
 
     public Result<VitalAttributes> Read(string json)
     {

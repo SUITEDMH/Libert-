@@ -115,6 +115,22 @@ public sealed class LineageTests
     }
 
     [Fact]
+    public void Codec_WriteRefusesLinksTheRulesWouldRefuse()
+    {
+        var codec = new ParentageCodec();
+
+        // An invalid value must fail the save now, not poison it for later.
+        Assert.Throws<InvalidOperationException>(
+            () => codec.Write(new Parentage(
+                [new ParentLink(EntityId.New(), (ParentKind)9)])));
+        Assert.Throws<InvalidOperationException>(
+            () => codec.Write(new Parentage(
+                [new ParentLink(default, ParentKind.Biological)])));
+        Assert.NotNull(codec.Write(new Parentage(
+            [new ParentLink(EntityId.New(), ParentKind.Biological)])));
+    }
+
+    [Fact]
     public void Codec_ReadRefusesShapesTheRulesWouldRefuse()
     {
         var codec = new ParentageCodec();

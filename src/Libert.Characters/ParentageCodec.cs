@@ -21,6 +21,10 @@ public sealed class ParentageCodec : IComponentCodec<Parentage>
         var links = new JsonArray();
         foreach (var link in component.Links)
         {
+            if (link.Parent.IsEmpty || !Enum.IsDefined(link.Kind))
+                throw new InvalidOperationException(
+                    $"The parent link toward '{link.Parent}' breaks the lineage rules.");
+
             links.Add(new JsonObject
             {
                 ["parent"] = link.Parent.Value.ToString("D"),
