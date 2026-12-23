@@ -13,6 +13,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Libert.Characters/Libert.Characters.csproj" />
     <ProjectReference Include="../../src/Libert.Composition/Libert.Composition.csproj" />
     <ProjectReference Include="../../src/Libert.Simulation/Libert.Simulation.csproj" />
   </ItemGroup>

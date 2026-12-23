@@ -1,0 +1,250 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Simulation.Systems;
+
+namespace Libert.Simulation.Entities;
+
+/// <summary>
+/// The session system that owns the entity store: the store becomes session
+/// state, captured and restored with every save (ARCH-006 decision 3). The
+/// state JSON lists entities in creation order with their components keyed by
+/// codec key; a component whose type has no codec refuses the capture, and an
+/// unknown key, a duplicate or a malformed document refuses the restore.
+/// </summary>
+public sealed class EntityStoreSystem : ISimulationSystem, IStatefulSimulationSystem
+{
+    private readonly ComponentCodecRegistry _codecs;
+
+    public EntityStoreSystem(EntityStore store, ComponentCodecRegistry codecs)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(codecs);
+
+        Store = store;
+        _codecs = codecs;
+    }
+
+    /// <summary>The store this system owns and serializes.</summary>
+    public EntityStore Store { get; }
+
+    public SystemDescriptor Descriptor { get; } = new(
+        ContentId.Parse("simulation.entities"),
+        contractVersion: 1,
+        SimulationPhase.ScheduledSystems,
+        SystemPriority.Normal,
+        interval: default);
+
+    public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
+        => ValueTask.FromResult(Result.Success());
+
+    public SystemExecutionResult Execute(in SimulationStepContext context)
+        => SystemExecutionResult.Completed();
+
+    public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
+        => ValueTask.FromResult(Result.Success());
+
+    /// <summary>
+    /// JSON of every entity and component, or null when the store is empty.
+    /// An unregistered component type throws, which the scheduler turns into
+    /// a refused save instead of a silent loss.
+    /// </summary>
+    public string? CaptureState()
+    {
+        if (Store.Count == 0)
+            return null;
+
+        var entities = new JsonArray();
+        foreach (var id in Store.All())
+        {
+            if (Store.GetEntity(id) is not { IsSuccess: true } infoResult)
+                throw new InvalidOperationException(
+                    $"Entity '{id}' vanished while capturing.");
+            if (Store.GetComponents(id) is not { IsSuccess: true } componentsResult)
+                throw new InvalidOperationException(
+                    $"Components of '{id}' vanished while capturing.");
+
+            var info = infoResult.Value;
+            var components = new List<(ContentId Key, JsonNode Value)>();
+            foreach (var entry in componentsResult.Value)
+            {
+                if (!_codecs.TryGet(entry.Type, out var codec))
+                    throw new InvalidOperationException(
+                        $"No codec is registered for component '{entry.Type.FullName}'.");
+
+                components.Add((codec.Key,
+                    JsonNode.Parse(codec.Write(entry.Value))!));
+            }
+
+            components.Sort((left, right) =>
+                string.CompareOrdinal(left.Key.Value, right.Key.Value));
+
+            var componentArray = new JsonArray();
+            foreach (var (key, value) in components)
+            {
+                componentArray.Add(new JsonObject
+                {
+                    ["key"] = key.Value,
+                    ["value"] = value
+                });
+            }
+
+            entities.Add(new JsonObject
+            {
+                ["id"] = id.Value.ToString("D"),
+                ["definitionId"] = info.DefinitionId?.Value,
+                ["definitionVersion"] = info.DefinitionVersion,
+                ["components"] = componentArray
+            });
+        }
+
+        return new JsonObject { ["entities"] = entities }.ToJsonString();
+    }
+
+    /// <summary>
+    /// Rebuilds the store from a capture. Everything is parsed, validated and
+    /// decoded first; only then is the store touched, so a refused restore
+    /// leaves it as it was. A null state means the capture held nothing: the
+    /// store must be empty to match.
+    /// </summary>
+    public Result RestoreState(string? state)
+    {
+        if (Store.Count != 0)
+            return Failure("entity.restore_invalid_state",
+                "The store must be empty before a restore.");
+        if (state is null)
+            return Result.Success();
+
+        if (string.IsNullOrWhiteSpace(state))
+            return Failure("entity.restore_invalid_state",
+                "The captured state is empty.");
+
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(state);
+        }
+        catch (JsonException)
+        {
+            return Failure("entity.restore_invalid_state",
+                "The captured state is not valid JSON.");
+        }
+
+        if (root is not JsonObject rootObject
+            || rootObject["entities"] is not JsonArray entitiesArray)
+            return Failure("entity.restore_invalid_state",
+                "The captured state must hold an entities array.");
+
+        var parsed = new List<ParsedEntity>();
+        var seenIds = new HashSet<EntityId>();
+        foreach (var entityNode in entitiesArray)
+        {
+            if (entityNode is not JsonObject entityObject)
+                return Failure("entity.restore_invalid_state",
+                    "Every captured entity must be an object.");
+
+            if (entityObject["id"] is not JsonValue idValue
+                || !idValue.TryGetValue<string>(out var idText)
+                || !Guid.TryParse(idText, out var guid))
+                return Failure("entity.restore_invalid_state",
+                    "A captured entity needs a valid id.");
+            var id = new EntityId(guid);
+            if (!seenIds.Add(id))
+                return Failure("entity.restore_duplicate_id",
+                    $"Entity '{id}' appears twice in the capture.");
+
+            if (!entityObject.ContainsKey("definitionId"))
+                return Failure("entity.restore_invalid_state",
+                    $"Entity '{id}' needs a definition reference.");
+            ContentId? definitionId = null;
+            var definitionNode = entityObject["definitionId"];
+            var definitionKind = definitionNode?.GetValueKind() ?? JsonValueKind.Null;
+            if (definitionKind == JsonValueKind.String)
+            {
+                var definitionText = definitionNode!.GetValue<string>();
+                if (!ContentId.TryParse(definitionText, out var parsedDefinition))
+                    return Failure("entity.restore_invalid_state",
+                        $"Entity '{id}' references an invalid definition.");
+                definitionId = parsedDefinition;
+            }
+            else if (definitionKind != JsonValueKind.Null)
+            {
+                return Failure("entity.restore_invalid_state",
+                    $"Entity '{id}' has an invalid definition reference.");
+            }
+
+            if (entityObject["definitionVersion"] is not JsonValue versionValue
+                || !versionValue.TryGetValue<long>(out var version)
+                || version > int.MaxValue)
+                return Failure("entity.restore_invalid_state",
+                    $"Entity '{id}' needs a definition version.");
+            var definitionVersion = (int)version;
+            if (definitionVersion < 0
+                || (definitionId is null && definitionVersion != 0))
+                return Failure("entity.restore_invalid_state",
+                    $"Entity '{id}' has an inconsistent definition version.");
+
+            if (entityObject["components"] is not JsonArray componentArray)
+                return Failure("entity.restore_invalid_state",
+                    $"Entity '{id}' needs a components array.");
+
+            var components = new List<ParsedComponent>();
+            var seenKeys = new HashSet<ContentId>();
+            foreach (var componentNode in componentArray)
+            {
+                if (componentNode is not JsonObject componentObject
+                    || componentObject["key"] is not JsonValue keyValue
+                    || !keyValue.TryGetValue<string>(out var keyText)
+                    || !ContentId.TryParse(keyText, out var key))
+                    return Failure("entity.restore_invalid_state",
+                        $"Entity '{id}' holds a component with an invalid key.");
+                if (!seenKeys.Add(key))
+                    return Failure("entity.restore_duplicate_component",
+                        $"Entity '{id}' has two components keyed '{key}'.");
+                if (!_codecs.TryGetByKey(key, out var codec))
+                    return Failure("entity.restore_unknown_component",
+                        $"No codec is registered for component key '{key}'.");
+                if (componentObject["value"] is not { } valueNode)
+                    return Failure("entity.restore_invalid_state",
+                        $"Component '{key}' of entity '{id}' has no value.");
+
+                var read = codec.Read(valueNode.ToJsonString());
+                if (read.IsFailure)
+                    return Result.Failure(read.Error!);
+                components.Add(new ParsedComponent(codec, read.Value));
+            }
+
+            parsed.Add(new ParsedEntity(
+                new EntityInfo(id, definitionId, definitionVersion),
+                components));
+        }
+
+        foreach (var entity in parsed)
+        {
+            var added = Store.AddEntity(
+                entity.Info.Id, entity.Info.DefinitionId, entity.Info.DefinitionVersion);
+            if (added.IsFailure)
+                return Result.Failure(added.Error!);
+            foreach (var component in entity.Components)
+            {
+                var attached = Store.AddComponent(
+                    entity.Info.Id, component.Codec.ComponentType, component.Value);
+                if (attached.IsFailure)
+                    return Result.Failure(attached.Error!);
+            }
+        }
+
+        return Result.Success();
+    }
+
+    private static Result Failure(string code, string message)
+        => Result.Failure(new Error(code, message, ErrorSeverity.Error));
+
+    private sealed record ParsedEntity(
+        EntityInfo Info, IReadOnlyList<ParsedComponent> Components);
+
+    private sealed record ParsedComponent(
+        IComponentCodecEntry Codec, object Value);
+}

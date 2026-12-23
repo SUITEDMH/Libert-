@@ -64,19 +64,18 @@ public sealed class SimulationRandomness
     /// Builds an entity-id factory drawing two numbers of the dedicated
     /// "entities" stream: a session restored from the same capture continues
     /// the same id sequence, and a replay from the same seed reproduces it.
-    /// The randomness must have started or been restored first.
+    /// The stream is resolved on each draw, so the factory may be built before
+    /// the session starts; drawing before that refuses.
     /// </summary>
     public Func<EntityId> CreateEntityIdFactory()
-    {
-        var stream = ForSystem(ContentId.Parse("entities"));
-        return () =>
+        => () =>
         {
+            var stream = ForSystem(ContentId.Parse("entities"));
             Span<byte> bytes = stackalloc byte[16];
             BinaryPrimitives.WriteUInt64LittleEndian(bytes[..8], stream.NextUInt64());
             BinaryPrimitives.WriteUInt64LittleEndian(bytes[8..], stream.NextUInt64());
             return new EntityId(new Guid(bytes));
         };
-    }
 
     /// <summary>
     /// The seed and the state of every stream created so far, in a stable order.

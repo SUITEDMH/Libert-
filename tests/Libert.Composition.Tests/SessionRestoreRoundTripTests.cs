@@ -1,8 +1,11 @@
 using System.Collections.Immutable;
+using Libert.Characters;
+using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
 using Libert.Core.Time;
+using Libert.Simulation.Entities;
 using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Sessions;
@@ -74,6 +77,99 @@ public sealed class SessionRestoreRoundTripTests
         Assert.Equal(new SimulationInstant(3 * TimeSpan.TicksPerSecond),
             restored.Clock.CurrentInstant);
         Assert.Equal(2, restored.LastCompletedTickIndex);
+    }
+
+    [Fact]
+    public async Task Restore_KeepsTheCharactersOfTheSession()
+    {
+        await using var database = new TestDatabase();
+        SessionCapture capture;
+        EntityId characterId;
+
+        // Create a character, save and stop the first session.
+        await using (var store = await database.OpenStoreAsync())
+        {
+            var writer = new SqliteSessionCaptureWriter(store);
+            var randomness = new SimulationRandomness(42);
+            var entitySystem = NewEntitySystem(randomness);
+            var scheduler = new SimulationScheduler();
+            Assert.True(scheduler.Register(entitySystem).IsSuccess);
+            var session = new SessionCoordinator(SessionId.New(), scheduler,
+                timeSource: new FrozenTimeSource(),
+                loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
+                saveOptions: new SessionSaveOptions(writer, automaticInterval: null),
+                randomness: randomness);
+            Assert.True((await session.InitializeAsync()).IsSuccess);
+            characterId = CharacterFactory.Create(entitySystem.Store, "Ayla",
+                new SimulationInstant(5 * TimeSpan.TicksPerSecond)).Value;
+            Assert.True((await session.SaveAsync()).IsSuccess);
+
+            var saved = await store.LoadLatestAsync(session.Id);
+            Assert.True(saved.IsSuccess);
+            capture = SqliteSessionCaptureWriter.ReadCapture(saved.Value!).Value;
+            Assert.Contains(capture.Systems, entry =>
+                entry.SystemId == ContentId.Parse("simulation.entities")
+                && entry.State is not null);
+            Assert.True((await session.StopAsync()).IsSuccess);
+        }
+
+        // Restore in a brand-new session: the character is still there.
+        await using var reopened = await database.OpenStoreAsync();
+        var loaded = await reopened.LoadLatestAsync(capture.SessionId);
+        Assert.True(loaded.IsSuccess);
+        var restoredCapture = SqliteSessionCaptureWriter.ReadCapture(loaded.Value!).Value;
+
+        var restoredRandomness = new SimulationRandomness();
+        var restoredEntitySystem = NewEntitySystem(restoredRandomness);
+        var restoredScheduler = new SimulationScheduler();
+        Assert.True(restoredScheduler.Register(restoredEntitySystem).IsSuccess);
+        var restored = new SessionCoordinator(restoredCapture.SessionId, restoredScheduler,
+            timeSource: new FrozenTimeSource(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
+            saveOptions: new SessionSaveOptions(
+                new SqliteSessionCaptureWriter(reopened), automaticInterval: null),
+            randomness: restoredRandomness);
+        Assert.True((await restored.InitializeRestoredAsync(restoredCapture)).IsSuccess);
+
+        Assert.Equal(SessionState.Paused, restored.State);
+        Assert.Equal(42ul, restoredRandomness.SessionSeed);
+        Assert.Equal(characterId, Assert.Single(restoredEntitySystem.Store.All()));
+        var identity = restoredEntitySystem.Store
+            .Get<CharacterIdentity>(characterId).Value;
+        Assert.Equal("Ayla", identity.Name);
+        Assert.Equal(new SimulationInstant(5 * TimeSpan.TicksPerSecond),
+            identity.BornAt);
+        Assert.Equal(VitalAttributes.MaxHealth,
+            restoredEntitySystem.Store
+                .Get<VitalAttributes>(characterId).Value.Health);
+
+        // The restored character id would draw from the same sequence as the
+        // source session: a second character lands where it would have.
+        var sourceNext = NextIdAfterRestore();
+        var restoredNext = restoredEntitySystem.Store.Create().Value;
+        Assert.Equal(sourceNext, restoredNext);
+    }
+
+    /// <summary>The id a fresh source session would draw after the character.</summary>
+    private static EntityId NextIdAfterRestore()
+    {
+        var sourceRandomness = new SimulationRandomness(42);
+        sourceRandomness.StartSession();
+        var sourceStore = new EntityStore(
+            sourceRandomness.CreateEntityIdFactory());
+        _ = CharacterFactory.Create(sourceStore, "Ayla",
+            new SimulationInstant(5 * TimeSpan.TicksPerSecond)).Value;
+        return sourceStore.Create().Value;
+    }
+
+    private static EntityStoreSystem NewEntitySystem(
+        SimulationRandomness randomness)
+    {
+        var codecs = new ComponentCodecRegistry();
+        Assert.True(codecs.Register(new CharacterIdentityCodec()).IsSuccess);
+        Assert.True(codecs.Register(new VitalAttributesCodec()).IsSuccess);
+        return new EntityStoreSystem(
+            new EntityStore(randomness.CreateEntityIdFactory()), codecs);
     }
 
     [Fact]

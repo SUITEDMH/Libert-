@@ -43,12 +43,14 @@ public sealed class EntityIdFactoryTests
     }
 
     [Fact]
-    public void Factory_BeforeTheSessionStarts_IsRefused()
+    public void Factory_DrawnBeforeTheSessionStarts_IsRefused()
     {
         var randomness = new SimulationRandomness();
+        var factory = randomness.CreateEntityIdFactory();
 
-        Assert.Throws<InvalidOperationException>(
-            () => randomness.CreateEntityIdFactory());
+        // The factory may be built before the session starts; the first draw
+        // is what refuses.
+        Assert.Throws<InvalidOperationException>(() => factory());
     }
 
     private static EntityId[] DrawIds(SimulationRandomness randomness, int count)
