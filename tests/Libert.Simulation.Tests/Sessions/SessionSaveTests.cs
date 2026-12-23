@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
@@ -25,11 +26,15 @@ public sealed class SessionSaveTests
         session.Play(100);
 
         Assert.True((await save).IsSuccess);
+        var actual = Assert.Single(session.Writer.Received);
         Assert.Equal(
-            [new SessionCapture(session.Coordinator.Id, SnapshotKind.Decisive, SessionState.Running,
+            new SessionCapture(session.Coordinator.Id, SnapshotKind.Decisive, SessionState.Running,
                 Seconds(2), LastCompletedTickIndex: 1, SimulationClock.DefaultStep, SimulationSpeed.Quarter,
-                new SimulationDuration(TimeSpan.TicksPerSecond / 2), PendingFractionalTicks: 0.25m)],
-            session.Writer.Received);
+                new SimulationDuration(TimeSpan.TicksPerSecond / 2), PendingFractionalTicks: 0.25m),
+            actual with { Systems = ImmutableArray<SystemStateCapture>.Empty });
+        Assert.Equal(
+            new SystemStateCapture[] { new(ContentId.Parse("test.first"), 1, null, null, Seconds(2)) },
+            actual.Systems);
     }
 
     [Fact]
