@@ -1,7 +1,7 @@
 # ARCH-003 — Spécification technique C# du socle
 
-**Version :** 1.0  
-**Statut :** Validé  
+**Version :** 1.1
+**Statut :** Validé
 **Documents parents :** ARCH-001 v1.0 et ARCH-002 v1.0  
 **Décisions de référence :** ADR-0001, ADR-0002 et ADR-0003  
 **Branche de travail :** `docs/arch-003-specification-csharp`
@@ -39,7 +39,7 @@ Non inclus :
 | Langage | C# |
 | Framework cible des bibliothèques | `net10.0` |
 | SDK | .NET 10 SDK x64 |
-| Godot | Godot 4.8 .NET, projet séparé |
+| Godot | Godot 4.8 .NET (build officiel 6b1d9928d), projet `godot/` dans l'arbre du dépôt, référençant les bibliothèques du moteur par chemins relatifs |
 | Nullable | activé |
 | Analyseurs | analyse du compilateur et analyseurs .NET |
 | Langue des identifiants | anglais |
