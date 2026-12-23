@@ -26,13 +26,15 @@ Libert.Core
     ↑
 Libert.Persistence  -> Microsoft.Data.Sqlite
     ↑
-Libert.Persistence.Tests
+Libert.Composition -> Libert.Simulation, Libert.Persistence
+    ↑
+Libert.Composition.Tests
 ```
 
 - `Libert.Core` ne référence aucune bibliothèque de stockage.
 - `Libert.Persistence` référence Core et implémente l'adaptateur SQLite.
 - `Libert.Simulation` ne dépend pas de Persistence.
-- Le futur point de composition (Godot ou hôte de test) construira le store et lui transmettra les instantanés, en implémentant `ISessionCaptureWriter` de Simulation (ARCH-005 §7).
+- Le point de composition (`Libert.Composition`, repris plus tard par Godot) implémente `ISessionCaptureWriter` de Simulation et transmet les instantanés au store. C'est le premier projet à connaître les deux bibliothèques ; il ne doit pas devenir un emplacement pour les règles métier.
 
 Le projet Persistence ne doit pas devenir un emplacement pour les règles métier.
 

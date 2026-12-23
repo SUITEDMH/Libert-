@@ -1,0 +1,148 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Core.Snapshots;
+using Libert.Core.Time;
+using Libert.Simulation.Sessions;
+using Libert.Simulation.Time;
+
+namespace Libert.Composition;
+
+/// <summary>
+/// JSON form of a <see cref="SessionCapture" /> for a snapshot payload.
+/// It carries the capture metadata only: the state of the systems is not
+/// part of a capture yet, so a payload written from it cannot restore a game.
+/// Property names are part of the payload format and must not change.
+/// </summary>
+public sealed record SessionCapturePayload(
+    Guid SessionId,
+    string Kind,
+    string State,
+    long SimulationInstantTicks,
+    long? LastCompletedTickIndex,
+    long StepTicks,
+    decimal SpeedFactor,
+    long PendingDurationTicks,
+    decimal PendingFractionalTicks)
+{
+    /// <summary>Serializes a capture. The caller must have validated it.</summary>
+    public static string ToJson(SessionCapture capture)
+    {
+        var document = new JsonObject
+        {
+            ["sessionId"] = capture.SessionId.Value.ToString("D"),
+            ["kind"] = capture.Kind.ToString(),
+            ["state"] = capture.State.ToString(),
+            ["simulationInstantTicks"] = capture.Instant.Ticks,
+            ["lastCompletedTickIndex"] = capture.LastCompletedTickIndex is { } index
+                ? JsonValue.Create(index)
+                : null,
+            ["stepTicks"] = capture.Step.Ticks,
+            ["speedFactor"] = capture.Speed.Factor,
+            ["pendingDurationTicks"] = capture.PendingDuration.Ticks,
+            ["pendingFractionalTicks"] = capture.PendingFractionalTicks
+        };
+        return document.ToJsonString();
+    }
+
+    /// <summary>
+    /// Reads a payload back into a capture, rejecting anything that was not
+    /// written as a capture payload: unknown fields, missing fields, wrong
+    /// types, unknown enum names or out-of-range values.
+    /// </summary>
+    public static Result<SessionCapture> FromJson(string payloadJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return Failure("The capture payload must be a JSON object.");
+
+            var expectedFields = new HashSet<string>
+            {
+                "sessionId", "kind", "state", "simulationInstantTicks",
+                "lastCompletedTickIndex", "stepTicks", "speedFactor",
+                "pendingDurationTicks", "pendingFractionalTicks"
+            };
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (!expectedFields.Remove(property.Name))
+                    return Failure($"Unknown capture payload field '{property.Name}'.");
+            }
+
+            if (expectedFields.Count > 0)
+                return Failure($"Capture payload is missing field '{expectedFields.First()}'.");
+
+            var root = document.RootElement;
+            if (!Guid.TryParseExact(GetString(root, "sessionId"), "D", out var sessionId))
+                return Failure("Capture payload has an invalid session ID.");
+            if (!TryParseEnum(root, "kind", out SnapshotKind kind))
+                return Failure("Capture payload has an unknown snapshot kind.");
+            if (!TryParseEnum(root, "state", out SessionState state))
+                return Failure("Capture payload has an unknown session state.");
+
+            var instantTicks = GetInt64(root, "simulationInstantTicks");
+            long? lastCompletedTickIndex =
+                root.GetProperty("lastCompletedTickIndex").ValueKind switch
+                {
+                    JsonValueKind.Null => null,
+                    JsonValueKind.Number => GetInt64(root, "lastCompletedTickIndex"),
+                    _ => throw new FormatException(
+                        "lastCompletedTickIndex must be a number or null.")
+                };
+            var stepTicks = GetInt64(root, "stepTicks");
+            var speedFactor = GetDecimal(root, "speedFactor");
+            var pendingDurationTicks = GetInt64(root, "pendingDurationTicks");
+            var pendingFractionalTicks = GetDecimal(root, "pendingFractionalTicks");
+
+            if (instantTicks < 0 || lastCompletedTickIndex < 0 || stepTicks <= 0 ||
+                speedFactor < 0m || pendingDurationTicks < 0 ||
+                pendingFractionalTicks < 0m || pendingFractionalTicks >= 1m)
+            {
+                return Failure("Capture payload contains out-of-range values.");
+            }
+
+            return Result<SessionCapture>.Success(new SessionCapture(
+                new SessionId(sessionId),
+                kind,
+                state,
+                new SimulationInstant(instantTicks),
+                lastCompletedTickIndex,
+                new SimulationDuration(stepTicks),
+                new SimulationSpeed(speedFactor),
+                new SimulationDuration(pendingDurationTicks),
+                pendingFractionalTicks));
+        }
+        catch (Exception exception) when (
+            exception is JsonException or FormatException or InvalidOperationException
+                or ArgumentException or OverflowException)
+        {
+            return Result<SessionCapture>.Failure(Error.FromException(
+                "composition.invalid_capture_payload",
+                "The capture payload is not valid", ErrorSeverity.Error, exception));
+        }
+    }
+
+    private static bool TryParseEnum<TEnum>(JsonElement root, string name, out TEnum value)
+        where TEnum : struct, Enum
+    {
+        value = default;
+        return Enum.TryParse(GetString(root, name), ignoreCase: false, out value)
+            && Enum.IsDefined(value);
+    }
+
+    private static string GetString(JsonElement root, string name)
+        => root.GetProperty(name).GetString()
+            ?? throw new FormatException($"Capture payload field '{name}' must be a string.");
+
+    private static long GetInt64(JsonElement root, string name)
+        => root.GetProperty(name).GetInt64();
+
+    private static decimal GetDecimal(JsonElement root, string name)
+        => root.GetProperty(name).GetDecimal();
+
+    private static Result<SessionCapture> Failure(string message)
+        => Result<SessionCapture>.Failure(new Error(
+            "composition.invalid_capture_payload", message, ErrorSeverity.Error));
+}

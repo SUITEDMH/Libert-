@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Libert.Composition</RootNamespace>
+    <AssemblyName>Libert.Composition</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
+    <ProjectReference Include="../Libert.Simulation/Libert.Simulation.csproj" />
+    <ProjectReference Include="../Libert.Persistence/Libert.Persistence.csproj" />
+  </ItemGroup>
+</Project>

@@ -33,7 +33,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 
 ## Phase 3 — Socle jouable
 
-- [ ] Session, horloge, pause et sauvegarde : session, horloge, pause et demandes de sauvegarde codées ; restent l'état des systèmes, le lien avec la base et le chargement (ARCH-005, étape 5).
+- [ ] Session, horloge, pause et sauvegarde : session, horloge, pause, demandes de sauvegarde et lien capture → SQLite (métadonnées) codés ; restent l'état des systèmes et le chargement (ARCH-005, étape 5).
 - [ ] Personnage jouable et personnalisation partagée 2D/3D.
 - [ ] Première carte et première zone de jeu.
 - [ ] Première activité 3D.
