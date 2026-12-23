@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Libert.Benchmarks</RootNamespace>
+    <AssemblyName>Libert.Benchmarks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Libert.Core/Libert.Core.csproj" />
+    <ProjectReference Include="../../src/Libert.Simulation/Libert.Simulation.csproj" />
+    <ProjectReference Include="../../src/Libert.Characters/Libert.Characters.csproj" />
+    <ProjectReference Include="../../src/Libert.World/Libert.World.csproj" />
+  </ItemGroup>
+</Project>
