@@ -11,9 +11,9 @@ namespace Libert.Composition;
 /// store. Simulation knows only <see cref="ISessionCaptureWriter" /> and
 /// Persistence knows only <see cref="SessionSnapshot" />; this project is the
 /// first one to know both, which keeps the two libraries independent.
-/// The payload holds the capture metadata only (see
-/// <see cref="SessionCapturePayload" />), so a save written this way cannot
-/// restore a game yet.
+/// The payload is the full capture (see <see cref="SessionCapturePayload" />),
+/// so a save written this way can restore a game — that is what
+/// <see cref="SqliteSessionLoader" /> reads back.
 /// </summary>
 public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
 {
