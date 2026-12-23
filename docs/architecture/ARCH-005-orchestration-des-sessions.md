@@ -184,19 +184,27 @@ Le moteur place la demande en attente, termine le tick en cours, puis capture un
 - identifiants et versions des contenus utilisés ;
 - version du format de snapshot et métadonnées de compatibilité.
 
+Une demande faite par un système pendant un tick est capturée à la fin de ce tick, avant le suivant. Si ce tick échoue, la demande est refusée. Une session ne peut être sauvegardée que dans les états Running et Paused.
+
+Pour l'instant, la capture contient l'identifiant de session, l'état du cycle de vie, l'instant, l'index du dernier tick terminé, le pas, la vitesse et le temps en attente. Le reste de la liste sera ajouté à l'étape 5 (§14) : aucune partie ne peut être restaurée avant.
+
 Le contrat exact du sérialiseur et les DTO de chaque système seront définis dans un incrément dédié. Les références d'objets vivants, nœuds Godot ou connexions SQLite ne sont jamais sérialisées.
 
 ### 7.2 Modes
 
 - **Manuel** : demande explicite du joueur ou de l'hôte.
-- **Automatique** : déclenchement selon une politique configurable.
-- **Avant arrêt** : tentative de sauvegarde avant fermeture ou arrêt volontaire, si l'hôte l'autorise.
+- **Automatique** : déclenchement selon une politique configurable. L'hôte choisit l'intervalle, en temps de jeu réel : les pauses ne comptent pas et la vitesse ne change rien. Une sauvegarde automatique attend que la précédente soit écrite et que la partie ait avancé depuis, car elle prend la place d'une plus ancienne (ARCH-004 §3).
+- **Avant arrêt** : tentative de sauvegarde avant fermeture ou arrêt volontaire, si l'hôte l'autorise. La session est mise en pause, sauvegardée, puis arrêtée.
 
-L'échec d'une sauvegarde est explicite et ne doit pas être présenté comme un succès. La politique de fermeture lorsque la sauvegarde échoue doit être configurable par l'hôte et clairement présentée au joueur.
+L'échec d'une sauvegarde est explicite et ne doit pas être présenté comme un succès. En attendant la journalisation, le résultat de la dernière sauvegarde est consultable sur la session.
+
+La politique de fermeture lorsque la sauvegarde échoue doit être configurable par l'hôte et clairement présentée au joueur. La session n'est alors pas arrêtée et reste en pause : l'hôte peut réessayer, reprendre la partie ou l'arrêter sans sauvegarder.
 
 ### 7.3 Capture et écriture
 
 La capture cohérente est effectuée à la frontière de tick. Une fois produites, les données de snapshot sont immuables et détachées de l'état actif ; leur écriture peut alors être asynchrone via l'abstraction de persistance. La réussite n'est confirmée qu'après validation de l'écriture transactionnelle.
+
+Les captures sont écrites une par une et dans leur ordre, car la dernière écrite est celle qui est chargée (ARCH-004 §4). Un arrêt attend la fin des écritures déjà demandées.
 
 La persistance reste indépendante de l'orchestrateur. ARCH-004 définit le prototype SQLite actuel ; son modèle devra évoluer explicitement pour accueillir les métadonnées de restauration.
 
@@ -353,5 +361,7 @@ Aucun de ces éléments ne doit être supposé implémenté du seul fait de la v
 4. Points sûrs et coordination des snapshots.
 5. Contrats de capture/restauration et intégration au store.
 6. Tests d'intégration de bout en bout et documentation des limites.
+
+Dans les branches, les commits et les pull requests, « SES-00n » désigne l'étape n.
 
 Chaque incrément doit inclure ses tests automatisés et être livré par pull request. La validation de l'architecture ne remplace ni compilation, ni tests, ni revue de code.

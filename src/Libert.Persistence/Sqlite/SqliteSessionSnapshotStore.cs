@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Libert.Core.Identity;
 using Libert.Core.Results;
+using Libert.Core.Snapshots;
 using Libert.Core.Time;
 using Libert.Persistence.Snapshots;
 using Microsoft.Data.Sqlite;

@@ -1,5 +1,6 @@
 using Libert.Core.Identity;
 using Libert.Core.Results;
+using Libert.Core.Snapshots;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Systems;
 using Libert.Simulation.Time;
@@ -7,7 +8,7 @@ using Libert.Simulation.Time;
 namespace Libert.Simulation.Sessions;
 
 /// <summary>
-/// Coordinates the lifecycle and time progression of one simulation session.
+/// Coordinates the lifecycle, time progression and saves of one simulation session.
 /// Tick execution remains synchronous; lifecycle operations are serialized and
 /// never recreate systems when a session is resumed.
 /// </summary>
@@ -17,6 +18,15 @@ public sealed class SessionCoordinator
     private readonly SimulationLoop _loop;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _sync = new();
+    private readonly SessionSaveQueue? _saveQueue;
+    private readonly TimeSpan? _automaticSaveInterval;
+
+    // Saves asked by the systems of the current tick, to start once it has ended.
+    private readonly List<Action> _savesAfterTick = [];
+
+    private Task _automaticSave = Task.CompletedTask;
+    private TimeSpan _untilAutomaticSave;
+    private long? _automaticSaveTickIndex;
 
     // Written under _sync, which is held for a whole tick. Volatile lets other
     // threads read them without waiting for that tick to end.
@@ -27,6 +37,12 @@ public sealed class SessionCoordinator
 
     /// <summary>Clock of the session, to be read between two updates.</summary>
     public SimulationClock Clock { get; }
+
+    /// <summary>
+    /// Index of the last completed tick, or null before the first one. To be read
+    /// between two updates.
+    /// </summary>
+    public long? LastCompletedTickIndex => _loop.LastCompletedTickIndex;
 
     /// <summary>Current state. Reading it never waits, even during a tick.</summary>
     public SessionState State => _state;
@@ -40,12 +56,20 @@ public sealed class SessionCoordinator
     /// </summary>
     public IReadOnlyDictionary<ContentId, Error> SystemFailures => _scheduler.Failures;
 
+    /// <summary>
+    /// Outcome of the last finished save, of any kind. The failure of an automatic save
+    /// is only visible here. Reading it never waits.
+    /// </summary>
+    public SessionSaveReport? LastSave => _saveQueue?.LastReport;
+
+    /// <param name="saveOptions">Null if the session cannot be saved.</param>
     public SessionCoordinator(
         SessionId id,
         SimulationScheduler scheduler,
         SimulationClock? clock = null,
         SimulationLoopOptions? loopOptions = null,
-        IMonotonicTimeSource? timeSource = null)
+        IMonotonicTimeSource? timeSource = null,
+        SessionSaveOptions? saveOptions = null)
     {
         if (id.IsEmpty)
             throw new ArgumentException("A non-empty session ID is required.", nameof(id));
@@ -53,7 +77,15 @@ public sealed class SessionCoordinator
         Id = id;
         _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
         Clock = clock ?? new SimulationClock();
+        timeSource ??= new StopwatchTimeSource();
         _loop = new SimulationLoop(id, Clock, loopOptions, timeSource);
+
+        if (saveOptions is null)
+            return;
+
+        _saveQueue = new SessionSaveQueue(saveOptions.Writer, timeSource);
+        _automaticSaveInterval = saveOptions.AutomaticInterval;
+        _untilAutomaticSave = saveOptions.AutomaticInterval ?? TimeSpan.Zero;
     }
 
     public async ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
@@ -165,7 +197,7 @@ public sealed class SessionCoordinator
     /// <summary>
     /// Feeds monotonic elapsed time to the session loop. The host must reset
     /// its elapsed-time baseline across pause/resume so paused wall time is excluded.
-    /// Lifecycle changes asked by other threads wait until this update has ended.
+    /// Lifecycle changes and saves asked by other threads wait until this update has ended.
     /// An unexpected failure faults the session instead of reaching the host.
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(TimeSpan elapsed)
@@ -194,7 +226,8 @@ public sealed class SessionCoordinator
                             ?? new Error("session.tick_failed",
                                 "The session tick did not complete successfully.",
                                 ErrorSeverity.Critical));
-                }, canContinue: () => _state == SessionState.Running);
+                }, canContinue: () => _state == SessionState.Running,
+                    onTickCompleted: StartSavesAfterTick);
             }
             catch (Exception exception)
             {
@@ -209,6 +242,12 @@ public sealed class SessionCoordinator
                     ?? new Error("session.loop_failed",
                         "The simulation loop did not complete successfully.",
                         ErrorSeverity.Critical));
+
+            // Only a failed tick leaves some: they are refused, as the session is faulted.
+            StartSavesAfterTick();
+
+            if (updateResult.IsSuccess)
+                StartAutomaticSaveIfDue(elapsed);
 
             return updateResult;
         }
@@ -274,8 +313,65 @@ public sealed class SessionCoordinator
     }
 
     /// <summary>
-    /// Stops the systems and ends the session for good. The host asks for it between
-    /// two updates; a system cannot, because the rest of its tick would be lost.
+    /// Saves the session. Its state is captured between two ticks, then written in the
+    /// background while the game goes on. The result is a success only once the save is
+    /// written for good; a refused or failed save changes nothing for the session.
+    /// A system may ask for a save during a tick, without waiting for its result: the
+    /// state is captured at the end of that tick, or the save is refused if the tick fails.
+    /// </summary>
+    public ValueTask<Result> SaveAsync(
+        SnapshotKind kind = SnapshotKind.Manual,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+
+        if (!IsCalledDuringTick)
+            lock (_sync)
+                return new(StartSaveUnsafe(kind, cancellationToken));
+
+        // What waits for the save must not run inside the tick.
+        var started = new TaskCompletionSource<Task<Result>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _savesAfterTick.Add(() => started.SetResult(StartSaveUnsafe(kind, cancellationToken)));
+        return new(started.Task.Unwrap());
+    }
+
+    /// <summary>
+    /// Saves the session, then stops it. It is paused first, so that no progress is lost
+    /// in between. If the save fails or is cancelled, the session is not stopped but
+    /// stays paused: the host can try again, resume, or call StopAsync to give up saving.
+    /// </summary>
+    public async ValueTask<Result> SaveAndStopAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsCalledDuringTick)
+            return Result.Failure(TickInProgress());
+
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            Task<Result> save;
+            lock (_sync)
+            {
+                if (_state == SessionState.Running && _saveQueue is not null)
+                    TransitionUnsafe(SessionState.Paused);
+
+                save = StartSaveUnsafe(SnapshotKind.Automatic, cancellationToken);
+            }
+
+            var result = await save.ConfigureAwait(false);
+            return result.IsSuccess ? await StopOwningGateAsync().ConfigureAwait(false) : result;
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Stops the systems and ends the session for good, without saving it. The saves
+    /// already asked are finished first. The host asks for a stop between two updates;
+    /// a system cannot, because the rest of its tick would be lost.
     /// </summary>
     public async ValueTask<Result> StopAsync(CancellationToken cancellationToken = default)
     {
@@ -285,43 +381,99 @@ public sealed class SessionCoordinator
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            lock (_sync)
-            {
-                if (_state is not (SessionState.Running or SessionState.Paused or SessionState.Faulted))
-                    return InvalidState("Only a running, paused, or faulted session can be stopped.");
-
-                TransitionUnsafe(SessionState.Stopping);
-            }
-
-            // Once shutdown starts, finish cleanup even if the caller cancels its request.
-            Result result;
-            try
-            {
-                result = await _scheduler.StopAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                result = Result.Failure(Error.FromException("session.stop_exception",
-                    "Session shutdown failed unexpectedly", ErrorSeverity.Critical, exception));
-            }
-
-            lock (_sync)
-            {
-                if (result.IsSuccess)
-                    TransitionUnsafe(SessionState.Stopped);
-                else
-                {
-                    _failureReason ??= result.Error;
-                    TransitionUnsafe(SessionState.Faulted);
-                }
-            }
-
-            return result;
+            return await StopOwningGateAsync().ConfigureAwait(false);
         }
         finally
         {
             _lifecycleGate.Release();
         }
+    }
+
+    private async ValueTask<Result> StopOwningGateAsync()
+    {
+        lock (_sync)
+        {
+            if (_state is not (SessionState.Running or SessionState.Paused or SessionState.Faulted))
+                return InvalidState("Only a running, paused, or faulted session can be stopped.");
+
+            TransitionUnsafe(SessionState.Stopping);
+        }
+
+        // Once shutdown starts, finish cleanup even if the caller cancels its request.
+        Result result;
+        try
+        {
+            result = await _scheduler.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            result = Result.Failure(Error.FromException("session.stop_exception",
+                "Session shutdown failed unexpectedly", ErrorSeverity.Critical, exception));
+        }
+
+        // The host may close the save database as soon as the session is stopped.
+        if (_saveQueue is not null)
+            await _saveQueue.LastWrite.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        lock (_sync)
+        {
+            if (result.IsSuccess)
+                TransitionUnsafe(SessionState.Stopped);
+            else
+            {
+                _failureReason ??= result.Error;
+                TransitionUnsafe(SessionState.Faulted);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Captures the state, which must be the one between two ticks.</summary>
+    private Task<Result> StartSaveUnsafe(SnapshotKind kind, CancellationToken cancellationToken)
+    {
+        if (_saveQueue is null)
+            return Task.FromResult(Result.Failure(new Error("session.saves_not_configured",
+                "The session was created without save options.", ErrorSeverity.Error)));
+
+        if (_state is not (SessionState.Running or SessionState.Paused))
+            return Task.FromResult(InvalidState("Only a running or paused session can be saved."));
+
+        return _saveQueue.Add(
+            new SessionCapture(Id, kind, _state, Clock.CurrentInstant, LastCompletedTickIndex,
+                Clock.Step, Clock.Speed, Clock.PendingDuration, Clock.PendingFractionalTicks),
+            cancellationToken);
+    }
+
+    private void StartSavesAfterTick()
+    {
+        foreach (var start in _savesAfterTick)
+            start();
+
+        _savesAfterTick.Clear();
+    }
+
+    /// <summary>
+    /// Automatic saves replace the oldest ones, so the same state is not saved twice, and
+    /// a slow disk does not make them pile up.
+    /// </summary>
+    private void StartAutomaticSaveIfDue(TimeSpan elapsed)
+    {
+        if (_automaticSaveInterval is not { } interval)
+            return;
+
+        // Not lowered further once the save is due, so that it cannot overflow.
+        if (_untilAutomaticSave > TimeSpan.Zero)
+            _untilAutomaticSave -= elapsed;
+
+        if (_untilAutomaticSave > TimeSpan.Zero
+            || !_automaticSave.IsCompleted
+            || _automaticSaveTickIndex == LastCompletedTickIndex)
+            return;
+
+        _untilAutomaticSave = interval;
+        _automaticSaveTickIndex = LastCompletedTickIndex;
+        _automaticSave = StartSaveUnsafe(SnapshotKind.Automatic, CancellationToken.None);
     }
 
     /// <summary>

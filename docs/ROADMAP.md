@@ -24,16 +24,16 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 ## Phase 2 — Prototype technique vertical
 
 - [ ] Projet Godot 4.8 .NET minimal.
-- [ ] Vérification .NET 10 et compilation reproductible : `global.json` et CI ajoutés, à confirmer par un premier passage réussi sur GitHub.
+- [x] Vérification .NET 10 et compilation reproductible : `global.json` et CI sous Windows et Linux.
 - [ ] Test renderer Compatibility / Mobile.
 - [ ] Prototype de chargement 2D vers une scène 3D.
-- [ ] Prototype de sauvegarde locale SQLite : codé et testé sous Linux, à confirmer sous Windows.
+- [x] Prototype de sauvegarde locale SQLite, testé sous Windows et Linux.
 - [ ] Prototype de tâches C# en arrière-plan.
 - [ ] Export Android expérimental.
 
 ## Phase 3 — Socle jouable
 
-- [ ] Session, horloge, pause et sauvegarde : session, horloge et pause codées, sauvegarde à relier à la session (ARCH-005, étapes 4 et 5).
+- [ ] Session, horloge, pause et sauvegarde : session, horloge, pause et demandes de sauvegarde codées ; restent l'état des systèmes, le lien avec la base et le chargement (ARCH-005, étape 5).
 - [ ] Personnage jouable et personnalisation partagée 2D/3D.
 - [ ] Première carte et première zone de jeu.
 - [ ] Première activité 3D.

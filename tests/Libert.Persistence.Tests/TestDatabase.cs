@@ -1,4 +1,5 @@
 using Libert.Core.Identity;
+using Libert.Core.Snapshots;
 using Libert.Core.Time;
 using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;

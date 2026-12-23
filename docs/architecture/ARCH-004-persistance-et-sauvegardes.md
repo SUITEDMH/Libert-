@@ -32,7 +32,7 @@ Libert.Persistence.Tests
 - `Libert.Core` ne référence aucune bibliothèque de stockage.
 - `Libert.Persistence` référence Core et implémente l'adaptateur SQLite.
 - `Libert.Simulation` ne dépend pas de Persistence.
-- Le futur point de composition (Godot ou hôte de test) construira le store et lui transmettra les instantanés.
+- Le futur point de composition (Godot ou hôte de test) construira le store et lui transmettra les instantanés, en implémentant `ISessionCaptureWriter` de Simulation (ARCH-005 §7).
 
 Le projet Persistence ne doit pas devenir un emplacement pour les règles métier.
 
@@ -56,7 +56,7 @@ Le format initial vaut 1. Une version inconnue est refusée ; aucune conversion 
 
 Un contenu qui n'est pas un objet JSON valide est refusé à l'écriture et à la lecture. Ce contrôle est fait par le store, en arrière-plan, car il prend plusieurs images pour un gros contenu.
 
-Les types de sauvegarde sont :
+Les types de sauvegarde, définis dans Core parce que la session les choisit, sont :
 
 - `Manual` : demandée par le joueur ;
 - `Automatic` : faite par le jeu, y compris avant un arrêt (ARCH-005 §7.2) ;
