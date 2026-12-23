@@ -25,6 +25,7 @@ public sealed class PersonalityHistoryRestoreTests
         var birth = ContentId.Parse("event.birth");
         var wound = ContentId.Parse("event.wound");
         var hair = ContentId.Parse("appearance.hair_color");
+        var swim = ContentId.Parse("skill.swim");
 
         // A character with two traits and two life facts: save and stop.
         await using (var store = await database.OpenStoreAsync())
@@ -56,6 +57,8 @@ public sealed class PersonalityHistoryRestoreTests
                 .IsSuccess);
             Assert.True(Appearances.Set(
                 entitySystem.Store, characterId, hair, "black").IsSuccess);
+            Assert.True(Skills.Set(
+                entitySystem.Store, characterId, swim, 40).IsSuccess);
 
             var save = await session.SaveAsync();
             Assert.True(save.IsSuccess, $"save failed: {save.Error}");
@@ -96,6 +99,10 @@ public sealed class PersonalityHistoryRestoreTests
             Appearances.FeaturesOf(restoredSystem.Store, characterId).Value);
         Assert.Equal(hair, feature.Feature);
         Assert.Equal("black", feature.Value);
+        var skill = Assert.Single(
+            Skills.LevelsOf(restoredSystem.Store, characterId).Value);
+        Assert.Equal(swim, skill.Skill);
+        Assert.Equal(40, skill.Level);
         var entries = History.Entries(restoredSystem.Store, characterId).Value;
         Assert.Equal(2, entries.Length);
         Assert.Equal(birth, entries[0].Kind);
@@ -122,6 +129,7 @@ public sealed class PersonalityHistoryRestoreTests
         Assert.True(codecs.Register(new PersonalityCodec()).IsSuccess);
         Assert.True(codecs.Register(new HistoryCodec()).IsSuccess);
         Assert.True(codecs.Register(new AppearanceCodec()).IsSuccess);
+        Assert.True(codecs.Register(new SkillsCodec()).IsSuccess);
         return new EntityStoreSystem(
             new EntityStore(randomness.CreateEntityIdFactory()), codecs);
     }
