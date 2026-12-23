@@ -12,6 +12,8 @@ namespace Libert.Host;
 /// <summary>
 /// Minimal Godot host: starts a Libert session, feeds it wall-clock time every
 /// frame, and shows the live tick and one inhabitant's needs on screen.
+/// Every step is journaled to user://libert-host.log so a black screen can be
+/// diagnosed from the log alone.
 /// </summary>
 public partial class Main : Node
 {
@@ -20,61 +22,71 @@ public partial class Main : Node
     private EntityId _habitant;
     private Label? _status;
     private bool _announcedFirstTick;
+    private bool _journaledFirstFrame;
+    private readonly List<string> _log = [];
 
-    public override async void _Ready()
+    public override void _Ready()
     {
         _status = new Label { Position = new Vector2(16, 16) };
         AddChild(_status);
+        _status.Text = "Démarrage…";
+        Log("hôte démarré");
+        _ = InitializeAsync();
+    }
 
-        _store = new EntityStore();
-        var codecs = new ComponentCodecRegistry();
-        if (!codecs.Register(new NeedsCodec()).IsSuccess)
+    private async Task InitializeAsync()
+    {
+        try
         {
-            Fail("codec.needs", "Enregistrement du codec des besoins impossible");
-            return;
-        }
+            _store = new EntityStore();
+            var codecs = new ComponentCodecRegistry();
+            if (!codecs.Register(new NeedsCodec()).IsSuccess)
+                throw new InvalidOperationException("Enregistrement du codec des besoins impossible");
 
-        var scheduler = new SimulationScheduler();
-        if (!scheduler.Register(new EntityStoreSystem(_store, codecs)).IsSuccess
-            || !scheduler.Register(new NeedsSystem(_store)).IsSuccess)
+            var scheduler = new SimulationScheduler();
+            if (!scheduler.Register(new EntityStoreSystem(_store, codecs)).IsSuccess
+                || !scheduler.Register(new NeedsSystem(_store)).IsSuccess)
+                throw new InvalidOperationException("Enregistrement des systèmes impossible");
+
+            _session = new SessionCoordinator(SessionId.New(), scheduler);
+            Log("initialisation de la session…");
+            var initialized = await _session.InitializeAsync();
+            if (!initialized.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Initialisation impossible : {initialized.Error?.Code} — {initialized.Error?.Message}");
+
+            var created = _store.Create();
+            if (!created.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création de l'habitant impossible : {created.Error?.Code} — {created.Error?.Message}");
+
+            _habitant = created.Value;
+            var equipped = _store.Set(_habitant, Needs.Fresh);
+            if (!equipped.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Équipement de l'habitant impossible : {equipped.Error?.Code} — {equipped.Error?.Message}");
+
+            Log($"session {_session.Id} initialisée — tick 0");
+        }
+        catch (Exception exception)
         {
-            Fail("scheduler.register", "Enregistrement des systèmes impossible");
-            return;
+            Log($"échec du démarrage : {exception}");
+            GD.PrintErr($"[Libert] échec du démarrage : {exception}");
+            _session = null;
+            _status!.Text = $"Échec du démarrage :\n{exception.Message}";
         }
-
-        _session = new SessionCoordinator(SessionId.New(), scheduler);
-        var initialized = await _session.InitializeAsync();
-        if (!initialized.IsSuccess)
-        {
-            Fail(initialized.Error?.Code ?? "session.initialize",
-                initialized.Error?.Message ?? "Initialisation de la session impossible");
-            return;
-        }
-
-        var created = _store.Create();
-        if (!created.IsSuccess)
-        {
-            Fail(created.Error?.Code ?? "entity.create",
-                created.Error?.Message ?? "Création de l'habitant impossible");
-            return;
-        }
-
-        _habitant = created.Value;
-        var equipped = _store.Set(_habitant, Needs.Fresh);
-        if (!equipped.IsSuccess)
-        {
-            Fail(equipped.Error?.Code ?? "entity.set",
-                equipped.Error?.Message ?? "Équipement de l'habitant impossible");
-            return;
-        }
-
-        GD.Print($"[Libert] session {_session.Id} initialisée — tick 0");
     }
 
     public override void _Process(double delta)
     {
         if (_session is null || _status is null || _store is null)
             return;
+
+        if (!_journaledFirstFrame)
+        {
+            _journaledFirstFrame = true;
+            Log("premier passage de _Process");
+        }
 
         if (_session.State != SessionState.Running)
         {
@@ -85,34 +97,62 @@ public partial class Main : Node
             return;
         }
 
-        var update = _session.Update(TimeSpan.FromSeconds(delta));
-        if (!update.IsSuccess)
+        try
         {
-            _status.Text = $"Erreur de tick : {update.Error?.Code}\n{update.Error?.Message}";
-            return;
-        }
+            var update = _session.Update(TimeSpan.FromSeconds(delta));
+            if (!update.IsSuccess)
+            {
+                Log($"erreur de tick : {update.Error?.Code} — {update.Error?.Message}");
+                _status.Text = $"Erreur de tick : {update.Error?.Code}\n{update.Error?.Message}";
+                return;
+            }
 
-        if (!_announcedFirstTick && _session.LastCompletedTickIndex is not null)
+            if (!_announcedFirstTick && _session.LastCompletedTickIndex is not null)
+            {
+                _announcedFirstTick = true;
+                Log($"premier tick exécuté (index {_session.LastCompletedTickIndex})");
+            }
+
+            var needs = _store.Get<Needs>(_habitant);
+            _status.Text =
+                "Libert — hôte Godot\n"
+                + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "—"}\n"
+                + $"Horloge : {_session.Clock.CurrentInstant.Ticks} ticks"
+                + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
+                + (needs.IsSuccess
+                    ? $"Habitant — faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
+                    : $"Lecture des besoins impossible : {needs.Error?.Code}");
+        }
+        catch (Exception exception)
         {
-            _announcedFirstTick = true;
-            GD.Print($"[Libert] premier tick exécuté (index {_session.LastCompletedTickIndex})");
+            Log($"erreur de boucle : {exception}");
+            GD.PrintErr($"[Libert] erreur de boucle : {exception}");
+            _session = null;
+            _status.Text = $"Erreur de boucle :\n{exception.Message}";
         }
-
-        var needs = _store.Get<Needs>(_habitant);
-        _status.Text =
-            "Libert — hôte Godot\n"
-            + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "—"}\n"
-            + $"Horloge : {_session.Clock.CurrentInstant.Ticks} ticks"
-            + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
-            + (needs.IsSuccess
-                ? $"Habitant — faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
-                : $"Lecture des besoins impossible : {needs.Error?.Code}");
     }
 
-    private void Fail(string code, string message)
+    private void Log(string line)
     {
-        GD.PrintErr($"[Libert] {code} — {message}");
-        _status!.Text = $"Échec du démarrage : {code}\n{message}";
-        _session = null;
+        var entry = $"{DateTimeOffset.Now:O} {line}";
+        GD.Print($"[Libert] {line}");
+        _log.Add(entry);
+        try
+        {
+            using var file = Godot.FileAccess.Open(
+                "user://libert-host.log", Godot.FileAccess.ModeFlags.Write);
+            if (file is null)
+            {
+                GD.PrintErr($"[Libert] journal impossible (erreur {Godot.FileAccess.GetOpenError()})");
+                return;
+            }
+
+            foreach (var existing in _log)
+                file.StoreLine(existing);
+        }
+        catch (Exception exception)
+        {
+            GD.PrintErr($"[Libert] journal indisponible : {exception.Message}");
+        }
     }
 }
