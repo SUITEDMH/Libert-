@@ -58,6 +58,39 @@ public sealed class SimulationClock
     internal void SetSpeed(SimulationSpeed speed) => Speed = speed;
 
     /// <summary>
+    /// Replaces the instant, the pending time and the speed with the values of a
+    /// capture, all at once. Validations happen before any change, so a refused
+    /// restore leaves the clock untouched.
+    /// </summary>
+    internal void Restore(
+        SimulationInstant instant,
+        SimulationDuration pendingDuration,
+        decimal pendingFractionalTicks,
+        SimulationSpeed speed)
+    {
+        if (instant.Ticks < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(instant), "The captured simulation instant cannot be negative.");
+        if (pendingDuration.IsNegative)
+            throw new ArgumentOutOfRangeException(
+                nameof(pendingDuration), "The captured pending duration cannot be negative.");
+        if (pendingFractionalTicks < 0m || pendingFractionalTicks >= 1m)
+            throw new ArgumentOutOfRangeException(
+                nameof(pendingFractionalTicks),
+                "The captured pending fraction must be at least zero and less than one tick.");
+
+        var pendingTicks = pendingDuration.Ticks + pendingFractionalTicks;
+        var remainingTimeline = long.MaxValue - instant.Ticks;
+        if (pendingTicks > remainingTimeline)
+            throw new OverflowException(
+                "The captured simulation time exceeds the supported timeline.");
+
+        CurrentInstant = instant;
+        _pendingTicks = pendingTicks;
+        Speed = speed;
+    }
+
+    /// <summary>
     /// Adds a non-negative monotonic elapsed duration using the current speed.
     /// Decimal arithmetic preserves sub-tick fractions across repeated calls.
     /// </summary>

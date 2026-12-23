@@ -1,3 +1,4 @@
+using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;
@@ -38,11 +39,28 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             || capture.Step.Ticks <= 0 || capture.Speed.Factor < 0m
             || capture.PendingDuration.Ticks < 0
             || capture.PendingFractionalTicks < 0m || capture.PendingFractionalTicks >= 1m
-            || capture.LastCompletedTickIndex < 0)
+            || capture.LastCompletedTickIndex < 0
+            || capture.Systems.IsDefault)
         {
             return ValueTask.FromResult(Result.Failure(new Error(
                 "composition.invalid_capture",
                 "The session capture cannot be stored.", ErrorSeverity.Error)));
+        }
+
+        var seenSystems = new HashSet<ContentId>();
+        foreach (var system in capture.Systems)
+        {
+            if (!ContentId.TryParse(system.SystemId.Value, out _)
+                || !seenSystems.Add(system.SystemId)
+                || system.ContractVersion <= 0
+                || (system.State is not null && string.IsNullOrWhiteSpace(system.State))
+                || system.NextDue is { Ticks: < 0 }
+                || system.HandledUntil is { Ticks: < 0 })
+            {
+                return ValueTask.FromResult(Result.Failure(new Error(
+                    "composition.invalid_capture",
+                    "The session capture cannot be stored.", ErrorSeverity.Error)));
+            }
         }
 
         var snapshot = new SessionSnapshot(

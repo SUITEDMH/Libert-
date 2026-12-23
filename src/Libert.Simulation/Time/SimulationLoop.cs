@@ -22,6 +22,22 @@ internal sealed class SimulationLoop
     public long NextTickIndex => _nextTickIndex;
     public long? LastCompletedTickIndex => _nextTickIndex == 0 ? null : _nextTickIndex - 1;
 
+    /// <summary>
+    /// Sets the index the next tick will receive, from a capture taken before this
+    /// loop ran any tick. It refuses to move the index of a loop that already runs.
+    /// </summary>
+    internal void RestoreTickIndex(long nextTickIndex)
+    {
+        if (nextTickIndex < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(nextTickIndex), "The tick index cannot be negative.");
+        if (_nextTickIndex != 0 && _nextTickIndex != nextTickIndex)
+            throw new InvalidOperationException(
+                "A loop that has already run ticks cannot move to a different index.");
+
+        _nextTickIndex = nextTickIndex;
+    }
+
     public SimulationLoop(
         SessionId sessionId,
         SimulationClock clock,

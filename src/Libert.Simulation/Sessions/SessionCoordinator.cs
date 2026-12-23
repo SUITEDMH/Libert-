@@ -139,6 +139,116 @@ public sealed class SessionCoordinator
     }
 
     /// <summary>
+    /// Prepares a new session from a capture taken earlier. The systems are created
+    /// and initialized first, then given their scheduling and captured state, and the
+    /// clock, the pending time and the tick index move to the captured values. No time
+    /// is simulated while this runs: the session ends paused, and resuming it is an
+    /// explicit decision of the host. When any check fails, the systems are released,
+    /// the session faults, and the capture is left untouched.
+    /// </summary>
+    public async ValueTask<Result> InitializeRestoredAsync(
+        SessionCapture capture,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            lock (_sync)
+            {
+                if (_state != SessionState.Created)
+                    return InvalidState("Only a newly created session can be initialized.");
+
+                if (capture.SessionId != Id)
+                    return Result.Failure(new Error("session.capture_mismatch",
+                        "The capture belongs to a different session.", ErrorSeverity.Error));
+
+                if (capture.State is not (SessionState.Running or SessionState.Paused))
+                    return Result.Failure(new Error("session.invalid_capture",
+                        "Only a capture taken while running or paused can be restored.",
+                        ErrorSeverity.Error));
+
+                if (capture.Step != Clock.Step)
+                    return Result.Failure(new Error("session.capture_step_mismatch",
+                        "The capture was taken with a different simulation step.",
+                        ErrorSeverity.Error));
+
+                if (capture.Instant.Ticks < 0
+                    || capture.LastCompletedTickIndex is < 0
+                    || capture.PendingDuration.IsNegative
+                    || capture.PendingFractionalTicks < 0m
+                    || capture.PendingFractionalTicks >= 1m)
+                    return Result.Failure(new Error("session.invalid_capture",
+                        "The captured time values are out of range.", ErrorSeverity.Error));
+
+                TransitionUnsafe(SessionState.Initializing);
+            }
+
+            Result result;
+            try
+            {
+                result = await PrepareFromCaptureAsync(capture, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException exception)
+            {
+                var error = Error.FromException("session.initialization_cancelled",
+                    "Session restoration was cancelled", ErrorSeverity.Warning, exception);
+                Fault(error);
+                return await CleanupAfterInitializationFailureAsync(error).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                var error = Error.FromException("session.initialization_exception",
+                    "Session restoration failed unexpectedly", ErrorSeverity.Critical, exception);
+                Fault(error);
+                return await CleanupAfterInitializationFailureAsync(error).ConfigureAwait(false);
+            }
+
+            if (result.IsFailure)
+            {
+                Fault(result.Error!);
+                return await CleanupAfterInitializationFailureAsync(result.Error!).ConfigureAwait(false);
+            }
+
+            lock (_sync)
+            {
+                // Initializing -> Running -> Paused in one step, so no update can
+                // observe the intermediate state and tick before the checks are over.
+                TransitionUnsafe(SessionState.Running);
+                TransitionUnsafe(SessionState.Paused);
+            }
+
+            return Result.Success();
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    /// <summary>Initializes the systems, then gives them everything the capture held.</summary>
+    private async ValueTask<Result> PrepareFromCaptureAsync(
+        SessionCapture capture,
+        CancellationToken cancellationToken)
+    {
+        var initialization = await _scheduler.InitializeAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (initialization.IsFailure)
+            return initialization;
+
+        var restoration = _scheduler.RestoreSystemStates(capture.Systems, capture.Instant);
+        if (restoration.IsFailure)
+            return restoration;
+
+        Clock.Restore(capture.Instant, capture.PendingDuration,
+            capture.PendingFractionalTicks, capture.Speed);
+        _loop.RestoreTickIndex(
+            capture.LastCompletedTickIndex is { } index ? index + 1 : 0);
+        return Result.Success();
+    }
+
+    /// <summary>
     /// Pauses the session once the update in progress has ended. A system may also
     /// call it during a tick: that tick still completes, and no other one starts.
     /// </summary>
@@ -439,9 +549,16 @@ public sealed class SessionCoordinator
         if (_state is not (SessionState.Running or SessionState.Paused))
             return Task.FromResult(InvalidState("Only a running or paused session can be saved."));
 
+        var systems = _scheduler.CaptureSystemStates();
+        if (systems.IsFailure)
+            return Task.FromResult(Result.Failure(systems.Error!));
+
         return _saveQueue.Add(
             new SessionCapture(Id, kind, _state, Clock.CurrentInstant, LastCompletedTickIndex,
-                Clock.Step, Clock.Speed, Clock.PendingDuration, Clock.PendingFractionalTicks),
+                Clock.Step, Clock.Speed, Clock.PendingDuration, Clock.PendingFractionalTicks)
+            {
+                Systems = systems.Value
+            },
             cancellationToken);
     }
 
