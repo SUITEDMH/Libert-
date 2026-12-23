@@ -162,4 +162,54 @@ public sealed class ZonesTests
         Assert.Equal("entity.component_missing",
             store.Get<Location>(store.Create().Value).Error?.Code);
     }
+
+    [Fact]
+    public void Ancestors_DetectsATamperedCycle()
+    {
+        var store = StoreWithTamperedCycle(out var root, out var child);
+
+        Assert.Equal("world.broken_hierarchy",
+            Zones.Ancestors(store, root).Error?.Code);
+        Assert.Equal("world.broken_hierarchy",
+            Zones.Ancestors(store, child).Error?.Code);
+    }
+
+    [Fact]
+    public void Create_RefusesWhenTheAncestorChainIsCyclic()
+    {
+        var store = StoreWithTamperedCycle(out _, out var child);
+
+        var created = Zones.Create(store, "Grandchild",
+            new ZoneBounds(0, 0, 25, 25), child);
+
+        Assert.Equal("world.broken_hierarchy", created.Error?.Code);
+        Assert.Equal(2, store.Count);
+    }
+
+    [Fact]
+    public void At_RefusesWhenAnAncestorChainIsCyclic()
+    {
+        var store = StoreWithTamperedCycle(out _, out _);
+
+        Assert.Equal("world.broken_hierarchy",
+            Zones.At(store, new WorldPosition(10, 10)).Error?.Code);
+    }
+
+    /// <summary>
+    /// A root and its child, then the root's parent rewritten to point at the
+    /// child — the cycle only creation forbids, so only a tampered store
+    /// (the kind a crafted save could restore) can hold one.
+    /// </summary>
+    private static EntityStore StoreWithTamperedCycle(
+        out EntityId root, out EntityId child)
+    {
+        var store = new EntityStore();
+        root = Zones.Create(store, "Root",
+            new ZoneBounds(0, 0, 100, 100)).Value;
+        child = Zones.Create(store, "Child",
+            new ZoneBounds(0, 0, 50, 50), root).Value;
+        Assert.True(store.Set(root,
+            new Zone("Root", new ZoneBounds(0, 0, 100, 100), child)).IsSuccess);
+        return store;
+    }
 }
