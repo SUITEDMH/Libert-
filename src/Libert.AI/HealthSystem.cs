@@ -12,11 +12,13 @@ namespace Libert.AI;
 /// exhausted character loses health, a character under no stress recovers
 /// it toward the maximum, and the value never leaves 0..100. Death is not
 /// handled here — health at 0 means dying, and the life-cycle rules come
-/// with the first universe. Characters without vitals are untouched; a
-/// character without needs is never stressed, so it only recovers. The
-/// state itself is the Characters module's <see cref="VitalAttributes"/>:
-/// this system reads needs, writes health, and the entity store captures
-/// the result with everything else.
+/// with the first universe. The moment a character first drops to 0 the
+/// system asks the session to pause (ARCH-005 §6): a dying character is a
+/// grave event the host should see before time runs on. Characters without
+/// vitals are untouched; a character without needs is never stressed, so it
+/// only recovers. The state itself is the Characters module's
+/// <see cref="VitalAttributes"/>: this system reads needs, writes health,
+/// and the entity store captures the result with everything else.
 /// </summary>
 public sealed class HealthSystem : ISimulationSystem
 {
@@ -44,6 +46,7 @@ public sealed class HealthSystem : ISimulationSystem
 
     public SystemExecutionResult Execute(in SimulationStepContext context)
     {
+        var pauseRequested = false;
         foreach (var id in _store.With<VitalAttributes>())
         {
             var vitals = _store.Get<VitalAttributes>(id);
@@ -72,9 +75,16 @@ public sealed class HealthSystem : ISimulationSystem
             var stored = _store.Set(id, new VitalAttributes(next));
             if (stored.IsFailure)
                 return SystemExecutionResult.Failed(stored.Error!);
+
+            // Only the crossing to zero asks for the pause: a character that
+            // stays at zero must not re-pause the session on every resume.
+            if (current > 0 && next == 0)
+                pauseRequested = true;
         }
 
-        return SystemExecutionResult.Completed();
+        return pauseRequested
+            ? SystemExecutionResult.CompletedWithPauseRequest()
+            : SystemExecutionResult.Completed();
     }
 
     public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
