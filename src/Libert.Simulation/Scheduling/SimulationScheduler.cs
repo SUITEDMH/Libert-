@@ -37,6 +37,7 @@ public sealed class SimulationScheduler
     private SimulationInstant _lastTickEnd;
     private bool _initializationStarted;
     private bool _initialized;
+    private bool _restored;
     private bool _stopRequested;
 
     public IReadOnlyDictionary<ContentId, SystemLifecycleState> States => _stateSnapshot;
@@ -49,6 +50,146 @@ public sealed class SimulationScheduler
 
     public bool IsCritical(ContentId systemId)
         => _systems.TryGetValue(systemId, out var system) && system.Descriptor.IsCritical;
+
+    /// <summary>
+    /// Scheduling and state of every system whose initialization was attempted, in
+    /// execution order, for a capture between two ticks. A system whose state cannot
+    /// be read refuses the capture instead of leaving it half made.
+    /// </summary>
+    public Result<ImmutableArray<SystemStateCapture>> CaptureSystemStates()
+    {
+        if (!_initialized)
+            return Result<ImmutableArray<SystemStateCapture>>.Failure(
+                new Error("scheduler.invalid_state",
+                    "The scheduler must be initialized to capture system states.",
+                    ErrorSeverity.Error));
+
+        var builder = ImmutableArray.CreateBuilder<SystemStateCapture>(_started.Count);
+        foreach (var system in _started)
+        {
+            var id = system.Descriptor.Id;
+            string? state = null;
+            if (system is IStatefulSimulationSystem stateful)
+            {
+                try
+                {
+                    state = stateful.CaptureState();
+                }
+                catch (Exception exception)
+                {
+                    return Result<ImmutableArray<SystemStateCapture>>.Failure(
+                        Error.FromException("scheduler.capture_state_failed",
+                            $"System '{id}' threw while capturing its state",
+                            ErrorSeverity.Error, exception));
+                }
+
+                if (state is not null && string.IsNullOrWhiteSpace(state))
+                    return Result<ImmutableArray<SystemStateCapture>>.Failure(
+                        new Error("scheduler.capture_state_invalid",
+                            $"System '{id}' captured an empty state.",
+                            ErrorSeverity.Error));
+            }
+
+            builder.Add(new SystemStateCapture(
+                id,
+                system.Descriptor.ContractVersion,
+                state,
+                _nextDue.TryGetValue(id, out var due) ? due : null,
+                _handledUntil.TryGetValue(id, out var handled) ? handled : null));
+        }
+
+        return Result<ImmutableArray<SystemStateCapture>>.Success(builder.MoveToImmutable());
+    }
+
+    /// <summary>
+    /// Applies a capture previously taken by CaptureSystemStates, for a session being
+    /// restored in a new context. Every started system must be present with its current
+    /// contract version and no other entry is accepted, so a save made with different
+    /// systems or rules is refused instead of half applied. Scheduling state is applied
+    /// first, then the state of each system in initialization order; a failing
+    /// RestoreState refuses the rest. The caller discards the session when this fails:
+    /// systems already given their state are not rolled back.
+    /// </summary>
+    public Result RestoreSystemStates(
+        IReadOnlyList<SystemStateCapture> captured,
+        SimulationInstant lastTickEnd)
+    {
+        if (!_initialized || _stopRequested)
+            return Result.Failure(new Error("scheduler.invalid_state",
+                "The scheduler must be initialized and not stopped to restore system states.",
+                ErrorSeverity.Error));
+        if (_restored)
+            return Result.Failure(new Error("scheduler.already_restored",
+                "System states can only be restored once.", ErrorSeverity.Error));
+        if (lastTickEnd.Ticks < 0)
+            return Result.Failure(new Error("scheduler.restore_invalid_capture",
+                "The captured tick end cannot be negative.", ErrorSeverity.Error));
+
+        var capturedById = new Dictionary<ContentId, SystemStateCapture>();
+        foreach (var entry in captured)
+        {
+            if (!capturedById.TryAdd(entry.SystemId, entry))
+                return Result.Failure(new Error("scheduler.restore_duplicate_system",
+                    $"System '{entry.SystemId}' appears twice in the capture.",
+                    ErrorSeverity.Error));
+            if (entry.ContractVersion <= 0
+                || (entry.State is not null && string.IsNullOrWhiteSpace(entry.State))
+                || entry.NextDue is { Ticks: < 0 }
+                || entry.HandledUntil is { Ticks: < 0 })
+                return Result.Failure(new Error("scheduler.restore_invalid_capture",
+                    $"The captured state of '{entry.SystemId}' is invalid.",
+                    ErrorSeverity.Error));
+            if (!_systems.ContainsKey(entry.SystemId))
+                return Result.Failure(new Error("scheduler.restore_unknown_system",
+                    $"The capture contains system '{entry.SystemId}', which is not registered.",
+                    ErrorSeverity.Error));
+        }
+
+        foreach (var system in _started)
+        {
+            var id = system.Descriptor.Id;
+            if (!capturedById.TryGetValue(id, out var entry))
+                return Result.Failure(new Error("scheduler.restore_missing_system",
+                    $"System '{id}' is missing from the capture.",
+                    ErrorSeverity.Error));
+            if (entry.ContractVersion != system.Descriptor.ContractVersion)
+                return Result.Failure(new Error("scheduler.restore_version_mismatch",
+                    $"System '{id}' was saved with contract version {entry.ContractVersion} " +
+                    $"but is at version {system.Descriptor.ContractVersion}.",
+                    ErrorSeverity.Error));
+            if (entry.State is not null && system is not IStatefulSimulationSystem)
+                return Result.Failure(new Error("scheduler.restore_state_unsupported",
+                    $"System '{id}' is not stateful and cannot receive a state.",
+                    ErrorSeverity.Error));
+        }
+
+        _lastTickEnd = lastTickEnd;
+        foreach (var system in _started)
+        {
+            var id = system.Descriptor.Id;
+            var entry = capturedById[id];
+            if (entry.NextDue is { } due)
+                _nextDue[id] = due;
+            if (entry.HandledUntil is { } handled)
+                _handledUntil[id] = handled;
+        }
+
+        foreach (var system in _started)
+        {
+            if (system is not IStatefulSimulationSystem stateful)
+                continue;
+
+            var result = stateful.RestoreState(capturedById[system.Descriptor.Id].State);
+            if (result.IsFailure)
+                return Result.Failure(result.Error
+                    ?? new Error("scheduler.restore_state_failed",
+                        $"System '{system.Descriptor.Id}' failed to restore its state.",
+                        ErrorSeverity.Error));
+        }
+
+        _restored = true;
+        return Result.Success();
+    }
 
     public Result Register(ISimulationSystem system)
     {
