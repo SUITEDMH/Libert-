@@ -18,7 +18,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 - [x] Contrats des services centraux, interfaces et événements (ARCH-003, ADR-0004).
 - [x] Ordonnanceur de simulation et modèle temporel (ARCH-002 et ARCH-005, ADR-0003 et ADR-0005).
 - [ ] Modèle d'entité et de composants : brouillon ARCH-006 à valider (socle `EntityStore` partagé, composants typés par module propriétaire, identifiants tirés de l'aléatoire de session SES-007, état capturé par les systèmes selon SES-006).
-- [ ] Modèle d'identité, personnage, lignée et relations.
+- [ ] Modèle d'identité, personnage, lignée et relations : premiers attributs de personnage codés et testés (SES-009, module `Libert.Characters` : identité + vitalité posées sur `EntityStore`) ; reste le modèle complet (lignée, relations, besoins, historique).
 - [ ] Stratégie de données, sauvegardes et migrations : ARCH-004 à compléter et à valider.
 - [ ] Stratégie de tests et critères de performance.
 
