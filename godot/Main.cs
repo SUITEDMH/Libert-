@@ -27,16 +27,22 @@ public partial class Main : Control
 
     public override void _Ready()
     {
-        // The root must be a Control (a CanvasItem): a Label added to a plain
-        // Node is never drawn, which produced the blank grey window.
-        _status = new Label
+        // The Status label is declared in the scene, so the window shows
+        // something even if this script never runs. The root must be a
+        // Control (a CanvasItem): a Label under a plain Node is never drawn.
+        _status = GetNodeOrNull<Label>("Status");
+        if (_status is null)
         {
-            Position = new Vector2(16, 16),
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        _status.AddThemeFontSizeOverride("font_size", 20);
-        _status.AddThemeColorOverride("font_color", Colors.White);
-        AddChild(_status);
+            _status = new Label
+            {
+                Position = new Vector2(16, 16),
+                MouseFilter = MouseFilterEnum.Ignore
+            };
+            _status.AddThemeFontSizeOverride("font_size", 20);
+            _status.AddThemeColorOverride("font_color", Colors.White);
+            AddChild(_status);
+        }
+
         _status.Text = "Démarrage…";
         Log("hôte démarré");
         _ = InitializeAsync();
