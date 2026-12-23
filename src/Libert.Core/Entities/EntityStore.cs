@@ -31,24 +31,49 @@ public sealed class EntityStore
     public Result<EntityId> Create(
         ContentId? definitionId = null, int definitionVersion = 0)
     {
-        if (definitionVersion < 0
-            || (definitionId is null && definitionVersion != 0))
-            return Failure<EntityId>("entity.invalid_state",
-                "A definition version requires a definition and cannot be negative.");
+        var definitionError = ValidateDefinition(definitionId, definitionVersion);
+        if (definitionError is not null)
+            return Failure<EntityId>(definitionError.Code, definitionError.Message);
 
         var id = _newId();
         if (id.IsEmpty)
             return Failure<EntityId>("entity.invalid_state",
                 "The id factory returned an empty entity id.");
+
+        return AddEntity(id, definitionId, definitionVersion);
+    }
+
+    /// <summary>
+    /// Re-creates an entity under a known id: the restore path, where ids
+    /// come from the capture instead of the factory. The same definition and
+    /// duplicate rules as <see cref="Create"/> apply.
+    /// </summary>
+    public Result<EntityId> AddEntity(
+        EntityId id, ContentId? definitionId = null, int definitionVersion = 0)
+    {
+        var definitionError = ValidateDefinition(definitionId, definitionVersion);
+        if (definitionError is not null)
+            return Failure<EntityId>(definitionError.Code, definitionError.Message);
+        if (id.IsEmpty)
+            return Failure<EntityId>("entity.invalid_state",
+                "An empty entity id is refused.");
         if (_entities.ContainsKey(id))
             return Failure<EntityId>("entity.duplicate_id",
-                "The id factory returned an entity id that already exists.");
+                "The entity id already exists.");
 
         _entities[id] = new EntityInfo(id, definitionId, definitionVersion);
         _components[id] = [];
         _creationOrder.Add(id);
         return Result<EntityId>.Success(id);
     }
+
+    private static Error? ValidateDefinition(
+        ContentId? definitionId, int definitionVersion)
+        => definitionVersion < 0 || (definitionId is null && definitionVersion != 0)
+            ? new Error("entity.invalid_state",
+                "A definition version requires a definition and cannot be negative.",
+                ErrorSeverity.Error)
+            : null;
 
     /// <summary>
     /// Removes an entity and all of its components. Refuses an unknown id.
@@ -79,18 +104,33 @@ public sealed class EntityStore
     /// </summary>
     public Result Add<TComponent>(EntityId id, TComponent component)
         where TComponent : IEntityComponent
+        => AddComponent(id, typeof(TComponent), component!);
+
+    /// <summary>
+    /// Attaches a component whose type is only known at run time — the path
+    /// used when a capture is restored from decoded JSON. The stored key is
+    /// <paramref name="componentType"/>, not the runtime type of the value.
+    /// </summary>
+    public Result AddComponent(EntityId id, Type componentType, object component)
     {
+        ArgumentNullException.ThrowIfNull(componentType);
         if (!_components.TryGetValue(id, out var components))
             return Failure("entity.unknown",
                 $"Entity '{id}' does not exist.");
+        if (!typeof(IEntityComponent).IsAssignableFrom(componentType))
+            return Failure("entity.invalid_state",
+                $"{componentType.Name} is not a component type.");
         if (component is null)
             return Failure("entity.invalid_state",
-                $"A null {typeof(TComponent).Name} component is refused.");
-        if (components.ContainsKey(typeof(TComponent)))
+                $"A null {componentType.Name} component is refused.");
+        if (!componentType.IsInstanceOfType(component))
+            return Failure("entity.invalid_state",
+                $"The value is not a {componentType.Name} component.");
+        if (components.ContainsKey(componentType))
             return Failure("entity.component_exists",
-                $"Entity '{id}' already has a {typeof(TComponent).Name} component.");
+                $"Entity '{id}' already has a {componentType.Name} component.");
 
-        components[typeof(TComponent)] = component;
+        components[componentType] = component;
         return Result.Success();
     }
 
@@ -144,6 +184,28 @@ public sealed class EntityStore
                 $"Entity '{id}' has no {typeof(TComponent).Name} component.");
 
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Ids of all live entities, in creation order — a stable order across
+    /// runs of the same session.
+    /// </summary>
+    public ImmutableArray<EntityId> All() => [.. _creationOrder];
+
+    /// <summary>
+    /// Every component of an entity with the type it was stored under, in no
+    /// defined order; the caller sorts by codec key when it serializes.
+    /// </summary>
+    public Result<ImmutableArray<ComponentEntry>> GetComponents(EntityId id)
+    {
+        if (!_components.TryGetValue(id, out var components))
+            return Failure<ImmutableArray<ComponentEntry>>("entity.unknown",
+                $"Entity '{id}' does not exist.");
+
+        var builder = ImmutableArray.CreateBuilder<ComponentEntry>(components.Count);
+        foreach (var (type, value) in components)
+            builder.Add(new ComponentEntry(type, value));
+        return Result<ImmutableArray<ComponentEntry>>.Success(builder.MoveToImmutable());
     }
 
     /// <summary>
