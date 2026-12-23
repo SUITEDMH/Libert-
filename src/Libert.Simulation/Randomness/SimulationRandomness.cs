@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using Libert.Core.Identity;
 using Libert.Core.Results;
@@ -57,6 +58,24 @@ public sealed class SimulationRandomness
         }
 
         return stream;
+    }
+
+    /// <summary>
+    /// Builds an entity-id factory drawing two numbers of the dedicated
+    /// "entities" stream: a session restored from the same capture continues
+    /// the same id sequence, and a replay from the same seed reproduces it.
+    /// The randomness must have started or been restored first.
+    /// </summary>
+    public Func<EntityId> CreateEntityIdFactory()
+    {
+        var stream = ForSystem(ContentId.Parse("entities"));
+        return () =>
+        {
+            Span<byte> bytes = stackalloc byte[16];
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes[..8], stream.NextUInt64());
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes[8..], stream.NextUInt64());
+            return new EntityId(new Guid(bytes));
+        };
     }
 
     /// <summary>
