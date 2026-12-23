@@ -9,7 +9,7 @@
 | [ARCH-001](architecture/ARCH-001-architecture-generale.md) | Architecture générale détaillée | Validé |
 | [ARCH-002](architecture/ARCH-002-core-et-simulation.md) | Spécification du Core et du système de simulation | Validé |
 | [ARCH-003](architecture/ARCH-003-specification-technique-csharp.md) | Spécification technique C# du socle | Validé |
-| [ARCH-004](architecture/ARCH-004-persistance-et-sauvegardes.md) | Persistance SQLite et instantanés de session | Brouillon / prototype |
+| [ARCH-004](architecture/ARCH-004-persistance-et-sauvegardes.md) | Persistance SQLite et instantanés de session | Proposé |
 | [ARCH-005](architecture/ARCH-005-orchestration-des-sessions.md) | Orchestration du cycle de vie, du temps, des ticks, des sauvegardes et de la restauration des sessions | Validé pour réalisation |
 | [ARCH-006](architecture/ARCH-006-modele-entite-composants.md) | Modèle d'entité et de composants partagé par les modules de domaine | Validé pour réalisation |
 | [ARCH-007](architecture/ARCH-007-strategie-tests-et-performance.md) | Stratégie de tests et critères de performance | Proposé |
@@ -30,3 +30,20 @@
 - Les statuts doivent être visibles : brouillon, proposé, validé, obsolète.
 - Une décision remplacée reste dans l'historique et référence celle qui la remplace.
 - Une fonctionnalité décrite n'est pas réputée développée ou testée sans preuves correspondantes.
+
+### Versionnement documentaire
+
+- Chaque document porte un en-tête complet : **Version**, **Statut**, **Dépendances**, **Document parent**, et ses renvois d'ADR le cas échéant. Les ADR portent **Statut** et **Date**.
+- Cycle de statut : `Brouillon / prototype` → `Proposé` → `Validé` (ou `Validé pour réalisation` quand la réalisation suit la validation) ; `Accepté` pour les ADR ; `Obsolète` pour un document remplacé, avec renvoi à son remplaçant.
+- Bump de version : `x.9` → `x.10` pour des compléments mineurs ; `x.y` → `x+1.0` pour un changement de portée, de décisions ou de statut validé. La date du dernier changement majeur figure dans le corps du document.
+- Une validation se fait sur le document complet, après rendu dans l'arbre principal ; elle est tracée par la fusion git — pas d'annotation de validation dans le corps.
+- Tout chiffre mesuré (ARCH-007) porte sa date et sa machine d'origine ; il est remesuré quand le code mesuré change.
+- Les conventions de versionnement des **contenus de jeu** (mondes, personnages, traits…) sont détaillées ci-dessous, en attendant leur entrée en production (ADR-0019).
+
+### Versionnement des contenus de jeu
+
+- Tout fichier de contenu porte deux champs d'en-tête : `version` (entier strictement positif, commence à 1) et `date` (ISO 8601, dernière modification substantielle).
+- `version` n'augmente qu'à une rupture de format ou de sémantique lisible ; une reformulation sans effet de lecture ne l'augmente pas.
+- Un lecteur refuse une version plus haute que celle qu'il connaît — jamais d'interprétation silencieuse, jamais de réécriture automatique d'un fichier versionné.
+- Toute migration de contenu est explicite, testée sur une fixture de la version précédente, et laisse le fichier source intact (copie ou journal avant écriture).
+- La version du **stockage** (`PRAGMA user_version`, ARCH-004) et la version des **contenus** sont indépendantes : elles évoluent séparément.
