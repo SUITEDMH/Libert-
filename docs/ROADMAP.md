@@ -33,7 +33,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 
 ## Phase 3 — Socle jouable
 
-- [ ] Session, horloge, pause et sauvegarde : session, horloge, pause, demandes de sauvegarde, lien capture → SQLite et restauration d'une session avec l'état de ses systèmes codés et testés ; restent les générateurs aléatoires, les versions de contenus et le chargement côté jeu (ARCH-005, étapes 5 et 6).
+- [ ] Session, horloge, pause et sauvegarde : session, horloge, pause, demandes de sauvegarde, lien capture → SQLite, restauration d'une session avec l'état de ses systèmes (SES-006) et aléatoire contrôlé avec reprise exacte des tirages (SES-007 : flux `xoshiro256++` dérivés d'une graine de session, un par système, états figés dans la capture et restaurés en premier, refus `session.randomness_mismatch` en cas de présence divergente ; l'algo et sa version 1 sont refusés s'ils changent) ; restent les versions de contenus (hors périmètre tant qu'aucun système de contenu n'existe) et le chargement côté jeu (ARCH-005, étapes 5 et 6).
 - [ ] Personnage jouable et personnalisation partagée 2D/3D.
 - [ ] Première carte et première zone de jeu.
 - [ ] Première activité 3D.
