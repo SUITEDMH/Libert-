@@ -15,7 +15,13 @@ public sealed class FamilyCodec : IComponentCodec<Family>
     public ContentId Key { get; } = ContentId.Parse("family.name");
 
     public string Write(Family component)
-        => new JsonObject { ["name"] = component.Name }.ToJsonString();
+    {
+        if (string.IsNullOrWhiteSpace(component.Name))
+            throw new InvalidOperationException(
+                "A family needs a non-empty name.");
+
+        return new JsonObject { ["name"] = component.Name }.ToJsonString();
+    }
 
     public Result<Family> Read(string json)
     {
@@ -35,7 +41,8 @@ public sealed class FamilyCodec : IComponentCodec<Family>
             || string.IsNullOrWhiteSpace(name))
             return Invalid("A family needs a non-empty name.");
 
-        return Result<Family>.Success(new Family(name));
+        // The Families service stores trimmed names; same rule on read.
+        return Result<Family>.Success(new Family(name.Trim()));
     }
 
     private static Result<Family> Invalid(string message)

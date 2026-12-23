@@ -13,6 +13,8 @@ public sealed class EntityStoreSystemTests
 
     private sealed record OtherComponent(string Tag) : IEntityComponent;
 
+    private sealed record TagComponent(string Tag) : IEntityComponent;
+
     [Fact]
     public void CaptureState_WithAnEmptyStore_ReturnsNull()
     {
@@ -57,6 +59,46 @@ public sealed class EntityStoreSystemTests
             () => system.CaptureState());
 
         Assert.Contains("OtherComponent", exception.Message);
+    }
+
+    [Fact]
+    public void CaptureState_SortsComponentKeys()
+    {
+        var (system, store, _) = NewSystem();
+        var id = store.Create().Value;
+        // Inserted in the opposite order of the keys: the capture must sort.
+        Assert.True(store.Add(id, new TagComponent("t")).IsSuccess);
+        Assert.True(store.Add(id, new ProbeComponent(1)).IsSuccess);
+
+        var state = system.CaptureState();
+
+        Assert.NotNull(state);
+        Assert.True(
+            state!.IndexOf("test.probe", StringComparison.Ordinal)
+            < state.IndexOf("test.tag", StringComparison.Ordinal),
+            "Component keys must be written in a stable sorted order.");
+    }
+
+    [Fact]
+    public void CaptureState_IsDeterministicForTheSameState()
+    {
+        var (source, store, _) = NewSystem();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        Assert.True(store.Add(first, new ProbeComponent(7)).IsSuccess);
+        Assert.True(store.Add(first, new TagComponent("a")).IsSuccess);
+        Assert.True(store.Add(second, new ProbeComponent(9)).IsSuccess);
+
+        var original = source.CaptureState();
+        var again = source.CaptureState();
+        var (target, targetStore, _) = NewSystem();
+        Assert.True(target.RestoreState(original).IsSuccess);
+        var recaptured = target.CaptureState();
+
+        Assert.NotNull(original);
+        Assert.Equal(original, again);
+        Assert.Equal(original, recaptured);
+        Assert.Equal(store.All().ToArray(), targetStore.All().ToArray());
     }
 
     [Fact]
@@ -196,7 +238,35 @@ public sealed class EntityStoreSystemTests
         var store = new EntityStore();
         var codecs = new ComponentCodecRegistry();
         Assert.True(codecs.Register(new ProbeCodec()).IsSuccess);
+        Assert.True(codecs.Register(new TagCodec()).IsSuccess);
         return (new EntityStoreSystem(store, codecs), store, codecs);
+    }
+
+    private sealed class TagCodec : IComponentCodec<TagComponent>
+    {
+        public ContentId Key { get; } = ContentId.Parse("test.tag");
+
+        public string Write(TagComponent component)
+            => new JsonObject { ["tag"] = component.Tag }.ToJsonString();
+
+        public Result<TagComponent> Read(string json)
+        {
+            try
+            {
+                if (JsonNode.Parse(json) is not JsonObject obj
+                    || obj["tag"] is not JsonValue value
+                    || !value.TryGetValue<string>(out var tag))
+                    return Result<TagComponent>.Failure(new Error(
+                        "test.tag_invalid", "A tag is required.",
+                        ErrorSeverity.Error));
+                return Result<TagComponent>.Success(new TagComponent(tag));
+            }
+            catch (JsonException exception)
+            {
+                return Result<TagComponent>.Failure(new Error(
+                    "test.tag_invalid", exception.Message, ErrorSeverity.Error));
+            }
+        }
     }
 
     private sealed class ProbeCodec : IComponentCodec<ProbeComponent>

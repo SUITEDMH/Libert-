@@ -41,6 +41,44 @@ public sealed class CharacterCodecTests
     }
 
     [Fact]
+    public void Write_RefusesValuesTheRulesWouldRefuse()
+    {
+        var identityCodec = new CharacterIdentityCodec();
+        var vitalsCodec = new VitalAttributesCodec();
+        var relationsCodec = new SocialRelationsCodec();
+
+        // An invalid value must fail the save now, not poison it for later.
+        Assert.Throws<InvalidOperationException>(
+            () => identityCodec.Write(new CharacterIdentity("  ", default)));
+        Assert.Throws<InvalidOperationException>(
+            () => identityCodec.Write(new CharacterIdentity("Ayla",
+                new SimulationInstant(-1))));
+        Assert.Throws<InvalidOperationException>(
+            () => vitalsCodec.Write(new VitalAttributes(101)));
+        Assert.Throws<InvalidOperationException>(
+            () => relationsCodec.Write(new SocialRelations(
+                [new RelationLink(EntityId.New(), (RelationKind)9, 50)])));
+        Assert.Throws<InvalidOperationException>(
+            () => relationsCodec.Write(new SocialRelations(
+                [new RelationLink(EntityId.New(), RelationKind.Friend, 101)])));
+        Assert.Throws<InvalidOperationException>(
+            () => relationsCodec.Write(new SocialRelations(
+                [new RelationLink(default, RelationKind.Friend, 50)])));
+        Assert.NotNull(identityCodec.Write(
+            new CharacterIdentity("Ayla", default)));
+    }
+
+    [Fact]
+    public void Read_TrimsNamesLikeTheFactoryDoes()
+    {
+        var identity = new CharacterIdentityCodec().Read(
+            "{\"name\":\"  Ayla  \",\"bornAtTicks\":0}");
+
+        Assert.True(identity.IsSuccess);
+        Assert.Equal("Ayla", identity.Value.Name);
+    }
+
+    [Fact]
     public void Vitals_RoundTrips()
     {
         var codec = new VitalAttributesCodec();

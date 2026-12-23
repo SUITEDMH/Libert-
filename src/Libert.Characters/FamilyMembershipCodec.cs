@@ -16,11 +16,17 @@ public sealed class FamilyMembershipCodec : IComponentCodec<FamilyMembership>
     public ContentId Key { get; } = ContentId.Parse("character.family");
 
     public string Write(FamilyMembership component)
-        => new JsonObject
+    {
+        if (component.Family.IsEmpty || !Enum.IsDefined(component.Role))
+            throw new InvalidOperationException(
+                $"The membership toward '{component.Family}' breaks the family rules.");
+
+        return new JsonObject
         {
             ["family"] = component.Family.Value.ToString("D"),
             ["role"] = (byte)component.Role
         }.ToJsonString();
+    }
 
     public Result<FamilyMembership> Read(string json)
     {

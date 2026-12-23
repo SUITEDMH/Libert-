@@ -130,6 +130,24 @@ public sealed class FamilyTests
     }
 
     [Fact]
+    public void Codecs_RefuseValuesTheRulesWouldRefuse()
+    {
+        // An invalid value must fail the save now, not poison it for later.
+        Assert.Throws<InvalidOperationException>(
+            () => new FamilyCodec().Write(new Family("  ")));
+        Assert.Throws<InvalidOperationException>(
+            () => new FamilyMembershipCodec().Write(
+                new FamilyMembership(default, FamilyRole.Member)));
+        Assert.Throws<InvalidOperationException>(
+            () => new FamilyMembershipCodec().Write(
+                new FamilyMembership(EntityId.New(), (FamilyRole)9)));
+
+        var read = new FamilyCodec().Read("{\"name\":\"  Dawn  \"}");
+        Assert.True(read.IsSuccess);
+        Assert.Equal("Dawn", read.Value.Name);
+    }
+
+    [Fact]
     public void MembershipCodec_RoundTripsAndRefusesInvalidRoles()
     {
         var codec = new FamilyMembershipCodec();

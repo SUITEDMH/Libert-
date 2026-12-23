@@ -16,11 +16,18 @@ public sealed class NeedsCodec : IComponentCodec<Needs>
     public ContentId Key { get; } = ContentId.Parse("ai.needs");
 
     public string Write(Needs component)
-        => new JsonObject
+    {
+        if (component.Hunger is < 0 or > Needs.MaxValue
+            || component.Energy is < 0 or > Needs.MaxValue)
+            throw new InvalidOperationException(
+                $"Needs ({component.Hunger}, {component.Energy}) are out of range.");
+
+        return new JsonObject
         {
             ["hunger"] = component.Hunger,
             ["energy"] = component.Energy
         }.ToJsonString();
+    }
 
     public Result<Needs> Read(string json)
     {
