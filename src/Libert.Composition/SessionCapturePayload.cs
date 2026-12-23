@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Identity;
@@ -5,14 +6,15 @@ using Libert.Core.Results;
 using Libert.Core.Snapshots;
 using Libert.Core.Time;
 using Libert.Simulation.Sessions;
+using Libert.Simulation.Systems;
 using Libert.Simulation.Time;
 
 namespace Libert.Composition;
 
 /// <summary>
 /// JSON form of a <see cref="SessionCapture" /> for a snapshot payload.
-/// It carries the capture metadata only: the state of the systems is not
-/// part of a capture yet, so a payload written from it cannot restore a game.
+/// It carries the capture metadata and the state of every system, which is
+/// enough to restore a session in a new context.
 /// Property names are part of the payload format and must not change.
 /// </summary>
 public sealed record SessionCapturePayload(
@@ -41,7 +43,22 @@ public sealed record SessionCapturePayload(
             ["stepTicks"] = capture.Step.Ticks,
             ["speedFactor"] = capture.Speed.Factor,
             ["pendingDurationTicks"] = capture.PendingDuration.Ticks,
-            ["pendingFractionalTicks"] = capture.PendingFractionalTicks
+            ["pendingFractionalTicks"] = capture.PendingFractionalTicks,
+            ["systems"] = new JsonArray(capture.Systems
+                .Select(system => (JsonNode?)new JsonObject
+                {
+                    ["systemId"] = system.SystemId.Value,
+                    ["contractVersion"] = system.ContractVersion,
+                    ["state"] = system.State is { } state
+                        ? JsonValue.Create(state)
+                        : null,
+                    ["nextDueTicks"] = system.NextDue is { } due
+                        ? JsonValue.Create(due.Ticks)
+                        : null,
+                    ["handledUntilTicks"] = system.HandledUntil is { } handled
+                        ? JsonValue.Create(handled.Ticks)
+                        : null
+                }).ToArray())
         };
         return document.ToJsonString();
     }
@@ -63,7 +80,7 @@ public sealed record SessionCapturePayload(
             {
                 "sessionId", "kind", "state", "simulationInstantTicks",
                 "lastCompletedTickIndex", "stepTicks", "speedFactor",
-                "pendingDurationTicks", "pendingFractionalTicks"
+                "pendingDurationTicks", "pendingFractionalTicks", "systems"
             };
             foreach (var property in document.RootElement.EnumerateObject())
             {
@@ -103,6 +120,59 @@ public sealed record SessionCapturePayload(
                 return Failure("Capture payload contains out-of-range values.");
             }
 
+            var systemsElement = root.GetProperty("systems");
+            if (systemsElement.ValueKind != JsonValueKind.Array)
+                return Failure("Capture payload field 'systems' must be an array.");
+
+            var systems = ImmutableArray.CreateBuilder<SystemStateCapture>();
+            var seenSystems = new HashSet<ContentId>();
+            foreach (var element in systemsElement.EnumerateArray())
+            {
+                if (element.ValueKind != JsonValueKind.Object)
+                    return Failure("Each system entry must be a JSON object.");
+
+                var systemFields = new HashSet<string>
+                {
+                    "systemId", "contractVersion", "state",
+                    "nextDueTicks", "handledUntilTicks"
+                };
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (!systemFields.Remove(property.Name))
+                        return Failure($"Unknown system field '{property.Name}'.");
+                }
+                if (systemFields.Count > 0)
+                    return Failure($"System entry is missing '{systemFields.First()}'.");
+
+                if (!ContentId.TryParse(GetString(element, "systemId"), out var systemId))
+                    return Failure("A system entry has an invalid system ID.");
+                if (!seenSystems.Add(systemId))
+                    return Failure($"System '{systemId}' appears twice in the capture.");
+
+                var contractVersion = element.GetProperty("contractVersion").GetInt32();
+                string? systemState = element.GetProperty("state").ValueKind switch
+                {
+                    JsonValueKind.Null => null,
+                    JsonValueKind.String => GetString(element, "state"),
+                    _ => throw new FormatException("A system state must be a string or null.")
+                };
+                var nextDueTicks = GetNullableInt64(element, "nextDueTicks");
+                var handledUntilTicks = GetNullableInt64(element, "handledUntilTicks");
+
+                if (contractVersion <= 0 || nextDueTicks < 0 || handledUntilTicks < 0
+                    || (systemState is not null && string.IsNullOrWhiteSpace(systemState)))
+                    return Failure("Capture payload contains out-of-range values.");
+
+                systems.Add(new SystemStateCapture(
+                    systemId,
+                    contractVersion,
+                    systemState,
+                    nextDueTicks is { } due ? new SimulationInstant(due) : null,
+                    handledUntilTicks is { } handled
+                        ? new SimulationInstant(handled)
+                        : null));
+            }
+
             return Result<SessionCapture>.Success(new SessionCapture(
                 new SessionId(sessionId),
                 kind,
@@ -112,7 +182,10 @@ public sealed record SessionCapturePayload(
                 new SimulationDuration(stepTicks),
                 new SimulationSpeed(speedFactor),
                 new SimulationDuration(pendingDurationTicks),
-                pendingFractionalTicks));
+                pendingFractionalTicks)
+            {
+                Systems = systems.ToImmutable()
+            });
         }
         catch (Exception exception) when (
             exception is JsonException or FormatException or InvalidOperationException
@@ -138,6 +211,15 @@ public sealed record SessionCapturePayload(
 
     private static long GetInt64(JsonElement root, string name)
         => root.GetProperty(name).GetInt64();
+
+    private static long? GetNullableInt64(JsonElement root, string name)
+        => root.GetProperty(name).ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.Number => root.GetProperty(name).GetInt64(),
+            _ => throw new FormatException(
+                $"Capture payload field '{name}' must be a number or null.")
+        };
 
     private static decimal GetDecimal(JsonElement root, string name)
         => root.GetProperty(name).GetDecimal();
