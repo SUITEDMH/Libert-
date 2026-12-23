@@ -226,6 +226,26 @@ public sealed class SqliteSessionSnapshotStoreTests
         Assert.Equal("persistence.unsupported_snapshot_version", result.Error?.Code);
     }
 
+    /// <summary>
+    /// Simulates a brutal stop: the first store is never disposed, and a fresh
+    /// open must still load what was saved — every operation closes its own
+    /// connection, so nothing may depend on a graceful shutdown.
+    /// </summary>
+    [Fact]
+    public async Task ReopenWithoutDisposing_StillLoadsTheSavedSnapshot()
+    {
+        await using var database = new TestDatabase();
+        var crashed = await database.OpenStoreAsync(); // never disposed: the process "dies"
+        var snapshot = CreateSnapshot(kind: SnapshotKind.Automatic);
+        Assert.True((await crashed.SaveAsync(snapshot)).IsSuccess);
+
+        await using var reopened = await database.OpenStoreAsync();
+
+        Assert.Equal(snapshot, (await reopened.LoadAsync(snapshot.Id)).Value);
+        Assert.Equal(snapshot, (await reopened.LoadLatestAsync(snapshot.SessionId)).Value);
+        Assert.Single((await reopened.ListAsync()).Value);
+    }
+
     [Fact]
     public async Task Operations_FailClearlyBeforeInitialization()
     {
