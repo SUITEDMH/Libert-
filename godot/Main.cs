@@ -54,6 +54,8 @@ public partial class Main : Control
     private long? _testEnterAtTick;
     private long? _testExitAtTick;
     private bool _testEntered;
+    private BackgroundTaskProbe? _taskProbe;
+    private long _frameCount;
     private bool _testExited;
 
     public override void _Ready()
@@ -103,8 +105,9 @@ public partial class Main : Control
     {
         try
         {
-            // Headless test hook: --transition-test walks both directions
-            // of the transition through the same methods as the keys.
+            // Headless test hooks: --transition-test walks both directions
+            // of the transition through the same methods as the keys, and
+            // --task-test runs the background task prototype (ARCH-000 §6).
             foreach (var argument in OS.GetCmdlineUserArgs())
             {
                 if (argument == "--transition-test")
@@ -112,6 +115,14 @@ public partial class Main : Control
                     _testEnterAtTick = 2;
                     _testExitAtTick = 4;
                     Log("hook de test : entrée de la salle au tick 2, sortie au tick 4");
+                }
+                else if (argument == "--task-test")
+                {
+                    _taskProbe = new BackgroundTaskProbe(
+                        Log,
+                        () => _session?.LastCompletedTickIndex,
+                        () => _frameCount);
+                    Log("hook de test : tâches C# en arrière-plan");
                 }
             }
 
@@ -526,6 +537,8 @@ public partial class Main : Control
         if (_session is null || _status is null || _store is null)
             return;
 
+        _frameCount++;
+
         if (!_journaledFirstFrame)
         {
             _journaledFirstFrame = true;
@@ -558,6 +571,7 @@ public partial class Main : Control
             }
 
             PollRoomSwitch();
+            _taskProbe?.Advance();
             if (_room is null)
             {
                 MovePlayer(delta);
@@ -592,6 +606,13 @@ public partial class Main : Control
             _session = null;
             _status.Text = $"Erreur de boucle :\n{exception.Message}";
         }
+    }
+
+    public override void _ExitTree()
+    {
+        // Quitting must stop the workers cleanly even if the prototype's
+        // phases were still running (ARCH-000 §6: tasks are cancellable).
+        _taskProbe?.Dispose();
     }
 
     private void Log(string line)
