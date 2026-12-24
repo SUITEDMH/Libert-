@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
@@ -14,7 +15,8 @@ namespace Libert.Simulation.Entities;
 /// codec key; a component whose type has no codec refuses the capture, and an
 /// unknown key, a duplicate or a malformed document refuses the restore.
 /// </summary>
-public sealed class EntityStoreSystem : ISimulationSystem, IStatefulSimulationSystem
+public sealed class EntityStoreSystem
+    : ISimulationSystem, IStatefulSimulationSystem, IDeferredStatefulSimulationSystem
 {
     private readonly ComponentCodecRegistry _codecs;
 
@@ -47,16 +49,18 @@ public sealed class EntityStoreSystem : ISimulationSystem, IStatefulSimulationSy
         => ValueTask.FromResult(Result.Success());
 
     /// <summary>
-    /// JSON of every entity and component, or null when the store is empty.
-    /// An unregistered component type throws, which the scheduler turns into
-    /// a refused save instead of a silent loss.
+    /// Raw material of the store's state: entity ids, definitions and component
+    /// values copied by value, with no encoding. Called between two ticks under
+    /// the session lock, so it must stay a fast copy (SES-022). Components are
+    /// immutable by rule (ARCH-006), which makes the copy safe to encode later
+    /// while the simulation goes on. Null when the store is empty.
     /// </summary>
-    public string? CaptureState()
+    public object? CaptureRawState()
     {
         if (Store.Count == 0)
             return null;
 
-        var entities = new JsonArray();
+        var entities = ImmutableArray.CreateBuilder<RawEntityCapture>(Store.Count);
         foreach (var id in Store.All())
         {
             if (Store.GetEntity(id) is not { IsSuccess: true } infoResult)
@@ -67,20 +71,48 @@ public sealed class EntityStoreSystem : ISimulationSystem, IStatefulSimulationSy
                     $"Components of '{id}' vanished while capturing.");
 
             var info = infoResult.Value;
+            var entries = componentsResult.Value;
+            var components = ImmutableArray.CreateBuilder<RawComponentCapture>(entries.Length);
+            foreach (var entry in entries)
+                components.Add(new RawComponentCapture(entry.Type, entry.Value));
+
+            entities.Add(new RawEntityCapture(
+                id.Value, info.DefinitionId, info.DefinitionVersion,
+                components.MoveToImmutable()));
+        }
+
+        return new EntityStoreRawCapture(entities.MoveToImmutable());
+    }
+
+    /// <summary>
+    /// JSON of every entity and component of a raw copy, or null when the copy
+    /// held nothing. Runs off the session lock: it reads only the raw material.
+    /// An unregistered component type throws, which the scheduler turns into
+    /// a refused save instead of a silent loss.
+    /// </summary>
+    public string EncodeState(object raw)
+    {
+        if (raw is not EntityStoreRawCapture capture)
+            throw new ArgumentException(
+                "The raw state is not an entity store capture.", nameof(raw));
+
+        var entities = new JsonArray();
+        foreach (var entity in capture.Entities)
+        {
             var components = new List<(ContentId Key, JsonNode Value)>();
-            foreach (var entry in componentsResult.Value)
+            foreach (var component in entity.Components)
             {
-                if (!_codecs.TryGet(entry.Type, out var codec))
+                if (!_codecs.TryGet(component.ComponentType, out var codec))
                     throw new InvalidOperationException(
-                        $"No codec is registered for component '{entry.Type.FullName}'.");
+                        $"No codec is registered for component '{component.ComponentType.FullName}'.");
 
                 // A codec that writes something other than a JSON object would
                 // produce a save that only fails at restore time; refuse here
                 // instead, while the save can still be rejected as a whole.
-                var written = JsonNode.Parse(codec.Write(entry.Value));
+                var written = JsonNode.Parse(codec.Write(component.Value));
                 if (written is not JsonObject)
                     throw new InvalidOperationException(
-                        $"The codec for '{entry.Type.FullName}' did not write a JSON object.");
+                        $"The codec for '{component.ComponentType.FullName}' did not write a JSON object.");
 
                 components.Add((codec.Key, written));
             }
@@ -100,14 +132,21 @@ public sealed class EntityStoreSystem : ISimulationSystem, IStatefulSimulationSy
 
             entities.Add(new JsonObject
             {
-                ["id"] = id.Value.ToString("D"),
-                ["definitionId"] = info.DefinitionId?.Value,
-                ["definitionVersion"] = info.DefinitionVersion,
+                ["id"] = entity.Id.ToString("D"),
+                ["definitionId"] = entity.DefinitionId?.Value,
+                ["definitionVersion"] = entity.DefinitionVersion,
                 ["components"] = componentArray
             });
         }
 
         return new JsonObject { ["entities"] = entities }.ToJsonString();
+    }
+
+    /// <summary>JSON of every entity and component, or null when the store is empty.</summary>
+    public string? CaptureState()
+    {
+        var raw = CaptureRawState();
+        return raw is null ? null : EncodeState(raw);
     }
 
     /// <summary>
@@ -248,6 +287,17 @@ public sealed class EntityStoreSystem : ISimulationSystem, IStatefulSimulationSy
 
     private static Result Failure(string code, string message)
         => Result.Failure(new Error(code, message, ErrorSeverity.Error));
+
+    private sealed record EntityStoreRawCapture(
+        ImmutableArray<RawEntityCapture> Entities);
+
+    private sealed record RawEntityCapture(
+        Guid Id,
+        ContentId? DefinitionId,
+        int? DefinitionVersion,
+        ImmutableArray<RawComponentCapture> Components);
+
+    private sealed record RawComponentCapture(Type ComponentType, object Value);
 
     private sealed record ParsedEntity(
         EntityInfo Info, IReadOnlyList<ParsedComponent> Components);

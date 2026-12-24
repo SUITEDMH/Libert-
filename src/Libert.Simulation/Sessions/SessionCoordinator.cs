@@ -586,7 +586,9 @@ public sealed class SessionCoordinator
         if (_state is not (SessionState.Running or SessionState.Paused))
             return Task.FromResult(InvalidState("Only a running or paused session can be saved."));
 
-        var systems = _scheduler.CaptureSystemStates();
+        // Under the lock: only a fast copy of raw material (SES-022). The
+        // encoding runs later, on the save queue's background chain.
+        var systems = _scheduler.CaptureSystemStatesDeferred();
         if (systems.IsFailure)
             return Task.FromResult(Result.Failure(systems.Error!));
 
@@ -599,13 +601,33 @@ public sealed class SessionCoordinator
             randomness = captured.Value;
         }
 
+        var sessionId = Id;
+        var state = _state;
+        var instant = Clock.CurrentInstant;
+        var lastCompletedTickIndex = LastCompletedTickIndex;
+        var step = Clock.Step;
+        var speed = Clock.Speed;
+        var pendingDuration = Clock.PendingDuration;
+        var pendingFractionalTicks = Clock.PendingFractionalTicks;
+        var pendingStates = systems.Value;
+
         return _saveQueue.Add(
-            new SessionCapture(Id, kind, _state, Clock.CurrentInstant, LastCompletedTickIndex,
-                Clock.Step, Clock.Speed, Clock.PendingDuration, Clock.PendingFractionalTicks)
+            () =>
             {
-                Systems = systems.Value,
-                Randomness = randomness
+                var materialized = PendingSystemStateCapture.MaterializeAll(pendingStates);
+                if (materialized.IsFailure)
+                    return Result<SessionCapture>.Failure(materialized.Error!);
+
+                return Result<SessionCapture>.Success(
+                    new SessionCapture(sessionId, kind, state, instant, lastCompletedTickIndex,
+                        step, speed, pendingDuration, pendingFractionalTicks)
+                    {
+                        Systems = materialized.Value,
+                        Randomness = randomness
+                    });
             },
+            kind,
+            instant,
             cancellationToken);
     }
 
