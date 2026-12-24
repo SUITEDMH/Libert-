@@ -3,6 +3,7 @@ using Libert.AI;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Simulation.Entities;
+using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Sessions;
 using Libert.Simulation.Systems;
@@ -32,6 +33,7 @@ public partial class Main : Control
     private SessionCoordinator? _session;
     private EntityStore? _store;
     private EntityId _habitant;
+    private readonly List<(EntityId Id, ColorRect Visual)> _npcs = [];
     private Label? _status;
     private ColorRect? _player;
     private bool _announcedFirstTick;
@@ -88,15 +90,19 @@ public partial class Main : Control
             var codecs = new ComponentCodecRegistry();
             if (!codecs.Register(new NeedsCodec()).IsSuccess
                 || !codecs.Register(new LocationCodec()).IsSuccess
-                || !codecs.Register(new ZoneCodec()).IsSuccess)
+                || !codecs.Register(new ZoneCodec()).IsSuccess
+                || !codecs.Register(new WalkerCodec()).IsSuccess)
                 throw new InvalidOperationException("Enregistrement des codecs impossible");
 
             var scheduler = new SimulationScheduler();
+            var randomness = new SimulationRandomness();
             if (!scheduler.Register(new EntityStoreSystem(_store, codecs)).IsSuccess
-                || !scheduler.Register(new NeedsSystem(_store)).IsSuccess)
+                || !scheduler.Register(new NeedsSystem(_store)).IsSuccess
+                || !scheduler.Register(new WanderSystem(_store, randomness)).IsSuccess)
                 throw new InvalidOperationException("Enregistrement des systèmes impossible");
 
-            _session = new SessionCoordinator(SessionId.New(), scheduler);
+            _session = new SessionCoordinator(SessionId.New(), scheduler,
+                randomness: randomness);
             Log("initialisation de la session…");
             var initialized = await _session.InitializeAsync();
             if (!initialized.IsSuccess)
@@ -132,6 +138,16 @@ public partial class Main : Control
                     $"Placement de l'habitant impossible : {placed.Error?.Code} - {placed.Error?.Message}");
 
             DrawMap();
+            SpawnNpcs();
+
+            // Zone overlays and NPC squares were added after the player:
+            // keep the player on top of them.
+            if (_player is not null)
+            {
+                RemoveChild(_player);
+                AddChild(_player);
+            }
+
             _player?.Show();
 
             Log($"session {_session.Id} initialisée - tick 0");
@@ -183,6 +199,69 @@ public partial class Main : Control
         }
 
         UpdatePlayerVisual();
+    }
+
+    /// <summary>
+    /// Five walkers on the map: engine entities with a Location and a Walker,
+    /// mirrored by green squares. Their wander runs in ai.wander like any
+    /// other session; the player never carries a Walker, so the system leaves
+    /// the keyboard-controlled inhabitant alone.
+    /// </summary>
+    private void SpawnNpcs()
+    {
+        if (_store is null)
+            return;
+
+        var spots = new (long X, long Y)[]
+        {
+            (60, 60), (70, 30), (30, 70), (80, 80), (25, 25)
+        };
+        foreach (var (x, y) in spots)
+        {
+            var created = _store.Create();
+            if (!created.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création d'un PNJ impossible : {created.Error?.Code}");
+
+            var id = created.Value;
+            var position = new WorldPosition(x, y);
+            if (!_store.Set(id, new Location(position)).IsSuccess
+                || !_store.Set(id, new Walker(
+                    position, SpeedPerSecond: 8, CarryUnitTicks: 0)).IsSuccess)
+                throw new InvalidOperationException("Équipement d'un PNJ impossible");
+
+            var visual = new ColorRect
+            {
+                Size = new Vector2(12, 12),
+                Color = new Color(0.45f, 0.85f, 0.55f, 1f),
+                MouseFilter = MouseFilterEnum.Ignore,
+                Position = MapOrigin + new Vector2(
+                    x * PixelsPerUnit, y * PixelsPerUnit) - new Vector2(6, 6)
+            };
+            AddChild(visual);
+            _npcs.Add((id, visual));
+        }
+
+        Log($"{spots.Length} PNJ en errance ajoutés");
+    }
+
+    /// <summary>The view only mirrors the Location components.</summary>
+    private void UpdateNpcVisuals()
+    {
+        if (_store is null)
+            return;
+
+        foreach (var (id, visual) in _npcs)
+        {
+            var location = _store.Get<Location>(id);
+            if (!location.IsSuccess)
+                continue;
+
+            visual.Position = MapOrigin + new Vector2(
+                    location.Value.Position.X * PixelsPerUnit,
+                    location.Value.Position.Y * PixelsPerUnit)
+                - visual.Size / 2;
+        }
     }
 
     /// <summary>
@@ -312,6 +391,7 @@ public partial class Main : Control
             }
 
             MovePlayer(delta);
+            UpdateNpcVisuals();
 
             var needs = _store.Get<Needs>(_habitant);
             var positionText = PositionSummary();
@@ -325,6 +405,7 @@ public partial class Main : Control
                     : $"Lecture des besoins impossible : {needs.Error?.Code}")
                 + "\n"
                 + positionText
+                + $"\nPNJ en errance : {_npcs.Count}"
                 + "\nDéplacement : ZQSD / WASD / flèches";
         }
         catch (Exception exception)
