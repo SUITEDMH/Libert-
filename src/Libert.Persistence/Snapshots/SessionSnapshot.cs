@@ -8,10 +8,18 @@ namespace Libert.Persistence.Snapshots;
 /// Versioned serialized state for one simulation session.
 /// PayloadJson is a JSON object owned by the application and opaque at this layer.
 /// The store checks it in the background, because reading a large one takes time.
+/// GameVersion, UniverseContext and IntegrityStatus are the metadata ARCH-001 §12
+/// requires beside the payload (SES-023).
 /// </summary>
 public sealed record SessionSnapshot
 {
     public const int CurrentFormatVersion = 1;
+
+    /// <summary>Status of a save the store wrote in one transaction.</summary>
+    public const string IntegrityStatusComplete = "complete";
+
+    /// <summary>Status of a row that predates the integrity column (migration v3).</summary>
+    public const string IntegrityStatusLegacy = "legacy";
 
     public SnapshotId Id { get; }
     public SessionId SessionId { get; }
@@ -21,6 +29,15 @@ public sealed record SessionSnapshot
     public DateTimeOffset SavedAtUtc { get; }
     public string PayloadJson { get; }
 
+    /// <summary>Version of the game that wrote the save, non-empty (host supplied).</summary>
+    public string GameVersion { get; }
+
+    /// <summary>Universe and era of the save, null until those systems exist (Phase 4).</summary>
+    public string? UniverseContext { get; }
+
+    /// <summary><see cref="IntegrityStatusComplete"/> or <see cref="IntegrityStatusLegacy"/>.</summary>
+    public string IntegrityStatus { get; }
+
     public SessionSnapshot(
         SnapshotId id,
         SessionId sessionId,
@@ -28,7 +45,10 @@ public sealed record SessionSnapshot
         int formatVersion,
         SimulationInstant simulationInstant,
         DateTimeOffset savedAtUtc,
-        string payloadJson)
+        string payloadJson,
+        string gameVersion,
+        string? universeContext,
+        string integrityStatus)
     {
         if (id.IsEmpty)
             throw new ArgumentException("A non-empty snapshot ID is required.", nameof(id));
@@ -41,6 +61,12 @@ public sealed record SessionSnapshot
         if (simulationInstant.Ticks < 0)
             throw new ArgumentOutOfRangeException(nameof(simulationInstant));
         ArgumentException.ThrowIfNullOrWhiteSpace(payloadJson);
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameVersion);
+        if (universeContext is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(universeContext);
+        if (integrityStatus is not (IntegrityStatusComplete or IntegrityStatusLegacy))
+            throw new ArgumentOutOfRangeException(nameof(integrityStatus),
+                $"Unknown integrity status '{integrityStatus}'.");
 
         Id = id;
         SessionId = sessionId;
@@ -49,5 +75,8 @@ public sealed record SessionSnapshot
         SimulationInstant = simulationInstant;
         SavedAtUtc = savedAtUtc.ToUniversalTime();
         PayloadJson = payloadJson;
+        GameVersion = gameVersion;
+        UniverseContext = universeContext;
+        IntegrityStatus = integrityStatus;
     }
 }
