@@ -52,6 +52,18 @@ public partial class Main : Control
     private bool _customizeWasDown;
     private bool _appearanceTest;
     private bool _appearanceTestRan;
+
+    // First3D activity (ROADMAP: première activité 3D): a stone entity in
+    // the camp, pickable with E, mirrored by a2D square and a3D box. Host
+    // wiring stays provisional until the content system defines what can
+    // be interacted with.
+    private EntityId _stone;
+    private ColorRect? _stoneVisual;
+    private bool _carried;
+    private bool _interactWasDown;
+    private bool _activityTest;
+    private bool _activityMoved;
+    private int _activityStep;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
     // Sub-unit movement not yet converted to whole world units. WorldPosition
@@ -142,6 +154,11 @@ public partial class Main : Control
                     _appearanceTest = true;
                     Log("hook de test : tenue du joueur et vues 2D/3D partagées");
                 }
+                else if (argument == "--activity-test")
+                {
+                    _activityTest = true;
+                    Log("hook de test : pierre du camp et interaction E");
+                }
             }
 
             _store = new EntityStore();
@@ -207,6 +224,7 @@ public partial class Main : Control
 
             DrawMap();
             SpawnNpcs();
+            SpawnStone();
 
             // Zone overlays and NPC squares were added after the player:
             // keep the player on top of them.
@@ -389,6 +407,169 @@ public partial class Main : Control
     }
 
     /// <summary>
+    /// The pickable stone of the first3D activity: a plain Location entity
+    /// at (30, 30) in the camp, drawn as a square on the map. Creation
+    /// failures stop the startup like every other world fixture.
+    /// </summary>
+    private void SpawnStone()
+    {
+        if (_store is null)
+            return;
+
+        var created = _store.Create();
+        if (!created.IsSuccess)
+            throw new InvalidOperationException(
+                $"Création de la pierre impossible : {created.Error?.Code} - {created.Error?.Message}");
+        _stone = created.Value;
+
+        var placed = _store.Set(_stone, new Location(new WorldPosition(30, 30)));
+        if (!placed.IsSuccess)
+            throw new InvalidOperationException(
+                $"Placement de la pierre impossible : {placed.Error?.Code} - {placed.Error?.Message}");
+
+        _stoneVisual = new ColorRect
+        {
+            Size = new Vector2(12, 12),
+            Color = new Color(0.55f, 0.52f, 0.48f, 1f),
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = MapOrigin
+                + new Vector2(30 * PixelsPerUnit, 30 * PixelsPerUnit)
+                - new Vector2(6, 6)
+        };
+        AddChild(_stoneVisual);
+        Log("pierre du camp posée à (30, 30)");
+    }
+
+    /// <summary>
+    /// E: pick the stone up when it is close, or drop it where the player
+    /// stands. Every attempt writes the Location component, so both views
+    /// and any capture follow the same store.
+    /// </summary>
+    private void TryInteract()
+    {
+        if (_store is null || _stone == default)
+            return;
+
+        var playerPosition = EffectivePlayerPosition();
+
+        if (_carried)
+        {
+            var drop = _store.Set(_stone, new Location(playerPosition));
+            if (drop.IsFailure)
+            {
+                Log($"dépose de la pierre refusée : {drop.Error?.Code}");
+                return;
+            }
+
+            _carried = false;
+            Log($"pierre déposée à ({playerPosition.X}, {playerPosition.Y})");
+            SetNotice("Pierre déposée.");
+            return;
+        }
+
+        var stone = _store.Get<Location>(_stone);
+        if (stone.IsFailure)
+        {
+            Log($"pierre illisible : {stone.Error?.Code}");
+            return;
+        }
+
+        if (!IsWithinReach(playerPosition, stone.Value.Position))
+        {
+            SetNotice("Rien à portée de main.");
+            return;
+        }
+
+        var take = _store.Set(_stone, new Location(playerPosition));
+        if (take.IsFailure)
+        {
+            Log($"ramassage de la pierre refusé : {take.Error?.Code}");
+            return;
+        }
+
+        _carried = true;
+        Log($"pierre ramassée à ({stone.Value.Position.X}, {stone.Value.Position.Y})");
+        SetNotice("Pierre ramassée.");
+    }
+
+    /// <summary>The player position the activity must use: the live cube
+    /// while the room is open, the store otherwise.</summary>
+    private WorldPosition EffectivePlayerPosition()
+    {
+        if (_room is not null)
+            return _room.GetWorldPosition();
+        if (_store is not null)
+        {
+            var location = _store.Get<Location>(_habitant);
+            if (location.IsSuccess)
+                return location.Value.Position;
+        }
+
+        return new WorldPosition(0, 0);
+    }
+
+    /// <summary>Chebyshev reach of two whole cells: within two steps.</summary>
+    private static bool IsWithinReach(WorldPosition a, WorldPosition b)
+        => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= 2;
+
+    /// <summary>Keeps the carried stone glued to the player in the store,
+    /// then mirrors the store into the2D square and the3D box.</summary>
+    private void UpdateStoneState()
+    {
+        if (_store is null || _stone == default)
+            return;
+
+        if (_carried)
+        {
+            var synced = _store.Set(_stone,
+                new Location(EffectivePlayerPosition()));
+            if (synced.IsFailure)
+                Log($"suivi de la pierre refusé : {synced.Error?.Code}");
+        }
+
+        var stone = _store.Get<Location>(_stone);
+        if (stone.IsFailure)
+            return;
+
+        var position = stone.Value.Position;
+        if (_stoneVisual is not null)
+            _stoneVisual.Position = MapOrigin
+                + new Vector2(
+                    position.X * PixelsPerUnit,
+                    position.Y * PixelsPerUnit)
+                - new Vector2(6, 6);
+        _room?.SetStonePosition(position);
+    }
+
+    /// <summary>Hint for the status lines, null when nothing is close
+    /// enough to interact with.</summary>
+    private string? InteractionHint()
+    {
+        if (_store is null || _stone == default)
+            return null;
+        if (_carried)
+            return "E : déposer la pierre";
+
+        var stone = _store.Get<Location>(_stone);
+        if (stone.IsFailure)
+            return null;
+        return IsWithinReach(EffectivePlayerPosition(), stone.Value.Position)
+            ? "E : ramasser la pierre"
+            : null;
+    }
+
+    /// <summary>Logs where the stone is and whether it is carried.</summary>
+    private void DumpStone(string moment)
+    {
+        if (_store is null || _stone == default)
+            return;
+        var stone = _store.Get<Location>(_stone);
+        if (stone.IsSuccess)
+            Log($"pierre ({moment}) : ({stone.Value.Position.X}, "
+                + $"{stone.Value.Position.Y}){(_carried ? ", portée" : ", au sol")}");
+    }
+
+    /// <summary>
     /// Five walkers on the map: engine entities with a Location and a Walker,
     /// mirrored by green squares. Their wander runs in ai.wander like any
     /// other session; the player never carries a Walker, so the system leaves
@@ -477,6 +658,9 @@ public partial class Main : Control
         GetTree().Root.AddChild(_room);
         Hide2D();
         ApplyPlayerAppearance();
+        var stoneAtEntry = _store.Get<Location>(_stone);
+        if (stoneAtEntry.IsSuccess)
+            _room.SetStonePosition(stoneAtEntry.Value.Position);
         _moveFraction = Vector2.Zero;
         Log($"transition vers 3D : salle du camp à "
             + $"({location.Value.Position.X}, {location.Value.Position.Y})");
@@ -547,6 +731,28 @@ public partial class Main : Control
             _testExited = true;
             ExitRoom();
         }
+
+        // --activity-test: walk the whole loop through the same methods the
+        // key uses: approach, pick up in2D, enter the room, drop in3D,
+        // pick up again while carrying. One attempt each, on tick gates.
+        if (_activityTest && !_activityMoved && tick >= 2)
+        {
+            _activityMoved = true;
+            if (_store is not null)
+                _ = _store.Set(_habitant,
+                    new Location(new WorldPosition(31, 30)));
+            Log("hook de test : joueur à (31, 30), à côté de la pierre");
+        }
+
+        if (_activityTest && _activityStep < 4 && tick >= 3 + _activityStep)
+        {
+            if (_activityStep == 1)
+                TryEnterRoom();
+            else
+                TryInteract();
+            _activityStep++;
+            DumpStone($"activité étape {_activityStep}");
+        }
     }
 
     private void Hide2D()
@@ -556,6 +762,7 @@ public partial class Main : Control
             overlay.Hide();
         foreach (var (_, visual) in _npcs)
             visual.Hide();
+        _stoneVisual?.Hide();
         _player?.Hide();
     }
 
@@ -566,6 +773,7 @@ public partial class Main : Control
             overlay.Show();
         foreach (var (_, visual) in _npcs)
             visual.Show();
+        _stoneVisual?.Show();
         _player?.Show();
     }
 
@@ -724,6 +932,13 @@ public partial class Main : Control
                         CycleOutfit();
                     _customizeWasDown = customizeDown;
 
+                    // Activity key, edge-triggered, works in2D and in the
+                    // room alike: the store write is the same either way.
+                    var interactDown = Input.IsPhysicalKeyPressed(Key.E);
+                    if (interactDown && !_interactWasDown)
+                        TryInteract();
+                    _interactWasDown = interactDown;
+
                     if (_appearanceTest && !_appearanceTestRan)
                     {
                         _appearanceTestRan = true;
@@ -735,6 +950,8 @@ public partial class Main : Control
                         MovePlayer(delta);
                         UpdateNpcVisuals();
                     }
+
+                    UpdateStoneState();
 
                     var needs = _store.Get<Needs>(_habitant);
                     var positionText = PositionSummary();
@@ -752,6 +969,9 @@ public partial class Main : Control
                         + $"\nPNJ en errance : {_npcs.Count}"
                         + "\nDéplacement : ZQSD / WASD / flèches"
                         + " - P : changer la tenue"
+                        + (InteractionHint() is { } interaction
+                            ? $" - {interaction}"
+                            : string.Empty)
                         + (_room is not null
                             ? " - Échap : sortie 3D"
                             : " - Entrée : salle 3D du camp")
@@ -772,6 +992,9 @@ public partial class Main : Control
                         ? $"\n{failure.Code} - {failure.Message}"
                         : string.Empty)
                     + $"\n{PlayerLine()}"
+                    + (InteractionHint() is { } interaction
+                        ? $"\n{interaction}"
+                        : string.Empty)
                     + (_room is not null ? "\nÉchap : sortie 3D" : string.Empty)
                     + noticeLine;
             }

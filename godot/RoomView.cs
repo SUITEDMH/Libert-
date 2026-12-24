@@ -17,11 +17,13 @@ public partial class RoomView : Node3D
 {
     private const float MoveSpeedUnitsPerSecond = 30f;
     private const float CubeHalfExtent = 0.6f;
+    private const float StoneHalfExtent = 0.3f;
     private static readonly Vector3 CameraOffset = new(0f, 22f, 16f);
 
     private readonly ZoneBounds _bounds;
     private readonly WorldPosition _start;
     private MeshInstance3D? _cube;
+    private MeshInstance3D? _stone;
     private Camera3D? _camera;
 
     public RoomView(ZoneBounds bounds, WorldPosition start)
@@ -60,6 +62,13 @@ public partial class RoomView : Node3D
             new Vector3(_start.X, CubeHalfExtent, _start.Y),
             new Color(1f, 0.65f, 0.2f));
         AddChild(_cube);
+
+        // The pickable stone of the first3D activity: a small box the host
+        // moves every frame while the player carries it. The exact position
+        // comes from the host right after the room enters the tree.
+        _stone = MakeBox(new Vector3(1f, 0.6f, 1f),
+            Vector3.Zero, new Color(0.55f, 0.52f, 0.48f));
+        AddChild(_stone);
 
         // MakeCurrent only counts once the node is in the tree: setting
         // Current before AddChild would leave the scene without a camera
@@ -117,6 +126,15 @@ public partial class RoomView : Node3D
     /// zero and clamped to the zone, ready to be written back into the
     /// Location component by the host (ARCH-001 §13 step 6).
     /// </summary>
+    /// <summary>Moves the stone box to a whole world position: idle on the
+    /// floor, or glued to the player cube while it is carried.</summary>
+    public void SetStonePosition(WorldPosition position)
+    {
+        if (_stone is not null)
+            _stone.Position = new Vector3(
+                position.X, StoneHalfExtent, position.Y);
+    }
+
     /// <summary>Recolors the player cube from the shared appearance: the
     /// room shows the same outfit as the 2D square (one state, two views).</summary>
     public void SetAvatarColor(Color color)
