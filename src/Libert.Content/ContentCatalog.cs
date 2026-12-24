@@ -27,12 +27,18 @@ public sealed class ContentCatalog
     private readonly ImmutableArray<ContentId> _order;
 
     private ContentCatalog(
+        int version,
         ImmutableDictionary<ContentId, ContentEntry> entries,
         ImmutableArray<ContentId> order)
     {
+        Version = version;
         _entries = entries;
         _order = order;
     }
+
+    /// <summary>The document version this catalog was loaded from: the
+    /// value entities are stamped with as their DefinitionVersion.</summary>
+    public int Version { get; }
 
     public int Count => _order.Length;
 
@@ -113,7 +119,8 @@ public sealed class ContentCatalog
                 $"Dépendance cyclique détectée à partir de '{cycleStart}'.");
 
         return Result<ContentCatalog>.Success(
-            new ContentCatalog(entries.ToImmutable(), order.ToImmutable()));
+            new ContentCatalog(version, entries.ToImmutable(),
+                order.ToImmutable()));
     }
 
     /// <summary>One entry by id, refused when absent.</summary>

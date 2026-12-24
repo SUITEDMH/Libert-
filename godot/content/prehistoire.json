@@ -15,7 +15,9 @@
         "prehistoire.appearance.outfit_red",
         "prehistoire.appearance.outfit_blue",
         "prehistoire.appearance.outfit_green",
-        "prehistoire.appearance.outfit_yellow"
+        "prehistoire.appearance.outfit_yellow",
+        "prehistoire.simulation.needs",
+        "prehistoire.simulation.wander"
       ]
     },
     {
@@ -87,6 +89,18 @@
         "color_g": { "value": 0.82, "min": 0, "max": 1 },
         "color_b": { "value": 0.25, "min": 0, "max": 1 }
       }
+    },
+    {
+      "id": "prehistoire.simulation.needs",
+      "category": "simulation",
+      "era": "prehistoire.era.base",
+      "parameters": { "system_id": { "value": "ai.needs" } }
+    },
+    {
+      "id": "prehistoire.simulation.wander",
+      "category": "simulation",
+      "era": "prehistoire.era.base",
+      "parameters": { "system_id": { "value": "ai.wander" } }
     }
   ]
 }
