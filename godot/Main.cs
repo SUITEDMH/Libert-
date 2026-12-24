@@ -36,6 +36,10 @@ public partial class Main : Control
     private ColorRect? _player;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
+    // Sub-unit movement not yet converted to whole world units. WorldPosition
+    // is integral, so without this accumulator each frame would round to 0
+    // and the inhabitant would never move at 30 units per second.
+    private Vector2 _moveFraction = Vector2.Zero;
     private readonly List<string> _log = [];
 
     public override void _Ready()
@@ -211,13 +215,20 @@ public partial class Main : Control
             return;
 
         var length = Mathf.Sqrt(x * x + y * y);
-        var step = PlayerSpeedUnitsPerSecond * (float)delta / length;
+        _moveFraction += new Vector2(x, y) / length
+            * (PlayerSpeedUnitsPerSecond * (float)delta);
+
         var position = location.Value.Position;
         var next = new WorldPosition(
-            ClampWorld(position.X + (long)Math.Round(x * step)),
-            ClampWorld(position.Y + (long)Math.Round(y * step)));
+            ClampWorld(position.X + (long)Math.Truncate(_moveFraction.X)),
+            ClampWorld(position.Y + (long)Math.Truncate(_moveFraction.Y)));
+        _moveFraction.X -= Math.Truncate(_moveFraction.X);
+        _moveFraction.Y -= Math.Truncate(_moveFraction.Y);
         if (next == position)
+        {
+            UpdatePlayerVisual();
             return;
+        }
 
         if (_store.Set(_habitant, new Location(next)).IsSuccess)
             UpdatePlayerVisual();
@@ -234,8 +245,8 @@ public partial class Main : Control
 
         _player.Position = MapOrigin
             + new Vector2(
-                location.Value.Position.X * PixelsPerUnit,
-                location.Value.Position.Y * PixelsPerUnit)
+                (location.Value.Position.X + _moveFraction.X) * PixelsPerUnit,
+                (location.Value.Position.Y + _moveFraction.Y) * PixelsPerUnit)
             - _player.Size / 2;
     }
 
