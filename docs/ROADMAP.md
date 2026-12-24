@@ -40,7 +40,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 - [x] Géographie et zones du monde : fait — SES-014 (2026-12-23) : projet `Libert.World` — `WorldPosition` en unités abstraites, zones rectangulaires hiérarchisées (enfant ⊆ parent, cycles impossibles par construction, chevauchements refusés sauf le long de la chaîne d'ascendance, bords partagés autorisés), requête `Zones.At` qui rend la zone la plus profonde (égalité → première créée), composant `Location`, codecs stricts ; conversions d'unités et carte jouable 2D/3D viennent avec les prototypes Godot.
 - [x] Première carte et première zone de jeu : fait - carte 2D jouable dans l'hôte Godot : zones créées par `Libert.World` (plaine 0..100, camp imbriqué 10..40), habitant déplaçable (ZQSD/WASD/flèches) dont la position vit dans le composant `Location` du moteur, zone courante affichée via `Zones.At` ; validée en jeu le 2026-12-23.
 - [ ] Première activité 3D.
-- [ ] Première simulation de PNJ mesurable.
+- [x] Première simulation de PNJ mesurable : fait - SES-024 (2026-12-23) : composant `Walker` (cible, vitesse, distance en attente), système `ai.wander` qui marche vers une cible et en redessine une dans la zone courante à chaque arrivée, flux de session nommé pour le déterminisme, mesures dans ARCH-007 §5 (0,7 ms par tick à 1 000 PNJ, 17 % du budget de 4 ms) ; le rendu des PNJ dans la carte Godot vient avec les prototypes de vue.
 
 ## Phase 4 — Premier univers de référence
 
