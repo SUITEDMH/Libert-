@@ -59,7 +59,7 @@ Le projet vise une simulation riche, extensible et multiplateforme, tout en deva
 ## Suivi et vérifications
 
 - [ ] Confirmer la compilation d'un projet Godot 4.8 .NET avec .NET 10 sur le poste de référence.
-- [ ] Comparer Compatibility et Mobile avec une scène de test représentative.
+- [x] Comparer Compatibility et Mobile avec une scène de test représentative : fait le 2026-12-24, en rendu logiciel (Xvfb, llvmpipe pour Compatibility en OpenGL 4.5, lavapipe pour Mobile en Vulkan 1.4) sur la scène du jeu actuel (carte 2D, texte, PNJ errants) : les deux renderers affichent la scène sans aucune erreur de rendu et avec le même résultat visible. Reste ouvert pour le choix final : GPU réel et scène 3D (conséquence de P3 inchangée).
 - [ ] Prototyper l'export Android C# et consigner les limites.
 - [ ] Mesurer CPU, RAM, VRAM, temps de chargement et FPS.
 - [ ] Mettre en place les workflows CI et les protections de branches.
@@ -68,4 +68,5 @@ Le projet vise une simulation riche, extensible et multiplateforme, tout en deva
 ## Historique
 
 - 2026-12-22 : P1 à P8 validées par le porteur du projet.
+- 2026-12-24 : comparaison Compatibility/Mobile exécutée en rendu logiciel sous Xvfb sur la scène 2D actuelle : rendu identique des deux côtés, zéro erreur de rendu, une seule erreur audio bénigne (aucune carte son dans la bac). La configuration par défaut reste `gl_compatibility` pour le bureau et le mobile ; le arbitrage final se fera sur GPU réel avec la scène 3D.
 - 2026-12-22 : P7 modifiée par décision du porteur du projet. Elle prévoyait une branche `develop` pour l'intégration ; cette branche est supprimée, car aucune Pull Request n'y a jamais été fusionnée.
