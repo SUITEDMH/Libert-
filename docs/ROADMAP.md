@@ -30,7 +30,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 - [x] Prototype de chargement 2D vers une scène 3D : fait - le 2026-12-24, transition ARCH-001 §13 sous Xvfb (Entrée depuis le camp, Échap avec réconciliation de position), test Godot headless `--transition-test` vert, captures des vues 2D, 3D et retour 2D ; correctif du fond `Background` qui repeignait par-dessus la salle.
 - [x] Prototype de sauvegarde locale SQLite, testé sous Windows et Linux.
 - [ ] Prototype de tâches C# en arrière-plan.
-- [ ] Export Android expérimental.
+- [x] Export Android expérimental : fait - le 2026-12-24, export CLI headless d'un APK signé debug (`com.suitedmh.libert`, arm64-v8a, minSdk 24, target/compileSdk 36, 44 Mo) avec la publication .NET arm64 complète (`Libert.Host.dll`, bibliothèques du moteur, runtime `libmonosgen-2.0.so`), preset d'export et solution Godot versionnés, ETC2/ASTC et icône ajoutés ; limites consignées en ADR-0001.
 
 ## Phase 3 — Socle jouable
 
