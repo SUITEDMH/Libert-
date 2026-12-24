@@ -18,10 +18,12 @@ public partial class RoomView : Node3D
     private const float MoveSpeedUnitsPerSecond = 30f;
     private const float CubeHalfExtent = 0.6f;
     private const float StoneHalfExtent = 0.3f;
+    private const float NpcHalfExtent = 0.5f;
     private static readonly Vector3 CameraOffset = new(0f, 22f, 16f);
 
     private readonly ZoneBounds _bounds;
     private readonly WorldPosition _start;
+    private readonly List<MeshInstance3D> _npcMeshes = [];
     private MeshInstance3D? _cube;
     private MeshInstance3D? _stone;
     private Camera3D? _camera;
@@ -142,6 +144,33 @@ public partial class RoomView : Node3D
         if (_stone?.Mesh is BoxMesh mesh
             && mesh.Material is StandardMaterial3D material)
             material.AlbedoColor = color;
+    }
+
+    /// <summary>Mirrors the wandering NPCs: green boxes grown to match the
+    /// host list and moved to their whole world positions every frame, the
+    /// same contract as the stone.</summary>
+    public void SetNpcs(IReadOnlyList<WorldPosition> positions)
+    {
+        var created = 0;
+        while (_npcMeshes.Count < positions.Count)
+        {
+            var box = MakeBox(new Vector3(0.9f, 1f, 0.9f),
+                Vector3.Zero, new Color(0.45f, 0.85f, 0.55f));
+            AddChild(box);
+            _npcMeshes.Add(box);
+            created++;
+        }
+
+        if (created > 0)
+            GD.Print($"[Libert] pnj en 3D : {positions.Count} cubes");
+
+        for (var i = 0; i < _npcMeshes.Count; i++)
+        {
+            _npcMeshes[i].Visible = i < positions.Count;
+            if (i < positions.Count)
+                _npcMeshes[i].Position = new Vector3(
+                    positions[i].X, NpcHalfExtent, positions[i].Y);
+        }
     }
 
     /// <summary>Recolors the player cube from the shared appearance: the

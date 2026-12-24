@@ -655,6 +655,24 @@ public partial class Main : Control
             : null;
     }
 
+    /// <summary>Mirrors the wandering NPCs into the open room: green boxes
+    /// that follow their Location components, like the stone.</summary>
+    private void UpdateRoomNpcs()
+    {
+        if (_room is null || _store is null)
+            return;
+
+        var positions = new List<WorldPosition>(_npcs.Count);
+        foreach (var (id, _) in _npcs)
+        {
+            var location = _store.Get<Location>(id);
+            if (location.IsSuccess)
+                positions.Add(location.Value.Position);
+        }
+
+        _room.SetNpcs(positions);
+    }
+
     /// <summary>Logs where the stone is and whether it is carried.</summary>
     private void DumpStone(string moment)
     {
@@ -677,9 +695,11 @@ public partial class Main : Control
         if (_store is null)
             return;
 
+        // Three wanderers start inside the camp so the3D room shows them
+        // from its first frame; the two others roam the plain.
         var spots = new (long X, long Y)[]
         {
-            (60, 60), (70, 30), (30, 70), (80, 80), (25, 25)
+            (15, 15), (33, 18), (25, 25), (70, 30), (80, 80)
         };
         foreach (var (x, y) in spots)
         {
@@ -1164,6 +1184,7 @@ public partial class Main : Control
                     }
 
                     UpdateStoneState();
+                    UpdateRoomNpcs();
 
                     var needs = _store.Get<Needs>(_habitant);
                     var positionText = PositionSummary();
