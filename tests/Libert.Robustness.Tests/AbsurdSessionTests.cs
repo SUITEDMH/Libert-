@@ -101,7 +101,6 @@ public sealed class AbsurdSessionTests
         Assert.NotNull(world.Writer.Last);
         Assert.True((await world.Session.StopAsync()).IsSuccess);
         await world.RestoreFromLastCaptureAsync();
-        Assert.True((await world.Session.ResumeAsync()).IsSuccess);
         Assert.True(world.Session.Update(TimeSpan.FromSeconds(1)).IsSuccess);
         Assert.True(world.Store.Get<Needs>(id).IsSuccess);
     }
@@ -155,7 +154,6 @@ public sealed class AbsurdSessionTests
             Assert.Equal(
                 source.Store.Get<Needs>(id).Value,
                 target.Store.Get<Needs>(id).Value);
-            Assert.True((await target.Session.ResumeAsync()).IsSuccess);
             Assert.True(target.Session.Update(TimeSpan.FromSeconds(1)).IsSuccess);
         }
     }

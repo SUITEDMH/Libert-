@@ -101,21 +101,20 @@ public sealed class AbsurdWorldTests
     }
 
     [Fact]
-    public void Child_WithTheSameBoundsAsItsParent_IsAllowedByTheSubsetRule()
+    public void Child_WithTheSameBoundsAsItsParent_IsRefused()
     {
         var store = new EntityStore();
         var parent = Zones.Create(
             store, "parent", new ZoneBounds(0, 0, 10, 10));
         Assert.True(parent.IsSuccess);
 
-        // The documented rule is child inside parent (subset includes
-        // equality): an equal-bounds child is accepted. At returns the
-        // deepest zone containing the point, so the child wins over the
-        // parent; the first-created tie-break only applies at equal depth.
+        // An equal-bounds child would cover its parent entirely and hide
+        // it from At: the hierarchy is strictly smaller at every level.
         var child = Zones.Create(
             store, "child", new ZoneBounds(0, 0, 10, 10), parent.Value);
-        Assert.True(child.IsSuccess);
-        Assert.Equal(child.Value, Zones.At(
+        Assert.True(child.IsFailure);
+        Assert.Equal("world.child_equals_parent", child.Error?.Code);
+        Assert.Equal(parent.Value, Zones.At(
             store, new WorldPosition(5, 5)).Value);
     }
 

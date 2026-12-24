@@ -71,7 +71,6 @@ public sealed class SessionHealthRestoreTests
         Assert.Equal(new Needs(Needs.MaxValue, 0),
             restoredStore.Get<Needs>(id).Value);
 
-        Assert.True((await restored.ResumeAsync()).IsSuccess);
         Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
         Assert.Equal(77, restoredStore.Get<VitalAttributes>(id).Value.Health);
     }

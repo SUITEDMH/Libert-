@@ -82,7 +82,6 @@ public sealed class VolumeTests
 
         Assert.Equal(2_000, world.Store.Count);
         Assert.Equal(2_000, world.Store.With<Needs>().Length);
-        Assert.True((await world.Session.ResumeAsync()).IsSuccess);
         Assert.True(world.Session.Update(TimeSpan.FromSeconds(1)).IsSuccess);
     }
 

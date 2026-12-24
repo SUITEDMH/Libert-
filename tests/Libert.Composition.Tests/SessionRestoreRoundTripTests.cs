@@ -65,12 +65,11 @@ public sealed class SessionRestoreRoundTripTests
         Assert.True((await restored.InitializeRestoredAsync(restoredCapture)).IsSuccess);
 
         // The saved state is applied, and no time passed while the game was closed.
-        Assert.Equal(SessionState.Paused, restored.State);
+        Assert.Equal(SessionState.Running, restored.State);
         Assert.Equal(2, restoredSystem.Count);
         Assert.Equal(capture.Instant, restored.Clock.CurrentInstant);
         Assert.Equal(capture.LastCompletedTickIndex, restored.LastCompletedTickIndex);
 
-        Assert.True((await restored.ResumeAsync()).IsSuccess);
         Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
 
         Assert.Equal(3, restoredSystem.Count);
@@ -136,7 +135,7 @@ public sealed class SessionRestoreRoundTripTests
             randomness: restoredRandomness);
         Assert.True((await restored.InitializeRestoredAsync(restoredCapture)).IsSuccess);
 
-        Assert.Equal(SessionState.Paused, restored.State);
+        Assert.Equal(SessionState.Running, restored.State);
         Assert.Equal(42ul, restoredRandomness.SessionSeed);
         Assert.Equal(2, restoredEntitySystem.Store.Count);
         var identity = restoredEntitySystem.Store

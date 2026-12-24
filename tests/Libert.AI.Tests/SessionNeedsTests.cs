@@ -61,7 +61,6 @@ public sealed class SessionNeedsTests
         // Nothing moved while the game was closed.
         Assert.Equal(new Needs(2, 98), restoredStore.Get<Needs>(id).Value);
 
-        Assert.True((await restored.ResumeAsync()).IsSuccess);
         Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
         Assert.Equal(new Needs(3, 97), restoredStore.Get<Needs>(id).Value);
     }

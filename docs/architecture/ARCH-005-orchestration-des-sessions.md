@@ -254,7 +254,7 @@ Aucune progression de simulation n'est permise pendant cette phase. En cas d'éc
 1. Initialiser ou réhydrater les systèmes dans l'ordre de dépendance prévu par leur contrat de restauration.
 2. Vérifier que chaque système a accepté son état.
 3. Réactiver le dispatcher et les services nécessaires sans republier les événements historiques comme s'ils étaient nouveaux.
-4. Passer la session à l'état Paused ou à un état prêt à reprendre ; la reprise effective est une décision explicite de l'hôte.
+4. Passer la session à l'état Running en une seule transition, à la fin des vérifications : la session restaurée est immédiatement exécutable et reprend là où la capture l'a figée, sans reprise explicite de l'hôte.
 5. N'autoriser les ticks qu'après validation complète.
 
 La restauration exacte n'est garantie que pour les systèmes qui implémentent un contrat versionné de capture/restauration et dont les dépendances sont compatibles. Toute promesse de reproductibilité inter-version exige également un algorithme aléatoire versionné et des contenus compatibles.
