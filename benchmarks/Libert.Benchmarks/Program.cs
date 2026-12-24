@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using Libert.AI;
 using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Time;
 using Libert.Simulation.Entities;
+using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Systems;
 using Libert.World;
@@ -30,6 +32,7 @@ internal static class Program
         CaptureBenchmarks();
         SchedulerBenchmarks();
         ZonesBenchmarks();
+        LocomotionBenchmarks();
     }
 
     private static void StoreBenchmarks()
@@ -197,6 +200,58 @@ internal static class Program
         }
 
         Console.WriteLine();
+    }
+
+    private static void LocomotionBenchmarks()
+    {
+        Console.WriteLine("ai.wander (one Execute across N walkers, per walker)");
+        foreach (var count in new[] { 100, 1_000, 10_000 })
+        {
+            var store = BuildWalkers(count, out var system, out var context);
+
+            Report($"  Execute                    N={count,6}",
+                MedianOf(30, 5, () =>
+                {
+                    var result = system.Execute(context);
+                    if (result.Status != SystemExecutionStatus.Completed)
+                        throw new InvalidOperationException(
+                            $"walk failed: {result.Error?.Code}");
+                }), count);
+        }
+
+        Console.WriteLine();
+    }
+
+    /// <summary>
+    /// One zone and N walkers on the diagonal toward the far corner, built
+    /// outside the timing. Repeated runs walk them in, redraw their targets
+    /// and keep them moving, so the measured work stays representative.
+    /// </summary>
+    private static WanderSystem BuildWalkers(
+        int count, out WanderSystem system, out SimulationStepContext context)
+    {
+        var store = new EntityStore();
+        _ = Zones.Create(store, "plain",
+            new ZoneBounds(0, 0, 10_000, 10_000)).Value;
+        var randomness = new SimulationRandomness(42);
+        randomness.StartSession();
+        for (var index = 0; index < count; index++)
+        {
+            var position = new WorldPosition(
+                index % 9_973, (index * 7) % 9_973);
+            var id = store.Create().Value;
+            _ = store.Set(id, new Location(position));
+            _ = store.Set(id, new Walker(
+                new WorldPosition(10_000 - position.X,
+                    10_000 - position.Y),
+                SpeedPerSecond: 10, CarryUnitTicks: 0));
+        }
+
+        context = new SimulationStepContext(SessionId.New(), 0,
+            new SimulationInstant(0),
+            new SimulationDuration(TimeSpan.TicksPerSecond));
+        system = new WanderSystem(store, randomness);
+        return system;
     }
 
     private static EntityStore BuildStore(int count, out List<EntityId> ids)
