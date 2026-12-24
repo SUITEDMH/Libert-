@@ -51,6 +51,7 @@ dotnet run --project benchmarks/Libert.Benchmarks -c Release
 |---|---|---|
 | Une mise à jour hôte (`Update`) | **4 ms** de travail max (`SimulationLoopOptions.MaxUpdateDuration` par défaut) | Dans le code depuis l'orchestration des sessions (ARCH-005) |
 | Surcoût de l'ordonnanceur par tick | ≈ 7 µs mesurés à 10–50 systèmes — **< 0,2 %** du budget de mise à jour | Mesure §5 |
+| Un tick avec 1 000 PNJ errants (`ai.wander`) | **0,7 ms**, soit ~17 % du budget de mise à jour | Mesure §5 (SES-024) |
 | Tick qui dépasse le budget | Priorité donnée aux systèmes ; le temps restant reste en attente, aucun tick n'est sauté | Comportement existant |
 
 ### 3.2 Populations cibles (preiers jalons)
@@ -116,6 +117,15 @@ Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, m�
 |---|---|---|
 | `Zones.At(un point)` | 19,5 µs | 168 µs |
 | `Zones.Create` (contrôle de chevauchement) | 20,7 µs | 101 µs |
+
+### Locomotion des PNJ : `ai.wander`, une exécution (SES-024)
+
+| | N=100 | N=1 000 | N=10 000 |
+|---|---|---|---|
+| `Execute` (un tick complet) | 0,059 ms | 0,70 ms | 4,25 ms |
+| `Execute` (par PNJ) | 0,59 µs | 0,70 µs | 0,43 µs |
+
+Le budget d'une mise à jour hôte reste 4 ms : à la cible de 1 000 entités (§3.2), l'errance prend environ 17 % de ce budget. À 10 000 PNJ elle le dépasse seule : au-delà de la cible, chantier de la Phase 5 comme le reste des grandes populations.
 
 ## 6. Ce que ce document ne fait pas
 
