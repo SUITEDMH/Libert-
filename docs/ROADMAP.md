@@ -54,4 +54,4 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 - [ ] Éditeur de contenu interne.
 - [ ] Systèmes sociaux, politiques et économiques avancés.
 - [ ] Univers et époques supplémentaires.
-- [ ] Optimisations et adaptation aux plateformes.
+- [ ] Optimisations et adaptation aux plateformes : dont le chargement à la demande, principe du porteur (ne charger et ne simuler que ce qui est visible autour du joueur, cf. ARCH-007 §3.3).
