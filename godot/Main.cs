@@ -34,7 +34,10 @@ public partial class Main : Control
     private EntityStore? _store;
     private EntityId _habitant;
     private readonly List<(EntityId Id, ColorRect Visual)> _npcs = [];
+    private readonly List<Control> _overlays = [];
+    private RoomView? _room;
     private Label? _status;
+    private ColorRect? _background;
     private ColorRect? _player;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
@@ -43,6 +46,15 @@ public partial class Main : Control
     // and the inhabitant would never move at 30 units per second.
     private Vector2 _moveFraction = Vector2.Zero;
     private readonly List<string> _log = [];
+    private EntityId _campZone;
+    private bool _enterWasDown;
+    private bool _escapeWasDown;
+    private string? _noticeText;
+    private ulong _noticeExpiresMs;
+    private long? _testEnterAtTick;
+    private long? _testExitAtTick;
+    private bool _testEntered;
+    private bool _testExited;
 
     public override void _Ready()
     {
@@ -67,6 +79,11 @@ public partial class Main : Control
         // stale and Godot has not rebuilt it.
         _status.Text = "Script chargé - démarrage…";
 
+        // The scene's fullscreen backdrop: it must leave with the 2D views
+        // or it repaints over the 3D room on every frame (ARCH-001 §13
+        // step 4 hides the views, it never destroys them).
+        _background = GetNodeOrNull<ColorRect>("Background");
+
         // Placeholder for the playable inhabitant (CHAR-001 will replace it
         // once exported). It is drawn on top of the zone overlays.
         _player = new ColorRect
@@ -86,6 +103,18 @@ public partial class Main : Control
     {
         try
         {
+            // Headless test hook: --transition-test walks both directions
+            // of the transition through the same methods as the keys.
+            foreach (var argument in OS.GetCmdlineUserArgs())
+            {
+                if (argument == "--transition-test")
+                {
+                    _testEnterAtTick = 2;
+                    _testExitAtTick = 4;
+                    Log("hook de test : entrée de la salle au tick 2, sortie au tick 4");
+                }
+            }
+
             _store = new EntityStore();
             var codecs = new ComponentCodecRegistry();
             if (!codecs.Register(new NeedsCodec()).IsSuccess
@@ -131,6 +160,7 @@ public partial class Main : Control
             if (!camp.IsSuccess)
                 throw new InvalidOperationException(
                     $"Création du camp impossible : {camp.Error?.Code} - {camp.Error?.Message}");
+            _campZone = camp.Value;
 
             var placed = _store.Set(_habitant, new Location(new WorldPosition(20, 20)));
             if (!placed.IsSuccess)
@@ -188,6 +218,7 @@ public partial class Main : Control
                     : new Color(0.45f, 0.55f, 0.35f, 0.55f),
                 MouseFilter = MouseFilterEnum.Ignore
             };
+            _overlays.Add(overlay);
             AddChild(overlay);
         }
 
@@ -243,6 +274,142 @@ public partial class Main : Control
         }
 
         Log($"{spots.Length} PNJ en errance ajoutés");
+    }
+
+    /// <summary>Shows a line under the status for a moment.</summary>
+    private void SetNotice(string text)
+    {
+        _noticeText = text;
+        _noticeExpiresMs = Time.GetTicksMsec() + 2_500;
+    }
+
+    /// <summary>
+    /// ARCH-001 §13 steps 1 to 5: check the prerequisites (the player must
+    /// stand in the camp), keep the session running, build the room at the
+    /// zone's size, hide the 2D views and hand the frame to the room. The
+    /// 2D views are hidden, never destroyed.
+    /// </summary>
+    private void TryEnterRoom()
+    {
+        if (_room is not null || _store is null || _session is null)
+            return;
+
+        var location = _store.Get<Location>(_habitant);
+        if (!location.IsSuccess)
+        {
+            SetNotice($"Position illisible : {location.Error?.Code}");
+            return;
+        }
+
+        var zone = Zones.At(_store, location.Value.Position);
+        if (zone.IsFailure || zone.Value != _campZone)
+        {
+            Log("transition refusée : le joueur n'est pas dans le camp");
+            SetNotice("La salle 3D s'ouvre depuis le camp.");
+            return;
+        }
+
+        var bounds = _store.Get<Zone>(_campZone);
+        if (bounds.IsFailure)
+        {
+            SetNotice($"Camp illisible : {bounds.Error?.Code}");
+            return;
+        }
+
+        var area = bounds.Value.Bounds;
+        _room = new RoomView(area, location.Value.Position);
+        GetTree().Root.AddChild(_room);
+        Hide2D();
+        _moveFraction = Vector2.Zero;
+        Log($"transition vers 3D : salle du camp à "
+            + $"({location.Value.Position.X}, {location.Value.Position.Y})");
+        Log($"salle 3D construite : sol "
+            + $"{area.MaxX - area.MinX + 1}x{area.MaxY - area.MinY + 1} unités");
+    }
+
+    /// <summary>
+    /// ARCH-001 §13 step 6: the cube's whole-unit position goes back to the
+    /// owner module, then the 2D views return. A refused write is logged and
+    /// shown, but never traps the player inside the room.
+    /// </summary>
+    private void ExitRoom()
+    {
+        if (_room is null || _store is null)
+            return;
+
+        var reconciled = _room.GetWorldPosition();
+        var stored = _store.Set(_habitant, new Location(reconciled));
+        if (stored.IsSuccess)
+        {
+            Log($"retour vers 2D : position réconciliée "
+                + $"({reconciled.X}, {reconciled.Y})");
+        }
+        else
+        {
+            Log($"retour vers 2D : réconciliation refusée : {stored.Error?.Code}");
+            SetNotice($"Réconciliation refusée : {stored.Error?.Code}");
+        }
+
+        _room.QueueFree();
+        _room = null;
+        Show2D();
+        _moveFraction = Vector2.Zero;
+        UpdatePlayerVisual();
+    }
+
+    /// <summary>
+    /// Mode switches: Enter enters the room (edge-triggered so a held key
+    /// cannot loop), Escape leaves it. The --transition-test hook does the
+    /// same through the same methods, one attempt each, so a headless run
+    /// covers both directions without synthetic key events.
+    /// </summary>
+    private void PollRoomSwitch()
+    {
+        var enterDown = Input.IsPhysicalKeyPressed(Key.Enter)
+            || Input.IsPhysicalKeyPressed(Key.KpEnter);
+        if (enterDown && !_enterWasDown && _room is null)
+            TryEnterRoom();
+        _enterWasDown = enterDown;
+
+        var escapeDown = Input.IsPhysicalKeyPressed(Key.Escape);
+        if (escapeDown && !_escapeWasDown && _room is not null)
+            ExitRoom();
+        _escapeWasDown = escapeDown;
+
+        if (_session?.LastCompletedTickIndex is not { } tick)
+            return;
+
+        if (_testEnterAtTick is { } enterAt && !_testEntered && tick >= enterAt)
+        {
+            _testEntered = true;
+            TryEnterRoom();
+        }
+
+        if (_testExitAtTick is { } exitAt && !_testExited && tick >= exitAt)
+        {
+            _testExited = true;
+            ExitRoom();
+        }
+    }
+
+    private void Hide2D()
+    {
+        _background?.Hide();
+        foreach (var overlay in _overlays)
+            overlay.Hide();
+        foreach (var (_, visual) in _npcs)
+            visual.Hide();
+        _player?.Hide();
+    }
+
+    private void Show2D()
+    {
+        _background?.Show();
+        foreach (var overlay in _overlays)
+            overlay.Show();
+        foreach (var (_, visual) in _npcs)
+            visual.Show();
+        _player?.Show();
     }
 
     /// <summary>The view only mirrors the Location components.</summary>
@@ -390,8 +557,12 @@ public partial class Main : Control
                 Log($"premier tick exécuté (index {_session.LastCompletedTickIndex})");
             }
 
-            MovePlayer(delta);
-            UpdateNpcVisuals();
+            PollRoomSwitch();
+            if (_room is null)
+            {
+                MovePlayer(delta);
+                UpdateNpcVisuals();
+            }
 
             var needs = _store.Get<Needs>(_habitant);
             var positionText = PositionSummary();
@@ -406,7 +577,13 @@ public partial class Main : Control
                 + "\n"
                 + positionText
                 + $"\nPNJ en errance : {_npcs.Count}"
-                + "\nDéplacement : ZQSD / WASD / flèches";
+                + "\nDéplacement : ZQSD / WASD / flèches"
+                + (_room is not null
+                    ? " - Échap : sortie 3D"
+                    : " - Entrée : salle 3D du camp")
+                + (Time.GetTicksMsec() < _noticeExpiresMs && _noticeText is not null
+                    ? $"\n{_noticeText}"
+                    : string.Empty);
         }
         catch (Exception exception)
         {

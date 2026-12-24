@@ -27,7 +27,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 - [x] Projet Godot 4.8 .NET minimal : fait — `godot/` : `project.godot`, `Libert.Host.csproj` (Godot.NET.Sdk 4.8.0), scène `main.tscn` hébergeant la boucle de session avec affichage tick/horloge/besoins ; validé headless le 2026-12-23 (session initialisée, premier tick exécuté).
 - [x] Vérification .NET 10 et compilation reproductible : `global.json` et CI sous Windows et Linux.
 - [x] Test renderer Compatibility / Mobile : fait - le 2026-12-24 sous Xvfb en rendu logiciel, les deux renderers de Godot 4.8 affichent la scène actuelle sans erreur : Compatibility (OpenGL 4.5, llvmpipe) et Mobile (Vulkan 1.4, lavapipe), carte, texte et PNJ errants identiques à l'écran ; configuration par défaut inchangée (`gl_compatibility`), arbitrage final sur GPU réel avec la scène 3D (ADR-0001 P3).
-- [ ] Prototype de chargement 2D vers une scène 3D.
+- [x] Prototype de chargement 2D vers une scène 3D : fait - le 2026-12-24, transition ARCH-001 §13 sous Xvfb (Entrée depuis le camp, Échap avec réconciliation de position), test Godot headless `--transition-test` vert, captures des vues 2D, 3D et retour 2D ; correctif du fond `Background` qui repeignait par-dessus la salle.
 - [x] Prototype de sauvegarde locale SQLite, testé sous Windows et Linux.
 - [ ] Prototype de tâches C# en arrière-plan.
 - [ ] Export Android expérimental.
