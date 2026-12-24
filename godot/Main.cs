@@ -6,23 +6,40 @@ using Libert.Simulation.Entities;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Sessions;
 using Libert.Simulation.Systems;
+using Libert.World;
 
 namespace Libert.Host;
 
 /// <summary>
 /// Minimal Godot host: starts a Libert session, feeds it wall-clock time every
-/// frame, and shows the live tick and one inhabitant's needs on screen.
+/// frame, shows the first 2D map (world zones from Libert.World) and lets the
+/// player move one inhabitant with the keyboard. The inhabitant's position
+/// lives in the engine as a Location component, not in the view.
 /// Every step is journaled to user://libert-host.log so a black screen can be
 /// diagnosed from the log alone.
 /// </summary>
 public partial class Main : Control
 {
+    // First map: world units 0..100 on both axes, drawn at 6 pixels per unit
+    // below the status label. Conversions stay in this view; the engine only
+    // knows WorldPosition (ARCH-001 §10).
+    private static readonly Vector2 MapOrigin = new(16, 120);
+    private const float PixelsPerUnit = 6f;
+    private const float PlayerSpeedUnitsPerSecond = 30f;
+    private const long WorldMin = 0;
+    private const long WorldMax = 100;
+
     private SessionCoordinator? _session;
     private EntityStore? _store;
     private EntityId _habitant;
     private Label? _status;
+    private ColorRect? _player;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
+    // Sub-unit movement not yet converted to whole world units. WorldPosition
+    // is integral, so without this accumulator each frame would round to 0
+    // and the inhabitant would never move at 30 units per second.
+    private Vector2 _moveFraction = Vector2.Zero;
     private readonly List<string> _log = [];
 
     public override void _Ready()
@@ -47,6 +64,18 @@ public partial class Main : Control
         // script ran. If the scene default is still shown, the assembly is
         // stale and Godot has not rebuilt it.
         _status.Text = "Script chargé - démarrage…";
+
+        // Placeholder for the playable inhabitant (CHAR-001 will replace it
+        // once exported). It is drawn on top of the zone overlays.
+        _player = new ColorRect
+        {
+            Size = new Vector2(18, 18),
+            Color = new Color(1f, 0.65f, 0.2f, 1f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        AddChild(_player);
+        _player.Hide();
+
         Log("hôte démarré");
         _ = InitializeAsync();
     }
@@ -57,8 +86,10 @@ public partial class Main : Control
         {
             _store = new EntityStore();
             var codecs = new ComponentCodecRegistry();
-            if (!codecs.Register(new NeedsCodec()).IsSuccess)
-                throw new InvalidOperationException("Enregistrement du codec des besoins impossible");
+            if (!codecs.Register(new NeedsCodec()).IsSuccess
+                || !codecs.Register(new LocationCodec()).IsSuccess
+                || !codecs.Register(new ZoneCodec()).IsSuccess)
+                throw new InvalidOperationException("Enregistrement des codecs impossible");
 
             var scheduler = new SimulationScheduler();
             if (!scheduler.Register(new EntityStoreSystem(_store, codecs)).IsSuccess
@@ -83,6 +114,26 @@ public partial class Main : Control
                 throw new InvalidOperationException(
                     $"Équipement de l'habitant impossible : {equipped.Error?.Code} - {equipped.Error?.Message}");
 
+            // First map: one plain and a camp nested inside it. Zones are
+            // engine entities, created through Libert.World, not hard-coded
+            // rectangles in the view.
+            var plain = Zones.Create(_store, "plaine", new ZoneBounds(WorldMin, WorldMin, WorldMax, WorldMax));
+            if (!plain.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création de la zone impossible : {plain.Error?.Code} - {plain.Error?.Message}");
+            var camp = Zones.Create(_store, "camp", new ZoneBounds(10, 10, 40, 40), plain.Value);
+            if (!camp.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création du camp impossible : {camp.Error?.Code} - {camp.Error?.Message}");
+
+            var placed = _store.Set(_habitant, new Location(new WorldPosition(20, 20)));
+            if (!placed.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Placement de l'habitant impossible : {placed.Error?.Code} - {placed.Error?.Message}");
+
+            DrawMap();
+            _player?.Show();
+
             Log($"session {_session.Id} initialisée - tick 0");
         }
         catch (Exception exception)
@@ -92,6 +143,136 @@ public partial class Main : Control
             _session = null;
             _status!.Text = $"Échec du démarrage :\n{exception.Message}";
         }
+    }
+
+    /// <summary>Draws one overlay per zone, deepest last, then the player.</summary>
+    private void DrawMap()
+    {
+        if (_store is null)
+            return;
+
+        foreach (var id in _store.With<Zone>())
+        {
+            var zone = _store.Get<Zone>(id);
+            if (!zone.IsSuccess)
+                continue;
+
+            var bounds = zone.Value.Bounds;
+            var ancestors = Zones.Ancestors(_store, id);
+            var depth = ancestors.IsSuccess ? ancestors.Value.Length : 0;
+            var overlay = new ColorRect
+            {
+                Position = MapOrigin + new Vector2(
+                    bounds.MinX * PixelsPerUnit, bounds.MinY * PixelsPerUnit),
+                Size = new Vector2(
+                    (bounds.MaxX - bounds.MinX + 1) * PixelsPerUnit,
+                    (bounds.MaxY - bounds.MinY + 1) * PixelsPerUnit),
+                Color = depth == 0
+                    ? new Color(0.25f, 0.35f, 0.45f, 0.35f)
+                    : new Color(0.45f, 0.55f, 0.35f, 0.55f),
+                MouseFilter = MouseFilterEnum.Ignore
+            };
+            AddChild(overlay);
+        }
+
+        // Zone overlays added after the player would cover it; keep it on top.
+        if (_player is not null)
+        {
+            RemoveChild(_player);
+            AddChild(_player);
+        }
+
+        UpdatePlayerVisual();
+    }
+
+    /// <summary>
+    /// Moves the inhabitant from physical keys (WASD and arrows, plus ZQSD on
+    /// AZERTY layouts) and stores the new position in the engine. The view
+    /// only mirrors the Location component.
+    /// </summary>
+    private void MovePlayer(double delta)
+    {
+        if (_store is null || _player is null)
+            return;
+
+        var location = _store.Get<Location>(_habitant);
+        if (!location.IsSuccess)
+            return;
+
+        var x = 0;
+        if (Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Q)
+            || Input.IsPhysicalKeyPressed(Key.Left))
+            x -= 1;
+        if (Input.IsPhysicalKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.Right))
+            x += 1;
+        var y = 0;
+        if (Input.IsPhysicalKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.Z)
+            || Input.IsPhysicalKeyPressed(Key.Up))
+            y -= 1;
+        if (Input.IsPhysicalKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.Down))
+            y += 1;
+        if (x == 0 && y == 0)
+            return;
+
+        var length = Mathf.Sqrt(x * x + y * y);
+        _moveFraction += new Vector2(x, y) / length
+            * (PlayerSpeedUnitsPerSecond * (float)delta);
+
+        var position = location.Value.Position;
+        var next = new WorldPosition(
+            ClampWorld(position.X + (long)Math.Truncate(_moveFraction.X)),
+            ClampWorld(position.Y + (long)Math.Truncate(_moveFraction.Y)));
+        _moveFraction.X -= (float)Math.Truncate(_moveFraction.X);
+        _moveFraction.Y -= (float)Math.Truncate(_moveFraction.Y);
+        if (next == position)
+        {
+            UpdatePlayerVisual();
+            return;
+        }
+
+        if (_store.Set(_habitant, new Location(next)).IsSuccess)
+            UpdatePlayerVisual();
+    }
+
+    private void UpdatePlayerVisual()
+    {
+        if (_store is null || _player is null)
+            return;
+
+        var location = _store.Get<Location>(_habitant);
+        if (!location.IsSuccess)
+            return;
+
+        _player.Position = MapOrigin
+            + new Vector2(
+                (location.Value.Position.X + _moveFraction.X) * PixelsPerUnit,
+                (location.Value.Position.Y + _moveFraction.Y) * PixelsPerUnit)
+            - _player.Size / 2;
+    }
+
+    private static long ClampWorld(long value)
+        => value < WorldMin ? WorldMin : value > WorldMax ? WorldMax : value;
+
+    private string PositionSummary()
+    {
+        if (_store is null)
+            return "Position inconnue";
+
+        var location = _store.Get<Location>(_habitant);
+        if (!location.IsSuccess)
+            return $"Position illisible : {location.Error?.Code}";
+
+        var position = location.Value.Position;
+        var zone = Zones.At(_store, position);
+        var zoneName = "hors zone";
+        if (zone.IsSuccess)
+        {
+            var zoneData = _store.Get<Zone>(zone.Value);
+            if (zoneData.IsSuccess)
+                zoneName = zoneData.Value.Name;
+        }
+
+        return $"Position : ({position.X}, {position.Y}) - zone : {zoneName}";
     }
 
     public override void _Process(double delta)
@@ -130,7 +311,10 @@ public partial class Main : Control
                 Log($"premier tick exécuté (index {_session.LastCompletedTickIndex})");
             }
 
+            MovePlayer(delta);
+
             var needs = _store.Get<Needs>(_habitant);
+            var positionText = PositionSummary();
             _status.Text =
                 "Libert - hôte Godot\n"
                 + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "-"}\n"
@@ -138,7 +322,10 @@ public partial class Main : Control
                 + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
                 + (needs.IsSuccess
                     ? $"Habitant - faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
-                    : $"Lecture des besoins impossible : {needs.Error?.Code}");
+                    : $"Lecture des besoins impossible : {needs.Error?.Code}")
+                + "\n"
+                + positionText
+                + "\nDéplacement : ZQSD / WASD / flèches";
         }
         catch (Exception exception)
         {

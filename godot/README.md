@@ -8,6 +8,10 @@ Projet Godot **4.8 .NET** qui héberge le moteur Libert : une session démarre a
 2. *Import* → sélectionner **ce dossier** (`godot/`) comme projet.
 3. **F5** (Play) : le label « Libert - hôte Godot » apparaît, le tick s'incrémente (~1 par seconde), la faim de l'habitant monte.
 
+## Première carte 2D
+
+La fenêtre affiche les zones créées par `Libert.World` (plaine 0..100, camp 10..40) et un habitant jouable (rectangle orange, à remplacer par CHAR-001 une fois exporté). Déplacement au clavier : **ZQSD, WASD ou flèches**. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
+
 Première ouverture : l'éditeur construit la solution C# automatiquement (ou `Build → Build Solution`).
 
 ## Architecture
