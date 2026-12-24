@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Libert.Core/Libert.Core.csproj" />
+    <ProjectReference Include="../../src/Libert.Content/Libert.Content.csproj" />
     <ProjectReference Include="../../src/Libert.Simulation/Libert.Simulation.csproj" />
     <ProjectReference Include="../../src/Libert.AI/Libert.AI.csproj" />
     <ProjectReference Include="../../src/Libert.Characters/Libert.Characters.csproj" />

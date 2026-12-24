@@ -214,6 +214,35 @@ public sealed class WanderSystemTests
         }
     }
 
+    [Fact]
+    public void Execute_ATargetInsideTheWater_IsNeverEntered()
+    {
+        var store = new EntityStore();
+        var plain = Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 100, 100)).Value;
+        var waterBounds = new ZoneBounds(10, 0, 12, 10);
+        Assert.True(Zones.Create(store, "eau", waterBounds, plain,
+            blocksMovement: true).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(new WorldPosition(0, 0)))
+            .IsSuccess);
+        // The goal itself sits in the water: the walker must bounce at the
+        // bank and re-target instead of drowning on the way there.
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(11, 5), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(7));
+
+        for (var tick = 0; tick < 16; tick++)
+        {
+            Assert.Equal(SystemExecutionStatus.Completed,
+                system.Execute(Step(tick: tick)).Status);
+            var position = store.Get<Location>(id).Value.Position;
+            Assert.False(waterBounds.Contains(position),
+                $"walker entered the water at ({position.X}, {position.Y})");
+        }
+    }
+
     private static SimulationRandomness StartedRandomness(ulong seed)
     {
         var randomness = new SimulationRandomness(seed);
