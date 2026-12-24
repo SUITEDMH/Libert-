@@ -103,25 +103,14 @@ public sealed class WanderSystem : ISimulationSystem
                 if (walked.IsFailure)
                     return SystemExecutionResult.Failed(walked.Error!);
 
-                if (walked.Value.Position != position)
+                var blocked = walked.Value.Position == position
+                    ? Result<bool>.Success(false)
+                    : Zones.IsBlocked(_store, walked.Value.Position);
+                if (blocked.IsFailure || blocked.Value)
                 {
-                    var moved = _store.Set(
-                        id, new Location(walked.Value.Position));
-                    if (moved.IsFailure)
-                        return SystemExecutionResult.Failed(moved.Error!);
-                    position = walked.Value.Position;
-                }
-
-                if (walked.Value.Carry != carry)
-                {
-                    carry = walked.Value.Carry;
-                    walkerChanged = true;
-                }
-
-                // Landed exactly on the goal: draw the next one now, so no
-                // run is spent standing still on purpose.
-                if (walked.Value.Arrived)
-                {
+                    // A step into a collision zone (or an unreadable
+                    // hierarchy) never lands: the walker stays where it
+                    // stands and draws another goal instead of entering.
                     var drawn = DrawTarget(random, position);
                     if (drawn.IsFailure)
                     {
@@ -133,6 +122,41 @@ public sealed class WanderSystem : ISimulationSystem
                         target = drawn.Value;
                         carry = 0;
                         walkerChanged = true;
+                    }
+                }
+                else
+                {
+                    if (walked.Value.Position != position)
+                    {
+                        var moved = _store.Set(
+                            id, new Location(walked.Value.Position));
+                        if (moved.IsFailure)
+                            return SystemExecutionResult.Failed(moved.Error!);
+                        position = walked.Value.Position;
+                    }
+
+                    if (walked.Value.Carry != carry)
+                    {
+                        carry = walked.Value.Carry;
+                        walkerChanged = true;
+                    }
+
+                    // Landed exactly on the goal: draw the next one now, so no
+                    // run is spent standing still on purpose.
+                    if (walked.Value.Arrived)
+                    {
+                        var drawn = DrawTarget(random, position);
+                        if (drawn.IsFailure)
+                        {
+                            if (drawn.Error?.Code != "world.no_zone")
+                                return SystemExecutionResult.Failed(drawn.Error!);
+                        }
+                        else
+                        {
+                            target = drawn.Value;
+                            carry = 0;
+                            walkerChanged = true;
+                        }
                     }
                 }
             }
