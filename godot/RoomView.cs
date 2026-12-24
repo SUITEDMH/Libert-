@@ -117,6 +117,15 @@ public partial class RoomView : Node3D
     /// zero and clamped to the zone, ready to be written back into the
     /// Location component by the host (ARCH-001 §13 step 6).
     /// </summary>
+    /// <summary>Recolors the player cube from the shared appearance: the
+    /// room shows the same outfit as the 2D square (one state, two views).</summary>
+    public void SetAvatarColor(Color color)
+    {
+        if (_cube?.Mesh is BoxMesh mesh
+            && mesh.Material is StandardMaterial3D material)
+            material.AlbedoColor = color;
+    }
+
     public WorldPosition GetWorldPosition()
     {
         if (_cube is null)

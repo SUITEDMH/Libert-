@@ -1,7 +1,9 @@
 using Godot;
 using Libert.AI;
+using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Time;
 using Libert.Simulation.Entities;
 using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
@@ -39,6 +41,17 @@ public partial class Main : Control
     private Label? _status;
     private ColorRect? _background;
     private ColorRect? _player;
+
+    // Shared player appearance (ROADMAP: personnage jouable et
+    // personnalisation partagée 2D/3D): one engine component, two views.
+    // The outfit list is a provisional host-side palette until the content
+    // system exists and brings the real feature definitions.
+    private const string PlayerName = "habitant";
+    private static readonly string[] Outfits = ["red", "blue", "green", "yellow"];
+    private static readonly ContentId OutfitFeature = ParseFeature("player.outfit");
+    private bool _customizeWasDown;
+    private bool _appearanceTest;
+    private bool _appearanceTestRan;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
     // Sub-unit movement not yet converted to whole world units. WorldPosition
@@ -124,6 +137,11 @@ public partial class Main : Control
                         () => _frameCount);
                     Log("hook de test : tâches C# en arrière-plan");
                 }
+                else if (argument == "--appearance-test")
+                {
+                    _appearanceTest = true;
+                    Log("hook de test : tenue du joueur et vues 2D/3D partagées");
+                }
             }
 
             _store = new EntityStore();
@@ -131,7 +149,10 @@ public partial class Main : Control
             if (!codecs.Register(new NeedsCodec()).IsSuccess
                 || !codecs.Register(new LocationCodec()).IsSuccess
                 || !codecs.Register(new ZoneCodec()).IsSuccess
-                || !codecs.Register(new WalkerCodec()).IsSuccess)
+                || !codecs.Register(new WalkerCodec()).IsSuccess
+                || !codecs.Register(new CharacterIdentityCodec()).IsSuccess
+                || !codecs.Register(new AppearanceCodec()).IsSuccess
+                || !codecs.Register(new VitalAttributesCodec()).IsSuccess)
                 throw new InvalidOperationException("Enregistrement des codecs impossible");
 
             var scheduler = new SimulationScheduler();
@@ -149,11 +170,11 @@ public partial class Main : Control
                 throw new InvalidOperationException(
                     $"Initialisation impossible : {initialized.Error?.Code} - {initialized.Error?.Message}");
 
-            var created = _store.Create();
+            var created = CharacterFactory.Create(
+                _store, PlayerName, new SimulationInstant(0));
             if (!created.IsSuccess)
                 throw new InvalidOperationException(
-                    $"Création de l'habitant impossible : {created.Error?.Code} - {created.Error?.Message}");
-
+                    $"Création du personnage impossible : {created.Error?.Code} - {created.Error?.Message}");
             _habitant = created.Value;
             var equipped = _store.Set(_habitant, Needs.Fresh);
             if (!equipped.IsSuccess)
@@ -178,6 +199,12 @@ public partial class Main : Control
                 throw new InvalidOperationException(
                     $"Placement de l'habitant impossible : {placed.Error?.Code} - {placed.Error?.Message}");
 
+            var dressed = Appearances.Set(
+                _store, _habitant, OutfitFeature, Outfits[0]);
+            if (!dressed.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Habillage de l'habitant impossible : {dressed.Error?.Code} - {dressed.Error?.Message}");
+
             DrawMap();
             SpawnNpcs();
 
@@ -190,6 +217,8 @@ public partial class Main : Control
             }
 
             _player?.Show();
+            ApplyPlayerAppearance();
+            Log($"personnage {PlayerName} : identité, tenue {OutfitLabel(CurrentOutfitIndex())} et vues 2D/3D prêtes");
 
             Log($"session {_session.Id} initialisée - tick 0");
         }
@@ -241,6 +270,122 @@ public partial class Main : Control
         }
 
         UpdatePlayerVisual();
+    }
+
+    /// <summary>Parses a provisional content key for the outfit feature.</summary>
+    private static ContentId ParseFeature(string raw)
+    {
+        if (!ContentId.TryParse(raw, out var parsed))
+            throw new InvalidOperationException($"Clé de contenu invalide : {raw}");
+        return parsed;
+    }
+
+    /// <summary>Palette hôte de la tenue: placeholder until the content
+    /// system brings the real feature definitions (ROADMAP phase 4).</summary>
+    private static Color OutfitColor(int index) => index switch
+    {
+        1 => new Color(0.25f, 0.45f, 0.9f, 1f),
+        2 => new Color(0.3f, 0.8f, 0.4f, 1f),
+        3 => new Color(0.95f, 0.82f, 0.25f, 1f),
+        _ => new Color(0.92f, 0.28f, 0.24f, 1f),
+    };
+
+    /// <summary>Libellé français de la tenue affiché dans le statut.</summary>
+    private static string OutfitLabel(int index) => index switch
+    {
+        1 => "bleu",
+        2 => "vert",
+        3 => "jaune",
+        _ => "rouge",
+    };
+
+    /// <summary>Current outfit index read back from the engine component:
+    /// the store, not a host field, stays the source of truth.</summary>
+    private int CurrentOutfitIndex()
+    {
+        if (_store is null)
+            return 0;
+        var features = Appearances.FeaturesOf(_store, _habitant);
+        if (features.IsSuccess)
+        {
+            foreach (var feature in features.Value)
+            {
+                if (feature.Feature != OutfitFeature)
+                    continue;
+                var index = Array.IndexOf(Outfits, feature.Value);
+                if (index >= 0)
+                    return index;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>Pushes the engine appearance to both views: the 2D square
+    /// and the 3D cube of the room, one state two renderings.</summary>
+    private void ApplyPlayerAppearance()
+    {
+        var color = OutfitColor(CurrentOutfitIndex());
+        if (_player is not null)
+            _player.Color = color;
+        if (_room is not null)
+        {
+            _room.SetAvatarColor(color);
+            Log($"tenue appliquée en 3D : {OutfitLabel(CurrentOutfitIndex())}");
+        }
+    }
+
+    /// <summary>Cycles the outfit through the palette: engine write first,
+    /// then both views follow the component.</summary>
+    private void CycleOutfit()
+    {
+        if (_store is null)
+            return;
+        var next = (CurrentOutfitIndex() + 1) % Outfits.Length;
+        var set = Appearances.Set(_store, _habitant, OutfitFeature, Outfits[next]);
+        if (set.IsFailure)
+        {
+            Log($"changement de tenue refusé : {set.Error?.Code}");
+            return;
+        }
+
+        ApplyPlayerAppearance();
+        Log($"tenue changée : {OutfitLabel(next)} (vues 2D et 3D)");
+    }
+
+    /// <summary>One status line for the player: identity plus current
+    /// outfit, read from the engine every time.</summary>
+    private string PlayerLine()
+        => $"Joueur : {PlayerName} - tenue {OutfitLabel(CurrentOutfitIndex())}";
+
+    /// <summary>Headless proof for --appearance-test: dump the features,
+    /// cycle the outfit twice, then open the room so the cube color has to
+    /// follow the same component.</summary>
+    private void RunAppearanceTest()
+    {
+        DumpFeatures("avant");
+        CycleOutfit();
+        CycleOutfit();
+        DumpFeatures("après deux changements");
+        TryEnterRoom();
+    }
+
+    /// <summary>Logs every recorded appearance feature of the player.</summary>
+    private void DumpFeatures(string moment)
+    {
+        if (_store is null)
+            return;
+        var features = Appearances.FeaturesOf(_store, _habitant);
+        if (features.IsFailure)
+        {
+            Log($"tenue ({moment}) illisible : {features.Error?.Code}");
+            return;
+        }
+
+        var parts = new List<string>();
+        foreach (var feature in features.Value)
+            parts.Add($"{feature.Feature.Value}={feature.Value}");
+        Log($"tenue ({moment}) : {(parts.Count > 0 ? string.Join(", ", parts) : "aucune")}");
     }
 
     /// <summary>
@@ -331,6 +476,7 @@ public partial class Main : Control
         _room = new RoomView(area, location.Value.Position);
         GetTree().Root.AddChild(_room);
         Hide2D();
+        ApplyPlayerAppearance();
         _moveFraction = Vector2.Zero;
         Log($"transition vers 3D : salle du camp à "
             + $"({location.Value.Position.X}, {location.Value.Position.Y})");
@@ -570,6 +716,20 @@ public partial class Main : Control
                     }
 
                     _taskProbe?.Advance();
+
+                    // Personalization key, edge-triggered and usable with
+                    // the room open so the 3D cube recolors live.
+                    var customizeDown = Input.IsPhysicalKeyPressed(Key.P);
+                    if (customizeDown && !_customizeWasDown)
+                        CycleOutfit();
+                    _customizeWasDown = customizeDown;
+
+                    if (_appearanceTest && !_appearanceTestRan)
+                    {
+                        _appearanceTestRan = true;
+                        RunAppearanceTest();
+                    }
+
                     if (_room is null)
                     {
                         MovePlayer(delta);
@@ -588,8 +748,10 @@ public partial class Main : Control
                             : $"Lecture des besoins impossible : {needs.Error?.Code}")
                         + "\n"
                         + positionText
+                        + $"\n{PlayerLine()}"
                         + $"\nPNJ en errance : {_npcs.Count}"
                         + "\nDéplacement : ZQSD / WASD / flèches"
+                        + " - P : changer la tenue"
                         + (_room is not null
                             ? " - Échap : sortie 3D"
                             : " - Entrée : salle 3D du camp")
@@ -609,6 +771,7 @@ public partial class Main : Control
                     + (_session.FailureReason is { } failure
                         ? $"\n{failure.Code} - {failure.Message}"
                         : string.Empty)
+                    + $"\n{PlayerLine()}"
                     + (_room is not null ? "\nÉchap : sortie 3D" : string.Empty)
                     + noticeLine;
             }
