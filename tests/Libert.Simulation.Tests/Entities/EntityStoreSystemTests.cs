@@ -102,6 +102,32 @@ public sealed class EntityStoreSystemTests
     }
 
     [Fact]
+    public void RawCapture_KeepsTheStateAtCaptureTimeWhenTheStoreMovesOn()
+    {
+        var (system, store, _) = NewSystem();
+        var first = store.Create().Value;
+        Assert.True(store.Add(first, new ProbeComponent(7)).IsSuccess);
+
+        var raw = system.CaptureRawState();
+        var atCapture = system.CaptureState();
+
+        // The store moves on after the raw copy was taken, as it would while a
+        // save is being encoded off the session lock (SES-022).
+        var second = store.Create().Value;
+        Assert.True(store.Add(second, new ProbeComponent(9)).IsSuccess);
+        Assert.True(store.Set(first, new ProbeComponent(1)).IsSuccess);
+
+        Assert.NotNull(raw);
+        Assert.NotNull(atCapture);
+        Assert.Equal(atCapture, system.EncodeState(raw!));
+
+        var (target, targetStore, _) = NewSystem();
+        Assert.True(target.RestoreState(system.EncodeState(raw!)).IsSuccess);
+        Assert.Equal([first], targetStore.All().ToArray());
+        Assert.Equal(7, targetStore.Get<ProbeComponent>(first).Value.Value);
+    }
+
+    [Fact]
     public void RestoreState_WithNullOnAnEmptyStore_Succeeds()
     {
         var (system, _, _) = NewSystem();
