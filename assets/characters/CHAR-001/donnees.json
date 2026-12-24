@@ -1,0 +1,3958 @@
+{
+  "version": 1,
+  "source": "CHAR-001_Atelier_Personnage.html",
+  "generated": "2026-12-24",
+  "sprite_format": "webp",
+  "entries": {
+    "denisovien-femme-ado": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/denisovien-femme-ado/cheveux_court_boucles.webp",
+          "bytes": 24664,
+          "sha256": "61879e53629799e9405a67ecae150a5d45baa6f214fe2125863351701fd39a4e"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/denisovien-femme-ado/cheveux_court_lisses.webp",
+          "bytes": 25076,
+          "sha256": "44ee75fd4c637110d1351f88f7e7e7205548ec7bef84d788f38ac8bef46e9d92"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/denisovien-femme-ado/cheveux_dos_boucles.webp",
+          "bytes": 36418,
+          "sha256": "51446007a6c7fd028cc9674f27dc83756e6d004ef5a0b1a28bbfaa20758fa5fc"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/denisovien-femme-ado/cheveux_dos_lisses.webp",
+          "bytes": 33082,
+          "sha256": "a3be1a1052d5f2077ff042f5b4407098378ca7192e0d10fb785b0176d950241b"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-femme-ado/cheveux_epaules_boucles.webp",
+          "bytes": 32348,
+          "sha256": "8408e666e730be9d6983e4f08be72eb38a7303e68bead2ddcad0252b48613a4d"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-femme-ado/cheveux_epaules_lisses.webp",
+          "bytes": 30740,
+          "sha256": "8d4852d8f17932a16ef3068a67e89f9cd3c4ef52b13b868ea546236761c19da5"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/denisovien-femme-ado/cheveux_taille_boucles.webp",
+          "bytes": 41872,
+          "sha256": "eefb2173e3e1a028e0f1cd24cf54fd5107ff16ba6a371a60222346429bf7eac3"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/denisovien-femme-ado/cheveux_taille_lisses.webp",
+          "bytes": 36858,
+          "sha256": "85313ca71e045622c2345b583f731bd3c93d213e773a090ef91d63c416fb2aea"
+        },
+        "collier": {
+          "file": "sprites/denisovien-femme-ado/collier.webp",
+          "bytes": 11776,
+          "sha256": "60ce9c3e22c401aacb09082fe2f08f77aecad1f696fc0704be98bca50623d54b"
+        },
+        "corps": {
+          "file": "sprites/denisovien-femme-ado/corps.webp",
+          "bytes": 59722,
+          "sha256": "91b992543adf032cc71d103ca775cc7711e489b2f254bcc2535b84af76065d06"
+        },
+        "haut_cape": {
+          "file": "sprites/denisovien-femme-ado/haut_cape.webp",
+          "bytes": 24790,
+          "sha256": "2d0fa9e5a25dbd241c2f5f1e86009daeaa46998d998f63a151fca6efef1a2b26"
+        },
+        "haut_epaule": {
+          "file": "sprites/denisovien-femme-ado/haut_epaule.webp",
+          "bytes": 22696,
+          "sha256": "df7ff9106c257c7a8416da20007b7f99a7cf8565fcf23c85c0199434bf5ddc97"
+        },
+        "haut_poitrine": {
+          "file": "sprites/denisovien-femme-ado/haut_poitrine.webp",
+          "bytes": 18712,
+          "sha256": "f5e1707b178be6ecc178fbdd34a9cbfd3130ba1bf62912e4102b11f96c58ede3"
+        },
+        "ocre": {
+          "file": "sprites/denisovien-femme-ado/ocre.webp",
+          "bytes": 14210,
+          "sha256": "8a85f917355a681b64dd85a483a634adf691710106aced42143db7841119ede2"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/denisovien-femme-ado/ombre_cheveux_court_boucles.webp",
+          "bytes": 6394,
+          "sha256": "1993dae00b5c94aa24850f83e543e73997474dd3f7f172efe0e30f398a5cac7b"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/denisovien-femme-ado/ombre_cheveux_court_lisses.webp",
+          "bytes": 6180,
+          "sha256": "c09682143e25fbe58b40936cd90a92a42704b6ef6311f17a9ac1766aa048e769"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/denisovien-femme-ado/ombre_cheveux_dos_boucles.webp",
+          "bytes": 7616,
+          "sha256": "9dc1270d2aa2ed172cd0dce79a331e30b674caa77ce90acf763d993aaa4b26ea"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/denisovien-femme-ado/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7498,
+          "sha256": "2b1ecb40d6a34ca25840a8167fc159117eb524cdde38b0f57847c3331378e685"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-femme-ado/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7178,
+          "sha256": "981e5277adc1c51ced3c0ae742a1714546326f2bd06a307d31a700ebd1c86ab3"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-femme-ado/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7088,
+          "sha256": "d75c45dac8cbd5f7d704fa63ffa7722ca61b2b0aa35d1eeef120e2d1e8878e4c"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/denisovien-femme-ado/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8570,
+          "sha256": "f4e0e9cd5f6e3cd1dda7cb1e4f60453e3c01fd6b296d8003edabacd49d7b20e8"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/denisovien-femme-ado/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8396,
+          "sha256": "71c76b098fa0c933e1d0df0fb6954b1dea3d180a6ad5a95449bd411b45c11ea9"
+        },
+        "ombre:corps": {
+          "file": "sprites/denisovien-femme-ado/ombre_corps.webp",
+          "bytes": 14420,
+          "sha256": "5410b2a6b3f21cde1926d9d364fd14aeb1d1b21fb10112dce65ac708c4c133a2"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/denisovien-femme-ado/ombre_pagne_court.webp",
+          "bytes": 8452,
+          "sha256": "3c6082424064760b67e5b3788833cd04d182004a5ead37cfa10b1b85c1794ea6"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/denisovien-femme-ado/ombre_pagne_lanieres.webp",
+          "bytes": 9208,
+          "sha256": "85a8d738fab3ac3458b4baf1021f47c5d1334ba43aeaee11c2b633cd96b89ff5"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/denisovien-femme-ado/ombre_pagne_long.webp",
+          "bytes": 9394,
+          "sha256": "2eaf3bfe4684d34335123bb2f71c4f63892420c77a02d74cae547df7103da359"
+        },
+        "pagne_court": {
+          "file": "sprites/denisovien-femme-ado/pagne_court.webp",
+          "bytes": 31648,
+          "sha256": "3a0197c2709934ddbca4899f0f3e417229706583f405a9ec3f703c0cd8351151"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/denisovien-femme-ado/pagne_lanieres.webp",
+          "bytes": 44406,
+          "sha256": "d92b5bc11054d7d1d351d4851a249b36db4ac11378aa5a85e09a816c5a2ef76f"
+        },
+        "pagne_long": {
+          "file": "sprites/denisovien-femme-ado/pagne_long.webp",
+          "bytes": 37176,
+          "sha256": "d2ed8701d3d497d507e69a31de8eb5c4d3aea78c68a9c01c7c1e63e2ff179f62"
+        },
+        "yeux": {
+          "file": "sprites/denisovien-femme-ado/yeux.webp",
+          "bytes": 8190,
+          "sha256": "70d99bc91c11a288896cef182011bad614552e54d467f4b9b958838433137439"
+        }
+      }
+    },
+    "denisovien-femme-adulte": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/denisovien-femme-adulte/cheveux_court_boucles.webp",
+          "bytes": 25706,
+          "sha256": "29492ea9078f197a667740cfbb6fa3bd52cf26dca9c6c25aac265eaea3c05e0a"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/denisovien-femme-adulte/cheveux_court_lisses.webp",
+          "bytes": 25884,
+          "sha256": "cd894a60340f5ba2ff4c9b0b8c21cab270cb23fb2665d7a33afb016f941daa6e"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/denisovien-femme-adulte/cheveux_dos_boucles.webp",
+          "bytes": 38302,
+          "sha256": "3a9c014c8ec2c142660da46374c306eb3dc8052e6446d76c3ec024879318716d"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/denisovien-femme-adulte/cheveux_dos_lisses.webp",
+          "bytes": 34496,
+          "sha256": "3cd1e92c547f2060c19d92040459e9b2ffdece424adc90f3ededda72ed371d58"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-femme-adulte/cheveux_epaules_boucles.webp",
+          "bytes": 33584,
+          "sha256": "4fd7b763d76a74006f7c7058cebb9520cdbea210780db824d08b57ab578c1c9a"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-femme-adulte/cheveux_epaules_lisses.webp",
+          "bytes": 31692,
+          "sha256": "21b9aceab990fcf4097d88dc1758475f8f04ab26b3597108de2588c8f076e4d4"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/denisovien-femme-adulte/cheveux_taille_boucles.webp",
+          "bytes": 43682,
+          "sha256": "23f146d0a91f3d1688063e29b8d1e1e4ca0dc0f8d22c47b32d673fd59011c8eb"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/denisovien-femme-adulte/cheveux_taille_lisses.webp",
+          "bytes": 37926,
+          "sha256": "bc22501d91e3e9a1ca49043f5300de595789351a53c1e54e0bbccca302bc42da"
+        },
+        "collier": {
+          "file": "sprites/denisovien-femme-adulte/collier.webp",
+          "bytes": 13254,
+          "sha256": "5a5d238ebc3f1e047e5150c681e43b874157f55a886f5cf25a88ba30894ab808"
+        },
+        "corps": {
+          "file": "sprites/denisovien-femme-adulte/corps.webp",
+          "bytes": 62996,
+          "sha256": "11eeaae24e422c69c2df5bc3662c360dac7259df19f11b8eade5b27bef2a257f"
+        },
+        "haut_cape": {
+          "file": "sprites/denisovien-femme-adulte/haut_cape.webp",
+          "bytes": 27438,
+          "sha256": "59dd3ddc096c28e21c280d65459c558c776accca32fcfa4c4499a1f6a9c679de"
+        },
+        "haut_epaule": {
+          "file": "sprites/denisovien-femme-adulte/haut_epaule.webp",
+          "bytes": 24450,
+          "sha256": "3102c172fdd7bfc1f33614cbc32eda993ecf4bd791266f6e8bd47b559d54745a"
+        },
+        "haut_poitrine": {
+          "file": "sprites/denisovien-femme-adulte/haut_poitrine.webp",
+          "bytes": 20204,
+          "sha256": "c3b85149a5c897f317aaecca6968057e39d3773ba90075a0b848660de3b56152"
+        },
+        "ocre": {
+          "file": "sprites/denisovien-femme-adulte/ocre.webp",
+          "bytes": 14866,
+          "sha256": "f3e6685382f9fdf61e903e3cf6f839d0afb474fe5af004ebb33eb3745ca7b866"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/denisovien-femme-adulte/ombre_cheveux_court_boucles.webp",
+          "bytes": 6674,
+          "sha256": "48aba9018aca3bf21f9a0a0a7e7bbfd81fe4c2b5f3e51aa3e636f822e42d6846"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/denisovien-femme-adulte/ombre_cheveux_court_lisses.webp",
+          "bytes": 6448,
+          "sha256": "229d120754ee7001298e8739cab0f4762f7561e6d3b8a24fb43d371402fc8bcd"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/denisovien-femme-adulte/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8154,
+          "sha256": "c8b27383acacd2a078b567a2609d118e9b4639014f2e5b715f33dab8ba9f1303"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/denisovien-femme-adulte/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7922,
+          "sha256": "800792a3e9fce7127af7483b3d3747a66d67fb1479b7203d516d267d1f3870d1"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-femme-adulte/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7606,
+          "sha256": "8f60ad31d5132ada398a88034ebe63f8ad3f2b11a97ec35f3073688834f4c21d"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-femme-adulte/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7414,
+          "sha256": "2eaaea77643b3fc4b762c66189fc98f9599b01ae0149b30586ba72d0a38bf98a"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/denisovien-femme-adulte/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9182,
+          "sha256": "1d6918fb524fe8d8e804aa383993b7e69fbc97fd87bb16f003f0e62e01e990f8"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/denisovien-femme-adulte/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8738,
+          "sha256": "e399e76df9e4ea0e5228e3211b506d24e094c9d19b65383bdc727ee5f1f347df"
+        },
+        "ombre:corps": {
+          "file": "sprites/denisovien-femme-adulte/ombre_corps.webp",
+          "bytes": 15394,
+          "sha256": "c8f19a6df94d1c172c210d14178b9526838e10272b58646b77b9e818f121abcd"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/denisovien-femme-adulte/ombre_pagne_court.webp",
+          "bytes": 10164,
+          "sha256": "dd0c7bc7589f62a47eff1dd0c9d897c912254c938ff58233c5535e6ed9cb78cc"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/denisovien-femme-adulte/ombre_pagne_lanieres.webp",
+          "bytes": 11348,
+          "sha256": "fc21a2ad069ae270f18f128e4bdbd1cceee1e0537020e3d9a0aaa81c389b3735"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/denisovien-femme-adulte/ombre_pagne_long.webp",
+          "bytes": 11242,
+          "sha256": "a11c796e6c3ce75bc02cbf5f02b2ea9cbacd2f07171106ea642fcd462140570a"
+        },
+        "pagne_court": {
+          "file": "sprites/denisovien-femme-adulte/pagne_court.webp",
+          "bytes": 37356,
+          "sha256": "615a95e1af1f311188113f6a43be36c4b4279e1e56c3bd614cdc5d58e088bc2d"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/denisovien-femme-adulte/pagne_lanieres.webp",
+          "bytes": 52318,
+          "sha256": "a30b1a94d85f494d665b3fba5b2f689b3c92a6df71ecc4d92b885245816f1f6a"
+        },
+        "pagne_long": {
+          "file": "sprites/denisovien-femme-adulte/pagne_long.webp",
+          "bytes": 43074,
+          "sha256": "6800379068d181a573a105c7f49f7ac70ae1d6980fb6d6bff2614fb1b2aba882"
+        },
+        "yeux": {
+          "file": "sprites/denisovien-femme-adulte/yeux.webp",
+          "bytes": 8350,
+          "sha256": "4bc9f938c0ec8b2c159ff6b685caf8265e44c27026fe8a76b8deb57abd20c38f"
+        }
+      }
+    },
+    "denisovien-femme-ancien": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/denisovien-femme-ancien/cheveux_court_boucles.webp",
+          "bytes": 25600,
+          "sha256": "350e40a2640c1ec15125e07bb8f8f159e2e0729b3c688605ad6fc637446ebda3"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/denisovien-femme-ancien/cheveux_court_lisses.webp",
+          "bytes": 26494,
+          "sha256": "3e442db0147b95b83b1f2acd96afd5cf26cba6072b746e8ae338d5bd286bc700"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/denisovien-femme-ancien/cheveux_dos_boucles.webp",
+          "bytes": 39312,
+          "sha256": "8476df7a1208446f1b1c5092258ac0370bbb345f53e919e4e77e0032a6594a05"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/denisovien-femme-ancien/cheveux_dos_lisses.webp",
+          "bytes": 36196,
+          "sha256": "526d5ce6f164aa1029d682d8dfaab3c67c668627808fe8148420440b6a7c45b2"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-femme-ancien/cheveux_epaules_boucles.webp",
+          "bytes": 33200,
+          "sha256": "f19e531208a8d67505db3f9e39f675f358cec1d930a8f77a06a6b100887a7aaa"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-femme-ancien/cheveux_epaules_lisses.webp",
+          "bytes": 32028,
+          "sha256": "928a90e21d89edb449d63ee4957fa9fa1b44ebacae45ad348b7422558f2695b7"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/denisovien-femme-ancien/cheveux_taille_boucles.webp",
+          "bytes": 44426,
+          "sha256": "01e30213d49b3d128fc27ee2a7cecd65f0fa98979c6c40e93f7580c96dcf8d4e"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/denisovien-femme-ancien/cheveux_taille_lisses.webp",
+          "bytes": 39144,
+          "sha256": "18c9910ac086661d24820f3e985e586f9a955a7bda42d3db0637fb9d1f2ea78d"
+        },
+        "collier": {
+          "file": "sprites/denisovien-femme-ancien/collier.webp",
+          "bytes": 11564,
+          "sha256": "38d263951840491b9e75d0c9e491c315abde0edbd883207f295d3089ce9c744d"
+        },
+        "corps": {
+          "file": "sprites/denisovien-femme-ancien/corps.webp",
+          "bytes": 60338,
+          "sha256": "8f78fd04eb5a7238a576a3eb00b482d0dcb8812c9860faeed1da94768eb7fb6e"
+        },
+        "haut_cape": {
+          "file": "sprites/denisovien-femme-ancien/haut_cape.webp",
+          "bytes": 25710,
+          "sha256": "8149e7e7f0c9ef03fca99bad2ca24fc8173e3dbafe69abc704d88e466ee8a34a"
+        },
+        "haut_epaule": {
+          "file": "sprites/denisovien-femme-ancien/haut_epaule.webp",
+          "bytes": 24120,
+          "sha256": "11f7198339648590f7d47878156e82081da72f5d18a155956f887d7a6a5dc081"
+        },
+        "haut_poitrine": {
+          "file": "sprites/denisovien-femme-ancien/haut_poitrine.webp",
+          "bytes": 20434,
+          "sha256": "8a996e1df229d04678b5335fe369b6214dcde79e9c66de837d3f0443ab1050be"
+        },
+        "ocre": {
+          "file": "sprites/denisovien-femme-ancien/ocre.webp",
+          "bytes": 13990,
+          "sha256": "485544a37c3a09d880479436021a40c0408f38adaf60212ce5a3d0cf6415c8ef"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/denisovien-femme-ancien/ombre_cheveux_court_boucles.webp",
+          "bytes": 7000,
+          "sha256": "93614cba574aabe5040f65683e03f4e382d1b66ce5b4c3295e1da8adf4eb9ee5"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/denisovien-femme-ancien/ombre_cheveux_court_lisses.webp",
+          "bytes": 6702,
+          "sha256": "876ba776de1a6f41043c8dd595939b69f67a96ce5658ba2257b23eba8344d4df"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/denisovien-femme-ancien/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8460,
+          "sha256": "a548650b607fa437345111b3ee1eb7a8aba0ab743e267a9f2d5944d3807467f0"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/denisovien-femme-ancien/ombre_cheveux_dos_lisses.webp",
+          "bytes": 8282,
+          "sha256": "5f9124b21dbaa40504bb240ce57095d12c7a7fe795a69a2efebfde8bc58172ae"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-femme-ancien/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7786,
+          "sha256": "50a129365402ce7cca9f5bfc5fb7a28d7cfb34865d1a4734c0ba6ffc83308424"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-femme-ancien/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7640,
+          "sha256": "7a2e6b004ddb3915a9a75963e62df563458e0cca4cf3759174fc4f4715e189d4"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/denisovien-femme-ancien/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9346,
+          "sha256": "bf4463c30873d816efcd5c8fa0650d1ae9726af1067e608e9eb70c506cd6a317"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/denisovien-femme-ancien/ombre_cheveux_taille_lisses.webp",
+          "bytes": 9012,
+          "sha256": "b411e0d40f78440ed35672bb4f2937560e1ef5817eb2d4015744817222b97af3"
+        },
+        "ombre:corps": {
+          "file": "sprites/denisovien-femme-ancien/ombre_corps.webp",
+          "bytes": 14366,
+          "sha256": "4dd29f0cd7c266e609cb2bd83c8c7cfcff9aa4c3815265a6e8595c501f78dfee"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/denisovien-femme-ancien/ombre_pagne_court.webp",
+          "bytes": 9368,
+          "sha256": "0e48f62f08f2de78abe95ee6d67a6c523338cd301ccb85c989ad328718abb9cd"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/denisovien-femme-ancien/ombre_pagne_lanieres.webp",
+          "bytes": 10456,
+          "sha256": "77165d2f8c69f79668f75db5aad8d47d77ad16732f1b5c2feabf053428689df4"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/denisovien-femme-ancien/ombre_pagne_long.webp",
+          "bytes": 10402,
+          "sha256": "90f1f60cc4cd6e3da50d3aa4dbceed110eda0ad2255ab7172559a7fe3b036903"
+        },
+        "pagne_court": {
+          "file": "sprites/denisovien-femme-ancien/pagne_court.webp",
+          "bytes": 35598,
+          "sha256": "4a46fac5b7bf9f868ba7799c175dbf8a84aac28a911e21af7428514bca177c8f"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/denisovien-femme-ancien/pagne_lanieres.webp",
+          "bytes": 50226,
+          "sha256": "11e9ba5ae10fd52ef1daaa80cebe64fc5aa643cf688cd6defd0f52e1959374a2"
+        },
+        "pagne_long": {
+          "file": "sprites/denisovien-femme-ancien/pagne_long.webp",
+          "bytes": 40568,
+          "sha256": "b59181df55d856245ea57a104ecc24bd084d19f059f9d47b62bbbbdbefb4baaa"
+        },
+        "yeux": {
+          "file": "sprites/denisovien-femme-ancien/yeux.webp",
+          "bytes": 8154,
+          "sha256": "c9cda32e054b292f20aab3f3b8fcc78a458478f4888d536ac0931c99521abd06"
+        }
+      }
+    },
+    "denisovien-femme-enfant": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/denisovien-femme-enfant/cheveux_court_boucles.webp",
+          "bytes": 22676,
+          "sha256": "67ef258dd2279356ea3998de5168672a9c9d9a0f7b38f7ee3b211d2ce0200399"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/denisovien-femme-enfant/cheveux_court_lisses.webp",
+          "bytes": 22542,
+          "sha256": "5e72288b9bec776a3ef505db67c5609d447b04b0aeacc10e9fd867a37b09a777"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/denisovien-femme-enfant/cheveux_dos_boucles.webp",
+          "bytes": 32572,
+          "sha256": "ef40b7bf9f9331d648abf50870f58b0ba3fe40edd5fe1ea61f528c94d839fd07"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/denisovien-femme-enfant/cheveux_dos_lisses.webp",
+          "bytes": 29336,
+          "sha256": "28c50294e88d1e92f5f683230a205019f7c332684fe06682fea2196f948e04e1"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-femme-enfant/cheveux_epaules_boucles.webp",
+          "bytes": 29244,
+          "sha256": "1f0f3a3273ae8d89edb4f0d265359b5f5b158b0c1a671dbe4db0739a0ea2cf23"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-femme-enfant/cheveux_epaules_lisses.webp",
+          "bytes": 27588,
+          "sha256": "c73f25fb6497809c0bc88463fbe2cafe901ec03862cdf778c84f7d221b1cbfbc"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/denisovien-femme-enfant/cheveux_taille_boucles.webp",
+          "bytes": 36800,
+          "sha256": "a946df4b967ae4d4be5d7f928d1b6420af40b4c82fc31b06f985a52fd0106ceb"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/denisovien-femme-enfant/cheveux_taille_lisses.webp",
+          "bytes": 32426,
+          "sha256": "0b4ca5effcc487903a7cdf18800cd9badc30b6b706dc57bf29ad60261329cff6"
+        },
+        "collier": {
+          "file": "sprites/denisovien-femme-enfant/collier.webp",
+          "bytes": 11344,
+          "sha256": "7b036919183899ec729a406db915224397348a78da6a319349165a2fcfbcd068"
+        },
+        "corps": {
+          "file": "sprites/denisovien-femme-enfant/corps.webp",
+          "bytes": 46338,
+          "sha256": "f3281f7e93b36dc78104ca795511e831439fbc4777e37070f12c12d267bbcf0e"
+        },
+        "haut_cape": {
+          "file": "sprites/denisovien-femme-enfant/haut_cape.webp",
+          "bytes": 21426,
+          "sha256": "990ed71653f335202f736f5bb5b830c99aa875b9eca436a6023c21fb190aca2d"
+        },
+        "haut_epaule": {
+          "file": "sprites/denisovien-femme-enfant/haut_epaule.webp",
+          "bytes": 18594,
+          "sha256": "aee5bd26664005b8a92d46808311ccd67a1822aa1d52c69d453deecb8bace5dc"
+        },
+        "haut_poitrine": {
+          "file": "sprites/denisovien-femme-enfant/haut_poitrine.webp",
+          "bytes": 17326,
+          "sha256": "8c07964cf25ec2b885713b8a6c001cfef62ba278b5085c1c92cc2fbd33a6b2ea"
+        },
+        "ocre": {
+          "file": "sprites/denisovien-femme-enfant/ocre.webp",
+          "bytes": 12512,
+          "sha256": "787ae2773f6f40e5a64e6d3c2d7e597e8be0c1e7c15c451a6d5865eb925894be"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/denisovien-femme-enfant/ombre_cheveux_court_boucles.webp",
+          "bytes": 5486,
+          "sha256": "90c60d046268021e51d9f6b3ccc7d4ebdcea6e7adf474f3989bbf08ea9221a9a"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/denisovien-femme-enfant/ombre_cheveux_court_lisses.webp",
+          "bytes": 5366,
+          "sha256": "207e0f271a6ad4cc34a15a328da97c8577f0c832b4a7f04967418a651940c0ea"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/denisovien-femme-enfant/ombre_cheveux_dos_boucles.webp",
+          "bytes": 6474,
+          "sha256": "5a72d0f90abd2fdcc141e6b317916666a9a39bcff5bb7fad33a5fde56ad041b3"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/denisovien-femme-enfant/ombre_cheveux_dos_lisses.webp",
+          "bytes": 6442,
+          "sha256": "83566b78dd1dd264923594076f8885c5de98017700f1a9114ce6495b0c6c3a13"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-femme-enfant/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 6072,
+          "sha256": "22cff42ef11b7249c75f010c6a8134d6b52b94b2995cd41cfcb4deb993260d64"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-femme-enfant/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 6124,
+          "sha256": "29cbea68dfad28e0cddf294755d434300dcbaa34d28276cb0849b1534acc086d"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/denisovien-femme-enfant/ombre_cheveux_taille_boucles.webp",
+          "bytes": 7226,
+          "sha256": "9547b3e0809d9ce43d11b0e94afc6662aa9c452f2afcfa568a8fd93940516f41"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/denisovien-femme-enfant/ombre_cheveux_taille_lisses.webp",
+          "bytes": 7082,
+          "sha256": "2bedcb5a5ee2671d45b0c917944fe7ac4d430f69cf5ced0d420d80529723b6de"
+        },
+        "ombre:corps": {
+          "file": "sprites/denisovien-femme-enfant/ombre_corps.webp",
+          "bytes": 11176,
+          "sha256": "bb720a0f42b73f38b0058aff5fd3c25c35868de0ad84b349e8fcd22e08bd0ba7"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/denisovien-femme-enfant/ombre_pagne_court.webp",
+          "bytes": 6870,
+          "sha256": "bb9a64bbf51b34757ec11319f470cc29d1c94a08ed8d5ef5ddcb03698e94fe51"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/denisovien-femme-enfant/ombre_pagne_lanieres.webp",
+          "bytes": 7412,
+          "sha256": "a20c34a5e4a0096848bce204812a102b3915d705f65b78a66df3c29644cbdd0d"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/denisovien-femme-enfant/ombre_pagne_long.webp",
+          "bytes": 7886,
+          "sha256": "b10f5e21163c765ba4da2eab141c5043a5edf885f408aea7ba3588e63a1bb06b"
+        },
+        "pagne_court": {
+          "file": "sprites/denisovien-femme-enfant/pagne_court.webp",
+          "bytes": 26234,
+          "sha256": "c96aeb54bfed3bd7dbe496161a0b77db59583d19983d8705f5fd3d444a74e1cf"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/denisovien-femme-enfant/pagne_lanieres.webp",
+          "bytes": 34532,
+          "sha256": "e5f18894159c01d884eb7688c69cd289ac574d4a5affc23ebc08a246f6777b2c"
+        },
+        "pagne_long": {
+          "file": "sprites/denisovien-femme-enfant/pagne_long.webp",
+          "bytes": 30658,
+          "sha256": "5c659fbed461638b27007d202d908b58cd801d82794c73dc5bf754dd64e0774c"
+        },
+        "yeux": {
+          "file": "sprites/denisovien-femme-enfant/yeux.webp",
+          "bytes": 8228,
+          "sha256": "bc5ac914ddfb8d3b7a0ef633757f5f0935493d49828f05e5a0c05376a9ea60aa"
+        }
+      }
+    },
+    "denisovien-homme-ado": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/denisovien-homme-ado/cheveux_court_boucles.webp",
+          "bytes": 24816,
+          "sha256": "94980f9a65665e39084e1e857115f6eb0943d121418e4692f6298f96cae96e9b"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/denisovien-homme-ado/cheveux_court_lisses.webp",
+          "bytes": 25422,
+          "sha256": "7a5b41f622072c6af7215d70b9a8062944b756ac0d4fb612d90a4ab0de9e0639"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/denisovien-homme-ado/cheveux_dos_boucles.webp",
+          "bytes": 36840,
+          "sha256": "2fd0515228c2965b68b902c9fb0b785d6594160226a3f691fe15afd088c08f97"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/denisovien-homme-ado/cheveux_dos_lisses.webp",
+          "bytes": 33310,
+          "sha256": "8ef31553fab65a4d70b472985e126059a9f1819efd72af48a140988e26ea75b3"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-homme-ado/cheveux_epaules_boucles.webp",
+          "bytes": 32658,
+          "sha256": "cf2748100469cd2dde560bd42c7b0e37cc3434f1c3a18e3c7f276ff9528c02e2"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-homme-ado/cheveux_epaules_lisses.webp",
+          "bytes": 30916,
+          "sha256": "68b74611deef59c3c98da1476c6d13474f6e8e038d8858fe2a56284f55b0e368"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/denisovien-homme-ado/cheveux_taille_boucles.webp",
+          "bytes": 42128,
+          "sha256": "17cac66ebb96cbbe9f4b0eb9acc91c9357ec902ea32caaf9dd5e31f38447ae99"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/denisovien-homme-ado/cheveux_taille_lisses.webp",
+          "bytes": 36940,
+          "sha256": "43cdf5ce5757f5d8c55a7228506d7189ca013b45bec6d896364b00ecfcbf12dd"
+        },
+        "collier": {
+          "file": "sprites/denisovien-homme-ado/collier.webp",
+          "bytes": 11994,
+          "sha256": "a6f6e380dda27e12c08ffbc5d2a658d03c9b5faa9ca68c15e4aafb8cb1bdc916"
+        },
+        "corps": {
+          "file": "sprites/denisovien-homme-ado/corps.webp",
+          "bytes": 61246,
+          "sha256": "775392df31533d96e4b8e7f537f06768d5071f54910b6603905d2896cb680329"
+        },
+        "haut_cape": {
+          "file": "sprites/denisovien-homme-ado/haut_cape.webp",
+          "bytes": 25514,
+          "sha256": "561a8803217ee52ec17c41abe1122c0161c4bd5efdf20e4ec15c6546517c22d4"
+        },
+        "haut_epaule": {
+          "file": "sprites/denisovien-homme-ado/haut_epaule.webp",
+          "bytes": 22202,
+          "sha256": "fb3c0fe2f04ba94f54fbe11fab5f569a2513892fe3934355593b8f9524b0afd9"
+        },
+        "haut_poitrine": {
+          "file": "sprites/denisovien-homme-ado/haut_poitrine.webp",
+          "bytes": 19058,
+          "sha256": "05848bc8b8ea5ee1838bf12f93b7e1652e6a5a6223c49a778db4ec08b4a07000"
+        },
+        "ocre": {
+          "file": "sprites/denisovien-homme-ado/ocre.webp",
+          "bytes": 14484,
+          "sha256": "d73a2144fbc7054109f7c650b7f3efe77b7f6793295c7337f6a5675f13ff241d"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/denisovien-homme-ado/ombre_cheveux_court_boucles.webp",
+          "bytes": 6472,
+          "sha256": "20b4881b639cdff6bf88cd0e498b01afa6117d73dd51e2a90d230b5203fc2780"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/denisovien-homme-ado/ombre_cheveux_court_lisses.webp",
+          "bytes": 6216,
+          "sha256": "c67ad4d5fbeda231c3fb5bf9f70d86fd19bac1deb363a224b83674390c0e0abb"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/denisovien-homme-ado/ombre_cheveux_dos_boucles.webp",
+          "bytes": 7852,
+          "sha256": "c42897061d86269184ab0150c22b1bc06c5954d628dc12a3d07aeb285ff220c6"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/denisovien-homme-ado/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7510,
+          "sha256": "9846d761b9f85e367a8f539f4e8ce30b6c6c013158c670cc48c5b076f1685f9d"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-homme-ado/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7332,
+          "sha256": "79e687fe833e5746b863c0e2c680497a43489f820299a7add4949bf9845a942b"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-homme-ado/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7106,
+          "sha256": "96bf62c8943d5f0884b64e3dff64fdc6317deffcbdc3324bc4236313fc38b82f"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/denisovien-homme-ado/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8752,
+          "sha256": "aea6f3243724931dbc6f809c19c7aaffdd06d6d120cd996bb4fff03e52d38ee4"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/denisovien-homme-ado/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8434,
+          "sha256": "c0779b9ae71e3dbe6e39c8f07e518963a0bbb5ed2dc5fcacc11c328aae1c1b9d"
+        },
+        "ombre:corps": {
+          "file": "sprites/denisovien-homme-ado/ombre_corps.webp",
+          "bytes": 15094,
+          "sha256": "f730900ee0b60be3bced0f2b5cecc872ccc29eafe8df9735716485fced332eed"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/denisovien-homme-ado/ombre_pagne_court.webp",
+          "bytes": 8300,
+          "sha256": "e670d2c9c7d091c219d452cf05ef3356a583476f048d901d20b28fa7a041eaf4"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/denisovien-homme-ado/ombre_pagne_lanieres.webp",
+          "bytes": 8974,
+          "sha256": "6633a7f287e129d7c83ca4e9e77528bbecf3d0a5bb1200e5ee69e59827fa9f91"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/denisovien-homme-ado/ombre_pagne_long.webp",
+          "bytes": 9144,
+          "sha256": "d5a3305c660091a9d7e9ee4e4361b02edafeed9b559e836276cfdec81e85b7a9"
+        },
+        "pagne_court": {
+          "file": "sprites/denisovien-homme-ado/pagne_court.webp",
+          "bytes": 30314,
+          "sha256": "9f943a3e7de47217d0dc4f129f3ebd1028678102b57adabc26b0470314be99c8"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/denisovien-homme-ado/pagne_lanieres.webp",
+          "bytes": 42730,
+          "sha256": "4156510c88db793d64606d9ec56be3e3abc1ff19782b48a7e5fb9c1e0f15a570"
+        },
+        "pagne_long": {
+          "file": "sprites/denisovien-homme-ado/pagne_long.webp",
+          "bytes": 35990,
+          "sha256": "258dbf20142197c09dfb66fa81eccbc5f07e7d9dda87694cae61bf85bd2533a7"
+        },
+        "yeux": {
+          "file": "sprites/denisovien-homme-ado/yeux.webp",
+          "bytes": 8240,
+          "sha256": "88e147524394d99d46cb0af4df3dfe9abd549b14badd339866c371103eebd64f"
+        }
+      }
+    },
+    "denisovien-homme-adulte": {
+      "layers": {
+        "barbe_courte": {
+          "file": "sprites/denisovien-homme-adulte/barbe_courte.webp",
+          "bytes": 8314,
+          "sha256": "e1d441047dca5e2ba4fe5e238e747ab12009263e6811dec94d94651a7034b41f"
+        },
+        "barbe_longue": {
+          "file": "sprites/denisovien-homme-adulte/barbe_longue.webp",
+          "bytes": 10086,
+          "sha256": "8cde96787afbb277b36a25c0e9230c152bec907daebe60b195c81732743e2121"
+        },
+        "barbe_tres_longue": {
+          "file": "sprites/denisovien-homme-adulte/barbe_tres_longue.webp",
+          "bytes": 12212,
+          "sha256": "28089fcae2a4fb1ed5f17679937e8c7ccc465d93eb18dd44302f443194960999"
+        },
+        "cheveux_court_boucles": {
+          "file": "sprites/denisovien-homme-adulte/cheveux_court_boucles.webp",
+          "bytes": 26434,
+          "sha256": "79fb466fc8ec34dd201618e7a38bc67596ebad600474a03ee6a254a8b939b55d"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/denisovien-homme-adulte/cheveux_court_lisses.webp",
+          "bytes": 26614,
+          "sha256": "aced4900f6a9e266e6a0508f9ceb6a5fbd62862beb7ab582922ac26416a8f9b6"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/denisovien-homme-adulte/cheveux_dos_boucles.webp",
+          "bytes": 39202,
+          "sha256": "ba8b472f37f2805247de06f745ee61728ec2c2d332abb0ce3f64224325b00691"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/denisovien-homme-adulte/cheveux_dos_lisses.webp",
+          "bytes": 35298,
+          "sha256": "c967bc2624497465ca198be05bcd033e8256dea652fe738f0f2823b91a246e33"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-homme-adulte/cheveux_epaules_boucles.webp",
+          "bytes": 34622,
+          "sha256": "4af8841e4972789580539a23611bc2dcabf65b9ed37d08c85af8baae72b869d5"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-homme-adulte/cheveux_epaules_lisses.webp",
+          "bytes": 32480,
+          "sha256": "8a262ec28cf841b43acecfa9ef73411b2478ec508512034b8d10fb812e617413"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/denisovien-homme-adulte/cheveux_taille_boucles.webp",
+          "bytes": 44734,
+          "sha256": "c338806908a5f4c1abe01515b111a51a92abd77df01aeb826f29a26002700e5e"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/denisovien-homme-adulte/cheveux_taille_lisses.webp",
+          "bytes": 38748,
+          "sha256": "01dd6ca2f7a59319d6332074002da6edd66e508f2200273b7debbc3487920d35"
+        },
+        "collier": {
+          "file": "sprites/denisovien-homme-adulte/collier.webp",
+          "bytes": 13632,
+          "sha256": "f2644efaa9785a596579f3143f023fb3fb1625312ed50381f328a812b0d1c5c6"
+        },
+        "corps": {
+          "file": "sprites/denisovien-homme-adulte/corps.webp",
+          "bytes": 66072,
+          "sha256": "07b343079edfa43bd8e9e396fb6b2c676bcfdf9841424029bf0520cd4cafc716"
+        },
+        "haut_cape": {
+          "file": "sprites/denisovien-homme-adulte/haut_cape.webp",
+          "bytes": 28588,
+          "sha256": "f52bfc59b5c33b7b3b2982c7fc41db949bf739a7eef39a34dd0dc2e3be68a8bf"
+        },
+        "haut_epaule": {
+          "file": "sprites/denisovien-homme-adulte/haut_epaule.webp",
+          "bytes": 24164,
+          "sha256": "d318d5b4051465b50947c35619bfc68293dc5853c6e9927cab52baf956adeaf6"
+        },
+        "haut_poitrine": {
+          "file": "sprites/denisovien-homme-adulte/haut_poitrine.webp",
+          "bytes": 21140,
+          "sha256": "7d9dbad42d460bfd73746c9fdfc8caee4cbe2b073f0ec68b75d17da888a08db0"
+        },
+        "ocre": {
+          "file": "sprites/denisovien-homme-adulte/ocre.webp",
+          "bytes": 15446,
+          "sha256": "bd0b490ffefe98e2942654b6a06c2b5d481c19b28c48dee6f6de32f966f69aad"
+        },
+        "ombre:barbe_courte": {
+          "file": "sprites/denisovien-homme-adulte/ombre_barbe_courte.webp",
+          "bytes": 3524,
+          "sha256": "3683ce1f193f26cab13468bc4115bec8af355437382f022fbccce6389afde831"
+        },
+        "ombre:barbe_longue": {
+          "file": "sprites/denisovien-homme-adulte/ombre_barbe_longue.webp",
+          "bytes": 3718,
+          "sha256": "3a5c8ae5b339f241f9aeba06939b02eae38e233cc976c999e4585200a8ced534"
+        },
+        "ombre:barbe_tres_longue": {
+          "file": "sprites/denisovien-homme-adulte/ombre_barbe_tres_longue.webp",
+          "bytes": 4128,
+          "sha256": "86857961d5d7fa7472c6f8216e266c66fe4cc6bbb6ae02846a282e92ced6f231"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/denisovien-homme-adulte/ombre_cheveux_court_boucles.webp",
+          "bytes": 6782,
+          "sha256": "538867fbe1b796c6be487342f8ddbc70bee4d8dbac624ddb36836d1a44e6bb6f"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/denisovien-homme-adulte/ombre_cheveux_court_lisses.webp",
+          "bytes": 6508,
+          "sha256": "022e5620b3644a4b3a874a181dbd3e9a4097aa6655a1ef48723c5f2aebd54369"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/denisovien-homme-adulte/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8334,
+          "sha256": "328cdc386b4656deaf774d97ec50416b6b374a5bf0015ca0a41b56c9299462e1"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/denisovien-homme-adulte/ombre_cheveux_dos_lisses.webp",
+          "bytes": 8064,
+          "sha256": "451a35cba0927a9af8a3004ab4c80d84c9cbe53797ad9fa4ce65ed52d7677e82"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-homme-adulte/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7764,
+          "sha256": "85e8361d765d84a70f0a3c4cc7e965455b162e42e1754b0c3d470ad3feb57784"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-homme-adulte/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7494,
+          "sha256": "ed50d0ba97b91bedb5be6094f418693c1f143fd4961bc85dc1297865e4fb9c69"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/denisovien-homme-adulte/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9312,
+          "sha256": "9b408a5e6b8752e757f91b494cd0005cd0d6dab086c44c1f306f12d07d9683c3"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/denisovien-homme-adulte/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8918,
+          "sha256": "814dd5d63fe0f5f64346fbeea67f1fbb662070565e5f84a4b26bac5daa84c392"
+        },
+        "ombre:corps": {
+          "file": "sprites/denisovien-homme-adulte/ombre_corps.webp",
+          "bytes": 16498,
+          "sha256": "1e0a83a3b5458fbc5dbb62c7b3abc8c22bdcc54e42ec8d9918dc7a1d35f259c8"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/denisovien-homme-adulte/ombre_pagne_court.webp",
+          "bytes": 9812,
+          "sha256": "5a6e663c58f0890ada3a4370633200058d13038c2d1f44cad329bb1f4f87817c"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/denisovien-homme-adulte/ombre_pagne_lanieres.webp",
+          "bytes": 10988,
+          "sha256": "5c2ee3f6f0df383bfdeb839692c09552f7cf5ce761bf9b6d46d0e90e2f3acc54"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/denisovien-homme-adulte/ombre_pagne_long.webp",
+          "bytes": 10730,
+          "sha256": "e9fa921644834a31b3702d422af53a0bc47882c8112811c76c12fffab5c1afd0"
+        },
+        "pagne_court": {
+          "file": "sprites/denisovien-homme-adulte/pagne_court.webp",
+          "bytes": 35198,
+          "sha256": "5f14f6f159f54a6f3ea85efc6ec11e3a50f39ebe9087680ef20e07ab6c19fbf9"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/denisovien-homme-adulte/pagne_lanieres.webp",
+          "bytes": 49418,
+          "sha256": "00779945581319b4d947cda1263f1717b1612a0ade5ac4e13b2f5dd503a7aad8"
+        },
+        "pagne_long": {
+          "file": "sprites/denisovien-homme-adulte/pagne_long.webp",
+          "bytes": 41128,
+          "sha256": "7a33f086add329107b369491fa27f97015417910649da8ab9077cdb4bea223c3"
+        },
+        "yeux": {
+          "file": "sprites/denisovien-homme-adulte/yeux.webp",
+          "bytes": 8554,
+          "sha256": "b23c1c031c81914b478565f95bbc65b71dd90e47d8b42c33b6898a4873ba1191"
+        }
+      }
+    },
+    "denisovien-homme-ancien": {
+      "layers": {
+        "barbe_courte": {
+          "file": "sprites/denisovien-homme-ancien/barbe_courte.webp",
+          "bytes": 8236,
+          "sha256": "5c95e867cbb779498920f6fad098c61efeb378c6f2bc426e20b1d3b617230f75"
+        },
+        "barbe_longue": {
+          "file": "sprites/denisovien-homme-ancien/barbe_longue.webp",
+          "bytes": 10014,
+          "sha256": "5529382dad19c90b736d5b3b834514cfa027753a908b468085498e87d602ae88"
+        },
+        "barbe_tres_longue": {
+          "file": "sprites/denisovien-homme-ancien/barbe_tres_longue.webp",
+          "bytes": 12394,
+          "sha256": "3712be2bbec62eb0eea730b2376246d387d91baa1136efdc3465004857ed58a6"
+        },
+        "cheveux_court_boucles": {
+          "file": "sprites/denisovien-homme-ancien/cheveux_court_boucles.webp",
+          "bytes": 24612,
+          "sha256": "ba84a5d293afa177990aece7ad4f5c1a2276602e3a64e5c53b293dbdc317fe3a"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/denisovien-homme-ancien/cheveux_court_lisses.webp",
+          "bytes": 24154,
+          "sha256": "259e6d557999ea63dbc9b1783f31b1747ba0fb282e65d5adebb547810d5a044d"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/denisovien-homme-ancien/cheveux_dos_boucles.webp",
+          "bytes": 39324,
+          "sha256": "1d6948e15fb96cedf3247eb5dd6d30b0218b56a1e3c941625f524038a490f5c8"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/denisovien-homme-ancien/cheveux_dos_lisses.webp",
+          "bytes": 34096,
+          "sha256": "f0bf63cf842fde59663560c561f6c0ee98deb66dcd5128360705d5fe321d2a4e"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-homme-ancien/cheveux_epaules_boucles.webp",
+          "bytes": 32884,
+          "sha256": "1d73dd6ae0c15a665faad0c4efeddcd685852299aed3ef83203dbc2e48f5c4e5"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-homme-ancien/cheveux_epaules_lisses.webp",
+          "bytes": 30090,
+          "sha256": "971cc693b29ca74a97a0c28fbd1b871462b8d133977c52cea4f54d8129929c33"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/denisovien-homme-ancien/cheveux_taille_boucles.webp",
+          "bytes": 44340,
+          "sha256": "86fd2bc93403aa3b28d2add9f7fc638176d9ad913d2ea28f729737047b29abe7"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/denisovien-homme-ancien/cheveux_taille_lisses.webp",
+          "bytes": 37400,
+          "sha256": "62c87d64754a6c1cdf21a4d18a432895fea528fe20ab3109572265bac9e190c4"
+        },
+        "collier": {
+          "file": "sprites/denisovien-homme-ancien/collier.webp",
+          "bytes": 11732,
+          "sha256": "c15f9eacc69ba48a2b345d81b3afc8c81988f02aaa01db59ebac1451116a9986"
+        },
+        "corps": {
+          "file": "sprites/denisovien-homme-ancien/corps.webp",
+          "bytes": 63514,
+          "sha256": "4c42ce3103c54d0e483aa19bdf6432a47745576b41d604eb34bf8edd2c499e80"
+        },
+        "haut_cape": {
+          "file": "sprites/denisovien-homme-ancien/haut_cape.webp",
+          "bytes": 26770,
+          "sha256": "50535e567d025ed9d02973e7829fda887ae2a156d49a390e93d0e0fd266267db"
+        },
+        "haut_epaule": {
+          "file": "sprites/denisovien-homme-ancien/haut_epaule.webp",
+          "bytes": 23648,
+          "sha256": "87998511360e1fe5c20f3b3b88c7fb5007861c0645c09f1a3eaee0e255c671d2"
+        },
+        "haut_poitrine": {
+          "file": "sprites/denisovien-homme-ancien/haut_poitrine.webp",
+          "bytes": 21350,
+          "sha256": "721ab7c197b4454e8f877077b5c1107357ef055c378fc3b667cab118c0a65f93"
+        },
+        "ocre": {
+          "file": "sprites/denisovien-homme-ancien/ocre.webp",
+          "bytes": 14472,
+          "sha256": "5bcd54f6268bb10637093f371891cd169977b4e82881d715a8ff08ba8f4c08f0"
+        },
+        "ombre:barbe_courte": {
+          "file": "sprites/denisovien-homme-ancien/ombre_barbe_courte.webp",
+          "bytes": 3592,
+          "sha256": "77ac36e7cd0119b4ad990429e0f1439858a4e184721a9d85a4340466a7187640"
+        },
+        "ombre:barbe_longue": {
+          "file": "sprites/denisovien-homme-ancien/ombre_barbe_longue.webp",
+          "bytes": 3786,
+          "sha256": "d3e86b00d6912ca93fb9636cf399d3c6730f29a8c95195bf7b1c22218bb5dc1d"
+        },
+        "ombre:barbe_tres_longue": {
+          "file": "sprites/denisovien-homme-ancien/ombre_barbe_tres_longue.webp",
+          "bytes": 4186,
+          "sha256": "438ef0091d520a2a60f8e57f2aa0a1d898d0b124ea35fce43be20049bdcdbfab"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/denisovien-homme-ancien/ombre_cheveux_court_boucles.webp",
+          "bytes": 7788,
+          "sha256": "87066be6d6cc708d1548b632b5ed8ede4cc9e245eae681cd52715a67df823478"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/denisovien-homme-ancien/ombre_cheveux_court_lisses.webp",
+          "bytes": 7406,
+          "sha256": "2be9614882a0f020d5733051578123eef22322cbe2270531a2f33872ddf359bb"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/denisovien-homme-ancien/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8972,
+          "sha256": "18b78eb860e6a66175f3e7daab684f0fcddc64c6745d508f80be9e5862a47d3b"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/denisovien-homme-ancien/ombre_cheveux_dos_lisses.webp",
+          "bytes": 8796,
+          "sha256": "ae0efe890f2066c7516bd16a746818ed8f5272f967c65b30e28bfe753ca1dfde"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-homme-ancien/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 8324,
+          "sha256": "21062be63603f8dd7bc2fef2cd963d70d8ef24f456f294a368f07339eb2259f8"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-homme-ancien/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 8198,
+          "sha256": "9dfd80dff2eacb18e28a9c5e22403fd582b9016bff92cc5106f3f3aec4f9c8f5"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/denisovien-homme-ancien/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9736,
+          "sha256": "a102359a443d79e96ed9bc6301ab83e8f30dc04d8cd84c634ab3a3aca94f0ce1"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/denisovien-homme-ancien/ombre_cheveux_taille_lisses.webp",
+          "bytes": 9572,
+          "sha256": "95a787c5926a869d1399abdc043330c523b1a806b8dbfbfa4d36369afaf074b8"
+        },
+        "ombre:corps": {
+          "file": "sprites/denisovien-homme-ancien/ombre_corps.webp",
+          "bytes": 15440,
+          "sha256": "ac6e93fd43e50d717968dd86a161d557368e507cd7189a359716802cd3f2a657"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/denisovien-homme-ancien/ombre_pagne_court.webp",
+          "bytes": 9008,
+          "sha256": "657777941e0c5a99af6c0926ab3802384bda68374af5e6b9bdde0aa7806a2bcd"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/denisovien-homme-ancien/ombre_pagne_lanieres.webp",
+          "bytes": 10224,
+          "sha256": "4c657a3b091a72c39eecda9a13afeecca6862814927ab6237f215801a4449713"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/denisovien-homme-ancien/ombre_pagne_long.webp",
+          "bytes": 9894,
+          "sha256": "82d5947ad7346de8cdda1c3633a26f066ad3ffccb73692dc361745bda59c5ffc"
+        },
+        "pagne_court": {
+          "file": "sprites/denisovien-homme-ancien/pagne_court.webp",
+          "bytes": 33164,
+          "sha256": "f7681375d524f8a49249bf89ad0100b36b0dfb9562895fca5cf420340c16064c"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/denisovien-homme-ancien/pagne_lanieres.webp",
+          "bytes": 47192,
+          "sha256": "3b3126f81b453b5caee74785928f7f6ee3e5f3ff511ecdf3593c018bf7848f05"
+        },
+        "pagne_long": {
+          "file": "sprites/denisovien-homme-ancien/pagne_long.webp",
+          "bytes": 38876,
+          "sha256": "f1d6143b18debe89e623d08a620bf9e466501b4f33ac3974318e3acd6073c30c"
+        },
+        "yeux": {
+          "file": "sprites/denisovien-homme-ancien/yeux.webp",
+          "bytes": 8236,
+          "sha256": "a896cfd2eddf0ef6631b3f473cf30f454c57ad8476ef62874e2dd4072f18bdfe"
+        }
+      }
+    },
+    "denisovien-homme-enfant": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/denisovien-homme-enfant/cheveux_court_boucles.webp",
+          "bytes": 22676,
+          "sha256": "67ef258dd2279356ea3998de5168672a9c9d9a0f7b38f7ee3b211d2ce0200399"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/denisovien-homme-enfant/cheveux_court_lisses.webp",
+          "bytes": 22542,
+          "sha256": "5e72288b9bec776a3ef505db67c5609d447b04b0aeacc10e9fd867a37b09a777"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/denisovien-homme-enfant/cheveux_dos_boucles.webp",
+          "bytes": 32572,
+          "sha256": "ef40b7bf9f9331d648abf50870f58b0ba3fe40edd5fe1ea61f528c94d839fd07"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/denisovien-homme-enfant/cheveux_dos_lisses.webp",
+          "bytes": 29336,
+          "sha256": "28c50294e88d1e92f5f683230a205019f7c332684fe06682fea2196f948e04e1"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-homme-enfant/cheveux_epaules_boucles.webp",
+          "bytes": 29244,
+          "sha256": "1f0f3a3273ae8d89edb4f0d265359b5f5b158b0c1a671dbe4db0739a0ea2cf23"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-homme-enfant/cheveux_epaules_lisses.webp",
+          "bytes": 27588,
+          "sha256": "c73f25fb6497809c0bc88463fbe2cafe901ec03862cdf778c84f7d221b1cbfbc"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/denisovien-homme-enfant/cheveux_taille_boucles.webp",
+          "bytes": 36800,
+          "sha256": "a946df4b967ae4d4be5d7f928d1b6420af40b4c82fc31b06f985a52fd0106ceb"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/denisovien-homme-enfant/cheveux_taille_lisses.webp",
+          "bytes": 32426,
+          "sha256": "0b4ca5effcc487903a7cdf18800cd9badc30b6b706dc57bf29ad60261329cff6"
+        },
+        "collier": {
+          "file": "sprites/denisovien-homme-enfant/collier.webp",
+          "bytes": 11344,
+          "sha256": "7b036919183899ec729a406db915224397348a78da6a319349165a2fcfbcd068"
+        },
+        "corps": {
+          "file": "sprites/denisovien-homme-enfant/corps.webp",
+          "bytes": 46338,
+          "sha256": "f3281f7e93b36dc78104ca795511e831439fbc4777e37070f12c12d267bbcf0e"
+        },
+        "haut_cape": {
+          "file": "sprites/denisovien-homme-enfant/haut_cape.webp",
+          "bytes": 21426,
+          "sha256": "990ed71653f335202f736f5bb5b830c99aa875b9eca436a6023c21fb190aca2d"
+        },
+        "haut_epaule": {
+          "file": "sprites/denisovien-homme-enfant/haut_epaule.webp",
+          "bytes": 18594,
+          "sha256": "aee5bd26664005b8a92d46808311ccd67a1822aa1d52c69d453deecb8bace5dc"
+        },
+        "haut_poitrine": {
+          "file": "sprites/denisovien-homme-enfant/haut_poitrine.webp",
+          "bytes": 17326,
+          "sha256": "8c07964cf25ec2b885713b8a6c001cfef62ba278b5085c1c92cc2fbd33a6b2ea"
+        },
+        "ocre": {
+          "file": "sprites/denisovien-homme-enfant/ocre.webp",
+          "bytes": 12512,
+          "sha256": "787ae2773f6f40e5a64e6d3c2d7e597e8be0c1e7c15c451a6d5865eb925894be"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/denisovien-homme-enfant/ombre_cheveux_court_boucles.webp",
+          "bytes": 5486,
+          "sha256": "90c60d046268021e51d9f6b3ccc7d4ebdcea6e7adf474f3989bbf08ea9221a9a"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/denisovien-homme-enfant/ombre_cheveux_court_lisses.webp",
+          "bytes": 5366,
+          "sha256": "207e0f271a6ad4cc34a15a328da97c8577f0c832b4a7f04967418a651940c0ea"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/denisovien-homme-enfant/ombre_cheveux_dos_boucles.webp",
+          "bytes": 6474,
+          "sha256": "5a72d0f90abd2fdcc141e6b317916666a9a39bcff5bb7fad33a5fde56ad041b3"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/denisovien-homme-enfant/ombre_cheveux_dos_lisses.webp",
+          "bytes": 6442,
+          "sha256": "83566b78dd1dd264923594076f8885c5de98017700f1a9114ce6495b0c6c3a13"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/denisovien-homme-enfant/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 6072,
+          "sha256": "22cff42ef11b7249c75f010c6a8134d6b52b94b2995cd41cfcb4deb993260d64"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/denisovien-homme-enfant/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 6124,
+          "sha256": "29cbea68dfad28e0cddf294755d434300dcbaa34d28276cb0849b1534acc086d"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/denisovien-homme-enfant/ombre_cheveux_taille_boucles.webp",
+          "bytes": 7226,
+          "sha256": "9547b3e0809d9ce43d11b0e94afc6662aa9c452f2afcfa568a8fd93940516f41"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/denisovien-homme-enfant/ombre_cheveux_taille_lisses.webp",
+          "bytes": 7082,
+          "sha256": "2bedcb5a5ee2671d45b0c917944fe7ac4d430f69cf5ced0d420d80529723b6de"
+        },
+        "ombre:corps": {
+          "file": "sprites/denisovien-homme-enfant/ombre_corps.webp",
+          "bytes": 11176,
+          "sha256": "bb720a0f42b73f38b0058aff5fd3c25c35868de0ad84b349e8fcd22e08bd0ba7"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/denisovien-homme-enfant/ombre_pagne_court.webp",
+          "bytes": 6870,
+          "sha256": "bb9a64bbf51b34757ec11319f470cc29d1c94a08ed8d5ef5ddcb03698e94fe51"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/denisovien-homme-enfant/ombre_pagne_lanieres.webp",
+          "bytes": 7412,
+          "sha256": "a20c34a5e4a0096848bce204812a102b3915d705f65b78a66df3c29644cbdd0d"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/denisovien-homme-enfant/ombre_pagne_long.webp",
+          "bytes": 7886,
+          "sha256": "b10f5e21163c765ba4da2eab141c5043a5edf885f408aea7ba3588e63a1bb06b"
+        },
+        "pagne_court": {
+          "file": "sprites/denisovien-homme-enfant/pagne_court.webp",
+          "bytes": 26234,
+          "sha256": "c96aeb54bfed3bd7dbe496161a0b77db59583d19983d8705f5fd3d444a74e1cf"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/denisovien-homme-enfant/pagne_lanieres.webp",
+          "bytes": 34532,
+          "sha256": "e5f18894159c01d884eb7688c69cd289ac574d4a5affc23ebc08a246f6777b2c"
+        },
+        "pagne_long": {
+          "file": "sprites/denisovien-homme-enfant/pagne_long.webp",
+          "bytes": 30658,
+          "sha256": "5c659fbed461638b27007d202d908b58cd801d82794c73dc5bf754dd64e0774c"
+        },
+        "yeux": {
+          "file": "sprites/denisovien-homme-enfant/yeux.webp",
+          "bytes": 8228,
+          "sha256": "bc5ac914ddfb8d3b7a0ef633757f5f0935493d49828f05e5a0c05376a9ea60aa"
+        }
+      }
+    },
+    "neandertal-femme-ado": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/neandertal-femme-ado/cheveux_court_boucles.webp",
+          "bytes": 24298,
+          "sha256": "42fd0de0e776527df07fa6e86e12ce70aa694bbd84711c4f6204d94e7f7aba02"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/neandertal-femme-ado/cheveux_court_lisses.webp",
+          "bytes": 24266,
+          "sha256": "9e0e90a9736c542b017407af48f57858d456e5f2a90e7ad07987642f3187c609"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/neandertal-femme-ado/cheveux_dos_boucles.webp",
+          "bytes": 35578,
+          "sha256": "8ebd542187e87f67715572c8dd61a7612f77db6522e343534786c199f28bb622"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/neandertal-femme-ado/cheveux_dos_lisses.webp",
+          "bytes": 32092,
+          "sha256": "63ead4db28e7cc1e37a67d39e72692afb91cf5f475b2a2a44b72a2265a368a47"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-femme-ado/cheveux_epaules_boucles.webp",
+          "bytes": 31158,
+          "sha256": "799af2a1638931c8c1a4b784733adb0be84958fa2bfbbb8a169488f1dcddf462"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-femme-ado/cheveux_epaules_lisses.webp",
+          "bytes": 29488,
+          "sha256": "67505c0c93ceae0f27fa8d50c831aa707a56515e84063cf91c818eea54c6dae3"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/neandertal-femme-ado/cheveux_taille_boucles.webp",
+          "bytes": 40872,
+          "sha256": "86f52219414f27fd6370f02f53d31780df6a7e4597b1b009a3d713668c889138"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/neandertal-femme-ado/cheveux_taille_lisses.webp",
+          "bytes": 35590,
+          "sha256": "f77d841f484081ec2a5282c8bc60da599c95445956a5b65e80b4f5b2ebddf601"
+        },
+        "collier": {
+          "file": "sprites/neandertal-femme-ado/collier.webp",
+          "bytes": 12232,
+          "sha256": "cdc9ed1ee0e07f9272855842abf80d65eedfacfb53f1bd88e6b8e53f81c94bb9"
+        },
+        "corps": {
+          "file": "sprites/neandertal-femme-ado/corps.webp",
+          "bytes": 57104,
+          "sha256": "522dc9d506674d712e4ee86b27420a8370b87ad67951392d4067570e907a1943"
+        },
+        "haut_cape": {
+          "file": "sprites/neandertal-femme-ado/haut_cape.webp",
+          "bytes": 24764,
+          "sha256": "407d764110b17d10f446ec043898b35c7544cf88f1206d3fdad432830b759710"
+        },
+        "haut_epaule": {
+          "file": "sprites/neandertal-femme-ado/haut_epaule.webp",
+          "bytes": 22686,
+          "sha256": "f3d891ff56190fd1cacabd84b6902dc6b4962ab5aa69ebba54b4de1915c3e190"
+        },
+        "haut_poitrine": {
+          "file": "sprites/neandertal-femme-ado/haut_poitrine.webp",
+          "bytes": 18688,
+          "sha256": "37c54287fa01c1aa282460fc45badd0477a1c8aa75c49442b5e80d2038696941"
+        },
+        "ocre": {
+          "file": "sprites/neandertal-femme-ado/ocre.webp",
+          "bytes": 13550,
+          "sha256": "d39beeabce4b7943a4c773c286eae2f0f587bb35d3aaf64145a9e987416a96b7"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/neandertal-femme-ado/ombre_cheveux_court_boucles.webp",
+          "bytes": 6164,
+          "sha256": "79f84f18cc96134d3d85005a58166d827fd4420488550fd91453e11a9c5b4f72"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/neandertal-femme-ado/ombre_cheveux_court_lisses.webp",
+          "bytes": 5920,
+          "sha256": "0e2ab6c7cdc6c56759ae9bdfa435492f3926376b08f1d0eda39153dcd2694b6b"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/neandertal-femme-ado/ombre_cheveux_dos_boucles.webp",
+          "bytes": 7522,
+          "sha256": "406f62c0cdae6a5aa64f6def5b938356bb454c17534733d1f80ef67487fc90c4"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/neandertal-femme-ado/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7164,
+          "sha256": "72d9fb662ded43e87564fc37afb8bc7069a80cc7e6faa8087f6c749789514845"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-femme-ado/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 6928,
+          "sha256": "1f4da6a08cb5eab818117d9726443a9af680525a4176aca0a4e2cf536cea7de7"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-femme-ado/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 6766,
+          "sha256": "b4edfe820970b2a562c6a8cac7aee4075d54c3a469ee3273ca27600d2d1655b6"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/neandertal-femme-ado/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8438,
+          "sha256": "4b9884d25b35d85b5e33eb5ff11bac2d6e3b3ea58f895c0fc76247aa7db1d5c1"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/neandertal-femme-ado/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8034,
+          "sha256": "301eaa4dd109a6df824a7d512b5a02134f55b8214e165027d618406be5d1027b"
+        },
+        "ombre:corps": {
+          "file": "sprites/neandertal-femme-ado/ombre_corps.webp",
+          "bytes": 13944,
+          "sha256": "ea9da82832c4c49fd7a9df1d9b3295557dd3ec0108e084771f180f8884eef4b8"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/neandertal-femme-ado/ombre_pagne_court.webp",
+          "bytes": 8500,
+          "sha256": "75ec9d741475854a863d43fcfeac25c4e539f92b44367e5a36b66eff47648b3b"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/neandertal-femme-ado/ombre_pagne_lanieres.webp",
+          "bytes": 9228,
+          "sha256": "28333af2bc58222809fb935d2477105b6ea62bd8a10c70be848f5164c01dae66"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/neandertal-femme-ado/ombre_pagne_long.webp",
+          "bytes": 9484,
+          "sha256": "7a5da17ff88fbc7d2c5dfc2e827537bb349e1799b6eac4ddad728d7f6aefabdb"
+        },
+        "pagne_court": {
+          "file": "sprites/neandertal-femme-ado/pagne_court.webp",
+          "bytes": 32392,
+          "sha256": "6da7bbc398b789124522eea0a766e08f9381490db8818e46ca7aa6cbd2cf3dea"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/neandertal-femme-ado/pagne_lanieres.webp",
+          "bytes": 45094,
+          "sha256": "345a4ebf77e12d010cae3ddbdb6827208e29dd5ba670deb319afc45ee7fe793c"
+        },
+        "pagne_long": {
+          "file": "sprites/neandertal-femme-ado/pagne_long.webp",
+          "bytes": 37646,
+          "sha256": "29d17ab0732e153f11082a44b9835e963475290f562f651c9f5b5d2528806fd0"
+        },
+        "yeux": {
+          "file": "sprites/neandertal-femme-ado/yeux.webp",
+          "bytes": 7634,
+          "sha256": "951751d044d9ce47d8bfbc7a372ca34d5ea6fae53c182acb3d405b52407eab73"
+        }
+      }
+    },
+    "neandertal-femme-adulte": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/neandertal-femme-adulte/cheveux_court_boucles.webp",
+          "bytes": 24668,
+          "sha256": "02861fcd6a46d348eb87f0949a8cd84bca1c685cf917a5ddb73f167d41afdf1d"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/neandertal-femme-adulte/cheveux_court_lisses.webp",
+          "bytes": 25094,
+          "sha256": "85171197c0e89aaf6f31a807c7d1a2c52266f4e1f7aa0efa1e397a66696cd0b8"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/neandertal-femme-adulte/cheveux_dos_boucles.webp",
+          "bytes": 37200,
+          "sha256": "0dc2ce48f8f32354368c60ee06295a0988c7b77ccf4c1db105377168f60b2973"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/neandertal-femme-adulte/cheveux_dos_lisses.webp",
+          "bytes": 34038,
+          "sha256": "c478e9fd242a919e4bfd513e2b2e5a6dedde6902b611aa28dcb7e647b93376c4"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-femme-adulte/cheveux_epaules_boucles.webp",
+          "bytes": 32400,
+          "sha256": "8625963460c5d3efcba0fcd5ecab9b949667ed26d3798bb071d6827fd44458f3"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-femme-adulte/cheveux_epaules_lisses.webp",
+          "bytes": 30850,
+          "sha256": "70b989820dcdba411f16ce2052eb53a097df71d8908707fb86b8ca152e29b413"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/neandertal-femme-adulte/cheveux_taille_boucles.webp",
+          "bytes": 42408,
+          "sha256": "f118edf8032936718295e85b2ff90466d6b71b5cd0ef5fe4c49c1ae5956c4d64"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/neandertal-femme-adulte/cheveux_taille_lisses.webp",
+          "bytes": 37350,
+          "sha256": "619509432447110152a67943b93580b0d5c0f8d4eb605c84d5cf84cd3c9f54b0"
+        },
+        "collier": {
+          "file": "sprites/neandertal-femme-adulte/collier.webp",
+          "bytes": 13492,
+          "sha256": "ffcaf0dba338a5eb540b8a34b2584a1450b4cb3e5cb58de4a37fd4941498bf32"
+        },
+        "corps": {
+          "file": "sprites/neandertal-femme-adulte/corps.webp",
+          "bytes": 60854,
+          "sha256": "3602e76446ee9f0753a962837f73a2463256abceea232742e9a86c98e79be650"
+        },
+        "haut_cape": {
+          "file": "sprites/neandertal-femme-adulte/haut_cape.webp",
+          "bytes": 27434,
+          "sha256": "223c7fb26a4b66dc54b4414e6330521f0ac03afd33de6c9a8ffbd527cdf27c66"
+        },
+        "haut_epaule": {
+          "file": "sprites/neandertal-femme-adulte/haut_epaule.webp",
+          "bytes": 24994,
+          "sha256": "b410ff86f9c699fdfba23a3a22ca68e71efad954f5b206da76de4d4bc2ee377b"
+        },
+        "haut_poitrine": {
+          "file": "sprites/neandertal-femme-adulte/haut_poitrine.webp",
+          "bytes": 20574,
+          "sha256": "7055c51d5544a26d8cb347564caf64870d646bb729f90cb14ac059665de14c0d"
+        },
+        "ocre": {
+          "file": "sprites/neandertal-femme-adulte/ocre.webp",
+          "bytes": 14562,
+          "sha256": "c4929747dc5c58ac321a3ac149a3d99d667cea042755d6668491dc118a894cc7"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/neandertal-femme-adulte/ombre_cheveux_court_boucles.webp",
+          "bytes": 6366,
+          "sha256": "6602ad96c421358d3044e54cddb0ac05123b28c7de685aaac8f028e319670b72"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/neandertal-femme-adulte/ombre_cheveux_court_lisses.webp",
+          "bytes": 6106,
+          "sha256": "93947dafc9402c22458f4ebdce89d3c23768de31646eca64b7ff424c5b23b59e"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/neandertal-femme-adulte/ombre_cheveux_dos_boucles.webp",
+          "bytes": 7908,
+          "sha256": "6244e4bbdfe69399d101efcc5a9dbea02a5665a047798799b8cac5988c3a82af"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/neandertal-femme-adulte/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7722,
+          "sha256": "40262332b9e80dcb2fee0fdf72e1c8c55a31cc5c8b3a0d347e3c53d462cefc15"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-femme-adulte/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7284,
+          "sha256": "22365b5dcd7d71e4a79d090ce61130d7b7ece47a3e4377a18d2e43b3c895516f"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-femme-adulte/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7080,
+          "sha256": "f9eb5b92992c4d28faa109e2659830fc18fc673127a003fc2ae8a6ab06e7c4a0"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/neandertal-femme-adulte/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8830,
+          "sha256": "9589276854c86da75e30e9f2fa65ab0ecfb666099aa269a9b0f4632d39444f7f"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/neandertal-femme-adulte/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8622,
+          "sha256": "f2ec13ac996993206587d90101993be884dbd554809236b1a68837c7f0108389"
+        },
+        "ombre:corps": {
+          "file": "sprites/neandertal-femme-adulte/ombre_corps.webp",
+          "bytes": 14724,
+          "sha256": "3b2b66283ca6a373eb06bf003e36fe623d07c8b924426582a220e55061d977bd"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/neandertal-femme-adulte/ombre_pagne_court.webp",
+          "bytes": 10186,
+          "sha256": "d4ba6b20983a9a944cffa8c5dbf8fb269ddfe7787fcfa913a0a8e035a539b5d0"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/neandertal-femme-adulte/ombre_pagne_lanieres.webp",
+          "bytes": 11368,
+          "sha256": "0b9edbfa3b04595500861c5aa7b0766ca473e62b62be5e2ebe4e72e51a4d6b5e"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/neandertal-femme-adulte/ombre_pagne_long.webp",
+          "bytes": 11368,
+          "sha256": "8fd468905478849d1dbafd92cd4429d2507cc856dcb44c58c1f9b12265c7f953"
+        },
+        "pagne_court": {
+          "file": "sprites/neandertal-femme-adulte/pagne_court.webp",
+          "bytes": 37884,
+          "sha256": "11beac5af57cd2fecc95879c9fa816d8e52ca093ada7ed1b69b662f0f76cdfd4"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/neandertal-femme-adulte/pagne_lanieres.webp",
+          "bytes": 52706,
+          "sha256": "26e465ba44f9a4712bfcc5b24cb422cce6e9be2d0a2c1135e3a9c49027c61b0b"
+        },
+        "pagne_long": {
+          "file": "sprites/neandertal-femme-adulte/pagne_long.webp",
+          "bytes": 43242,
+          "sha256": "262804e8942b1e715785ac0573029e6b80421ddb86f6b235fe3765e7c06ea84b"
+        },
+        "yeux": {
+          "file": "sprites/neandertal-femme-adulte/yeux.webp",
+          "bytes": 7722,
+          "sha256": "21331ff4ce09341a9ac45b52f9a0b9966d4893fbd090d2ae3445bb2bef47f5a7"
+        }
+      }
+    },
+    "neandertal-femme-ancien": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/neandertal-femme-ancien/cheveux_court_boucles.webp",
+          "bytes": 24756,
+          "sha256": "2ffb981126fd209689f25d049a71f0ed13e2d1006dadcd91436e1265ddece5ee"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/neandertal-femme-ancien/cheveux_court_lisses.webp",
+          "bytes": 25514,
+          "sha256": "19057efe3eb50d31e3c6eefeb11ceb3b65c7005c7fb03e123ac0125c5abf9bd6"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/neandertal-femme-ancien/cheveux_dos_boucles.webp",
+          "bytes": 38620,
+          "sha256": "a961c736f0ae7f06ec70c60ae2d295964fd5839deff65682df86fa05aaeff3cb"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/neandertal-femme-ancien/cheveux_dos_lisses.webp",
+          "bytes": 35420,
+          "sha256": "390c63b01f7ec803a692ed4adcc1eb69010943633b711604aa6a8febe66a6b3d"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-femme-ancien/cheveux_epaules_boucles.webp",
+          "bytes": 32204,
+          "sha256": "a18cc1092ead00908ccb5ac691fb399516f88ad13346c751ea981c0625160c68"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-femme-ancien/cheveux_epaules_lisses.webp",
+          "bytes": 31256,
+          "sha256": "a49c7dfbd2b68baa2ed25c2f67b7828a271521b218090c8ca92818769f8eb1bd"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/neandertal-femme-ancien/cheveux_taille_boucles.webp",
+          "bytes": 44080,
+          "sha256": "e533a8e61dd6cac1a29786b04cf449be98a45cdfdada82645297249969e2f945"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/neandertal-femme-ancien/cheveux_taille_lisses.webp",
+          "bytes": 38488,
+          "sha256": "413331afe491a188b73f52e1fdf88c5402ff0591c61762eac251cf744066d18e"
+        },
+        "collier": {
+          "file": "sprites/neandertal-femme-ancien/collier.webp",
+          "bytes": 11654,
+          "sha256": "db10a9beb29bcad366b6a2eb33a213a1226e5f4ce50c02ba21b93c7290e1ecfd"
+        },
+        "corps": {
+          "file": "sprites/neandertal-femme-ancien/corps.webp",
+          "bytes": 58402,
+          "sha256": "774fb9ba13433d63bdf9dd0e652df4587f1e2a585cfb22195141cb773f107ddb"
+        },
+        "haut_cape": {
+          "file": "sprites/neandertal-femme-ancien/haut_cape.webp",
+          "bytes": 26354,
+          "sha256": "24260dbcd2c4b86b9b438072fe9aeb9fb52db36dffc607a4ba037c2745dbda42"
+        },
+        "haut_epaule": {
+          "file": "sprites/neandertal-femme-ancien/haut_epaule.webp",
+          "bytes": 24814,
+          "sha256": "03dc51bb0892d875a64ed4a017811e9888319ddecc5ceb59cb9dcac3824cd3ee"
+        },
+        "haut_poitrine": {
+          "file": "sprites/neandertal-femme-ancien/haut_poitrine.webp",
+          "bytes": 20712,
+          "sha256": "2940d9ea9be888024ffe263b574f2e9e7b536d6d3c1b9ed00aaa33cc18bfef4a"
+        },
+        "ocre": {
+          "file": "sprites/neandertal-femme-ancien/ocre.webp",
+          "bytes": 13594,
+          "sha256": "6b5b492fc0f734a896ff25db60cc07d3fa7d82604c549ae0ca38fc0a1218c9e5"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/neandertal-femme-ancien/ombre_cheveux_court_boucles.webp",
+          "bytes": 6866,
+          "sha256": "e9781587765ed3e9261170d2ce8f340b064e6a206b43e5f17cb0b33cb3ac3621"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/neandertal-femme-ancien/ombre_cheveux_court_lisses.webp",
+          "bytes": 6536,
+          "sha256": "4f827626ea10a92d5edb4766c2636267a2fac9a7d75ee92541cfdbcd6ce98c73"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/neandertal-femme-ancien/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8346,
+          "sha256": "4e7a46c084727853839871c4bc3b477427a8447188cb16754e2dec7de79181bf"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/neandertal-femme-ancien/ombre_cheveux_dos_lisses.webp",
+          "bytes": 8142,
+          "sha256": "1a53f29525b9c6ccca67872143326dc64c1cd78fb63485b6ccebee0771c6d8e7"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-femme-ancien/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7628,
+          "sha256": "46d669be21f8a55e7de6c4c080c586b442e28e5bca327367caea3961bd05315d"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-femme-ancien/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7414,
+          "sha256": "62a6ab93039530307f19ed3af994da5fb36a661581614df12bf06e9eb61a234a"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/neandertal-femme-ancien/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9176,
+          "sha256": "fb96f718dca1f85977b70a12a7b02fd6bccf6a62ce34a4202b8b28abf7a777e1"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/neandertal-femme-ancien/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8888,
+          "sha256": "f070207588631b14a44060a9e3d3da434420b3ba0af6efe15bce464d2e5a5658"
+        },
+        "ombre:corps": {
+          "file": "sprites/neandertal-femme-ancien/ombre_corps.webp",
+          "bytes": 13860,
+          "sha256": "60ed9d42e3f5107d1dcfab76364daf7afb0861ce9f8bcdba88d3896ca7f0e318"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/neandertal-femme-ancien/ombre_pagne_court.webp",
+          "bytes": 9430,
+          "sha256": "e2b2a2a67903e95ea619754485b453d37b4fac17ffca654c626314bee8b82d91"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/neandertal-femme-ancien/ombre_pagne_lanieres.webp",
+          "bytes": 10462,
+          "sha256": "bae8ba0a8e00a8937296c5e0b1a5b339fc8f4937547921a5c50a702097952cf5"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/neandertal-femme-ancien/ombre_pagne_long.webp",
+          "bytes": 10496,
+          "sha256": "b0fe113c67d01008e408d8718fb6820107ffa6b49fbd673132381380b8783e9b"
+        },
+        "pagne_court": {
+          "file": "sprites/neandertal-femme-ancien/pagne_court.webp",
+          "bytes": 36142,
+          "sha256": "3e12e5e1b3a2edaa07b6901ab9d38c73a5bdd2f8c46c1ce0e33099a56ea1c78c"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/neandertal-femme-ancien/pagne_lanieres.webp",
+          "bytes": 50504,
+          "sha256": "cf15603b56694d3c994b6e17b3c7a4b55c18b474bab4d4aa085b3ceaf6926435"
+        },
+        "pagne_long": {
+          "file": "sprites/neandertal-femme-ancien/pagne_long.webp",
+          "bytes": 41114,
+          "sha256": "78d216d172aa056bb0748f213d41d2c36a02d2ded30452e4f72469d22c277ce5"
+        },
+        "yeux": {
+          "file": "sprites/neandertal-femme-ancien/yeux.webp",
+          "bytes": 7692,
+          "sha256": "36aaf6f69abf4b020dbd1964926cb760bcee90fc35fe396369ada033b94b9baf"
+        }
+      }
+    },
+    "neandertal-femme-enfant": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/neandertal-femme-enfant/cheveux_court_boucles.webp",
+          "bytes": 21558,
+          "sha256": "dfebc9a88c3f5a2fcd2b3b10e455cdbf3c5fcaae9d28566a03ac3b2b3dd90782"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/neandertal-femme-enfant/cheveux_court_lisses.webp",
+          "bytes": 21924,
+          "sha256": "9fc810eba00e7677521066f5314fb37ed41afe3262d8ed29e0eee01ac7991a83"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/neandertal-femme-enfant/cheveux_dos_boucles.webp",
+          "bytes": 31680,
+          "sha256": "08fadf13f95c9dfe0b3e83b94d2cc8d0b15650dade02f5ae301595ac8c168e0e"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/neandertal-femme-enfant/cheveux_dos_lisses.webp",
+          "bytes": 29106,
+          "sha256": "8678abdace596eeaebb341e2eafb57a5487b62b7e879e9c316e02b671e72a6e5"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-femme-enfant/cheveux_epaules_boucles.webp",
+          "bytes": 28210,
+          "sha256": "82dca626e240a49e4a6e099b3cf2d5ae985271bcd05d312a7b05ec428c75876a"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-femme-enfant/cheveux_epaules_lisses.webp",
+          "bytes": 26888,
+          "sha256": "3865a3bd9fb25cd81900f5f876c4f922bc1ab56b9c35c5dd5d445605fc0d9405"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/neandertal-femme-enfant/cheveux_taille_boucles.webp",
+          "bytes": 35766,
+          "sha256": "1adc938c49067ab2c5a3206534160ee37eb5156d5f2086082ccec6a4f852b604"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/neandertal-femme-enfant/cheveux_taille_lisses.webp",
+          "bytes": 31628,
+          "sha256": "a3f72615cbd2c13da0e0a08c38ff8ea2b749e43a3e417330657b13816f559d52"
+        },
+        "collier": {
+          "file": "sprites/neandertal-femme-enfant/collier.webp",
+          "bytes": 11596,
+          "sha256": "9d87f4cdf0f222eb9ed96df773567a7978cd383527f230064a8e5431298c27c5"
+        },
+        "corps": {
+          "file": "sprites/neandertal-femme-enfant/corps.webp",
+          "bytes": 45022,
+          "sha256": "dc917ab4fb2ccd546ad12242049dbf432d02016cbaebcc6f0e383b65b3e5436c"
+        },
+        "haut_cape": {
+          "file": "sprites/neandertal-femme-enfant/haut_cape.webp",
+          "bytes": 21690,
+          "sha256": "1f0729dbf847b1dbd55af3c6e605582942056e957800bb58696a1512456fd874"
+        },
+        "haut_epaule": {
+          "file": "sprites/neandertal-femme-enfant/haut_epaule.webp",
+          "bytes": 18598,
+          "sha256": "52fa1db5c2d428b8d348d71fd6ba3232ba9e9cee772e6715ec49fb87f73620ea"
+        },
+        "haut_poitrine": {
+          "file": "sprites/neandertal-femme-enfant/haut_poitrine.webp",
+          "bytes": 17466,
+          "sha256": "ce8d67e4ac105cea030971c43593796ef3a569253ab36c900bfe064166d24588"
+        },
+        "ocre": {
+          "file": "sprites/neandertal-femme-enfant/ocre.webp",
+          "bytes": 12090,
+          "sha256": "b6f13985898c00bdac282b1213ddbfc10371f6a8d08822d54ee1b2fc140d47e9"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/neandertal-femme-enfant/ombre_cheveux_court_boucles.webp",
+          "bytes": 5324,
+          "sha256": "6bb8c0301691ac52339c0f12dfbb7a988e7c407c7c0e72f18aa4dc458540cf29"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/neandertal-femme-enfant/ombre_cheveux_court_lisses.webp",
+          "bytes": 5166,
+          "sha256": "82a283ea80911b8200672f8a6cb95df51c6a8cef87ed9ba3f0df507ae9efd14f"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/neandertal-femme-enfant/ombre_cheveux_dos_boucles.webp",
+          "bytes": 6330,
+          "sha256": "ef7a9e403057046a400377306e870c660fb9acdd545d97b5a7aa026eb1077b90"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/neandertal-femme-enfant/ombre_cheveux_dos_lisses.webp",
+          "bytes": 6248,
+          "sha256": "f0ef8bd29cd93209076003a699acaa332378352f0a36c27ee7fcc088efa330ca"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-femme-enfant/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 5902,
+          "sha256": "f9fc8878ddb4db8b7525d4c953f097c9deb321de288e81b01e72e62d4bedd53c"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-femme-enfant/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 5810,
+          "sha256": "3e5b33f29b2fd8ffae0853cb1c0595f207ed895fba8eb11998f2db7091557f3e"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/neandertal-femme-enfant/ombre_cheveux_taille_boucles.webp",
+          "bytes": 7130,
+          "sha256": "c378ec5378f643b0313d6bf127a0aa7b4a2771435e2dd5a7d6cffeedfeb59814"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/neandertal-femme-enfant/ombre_cheveux_taille_lisses.webp",
+          "bytes": 6818,
+          "sha256": "050d9ba3b6f17c8ada9e658ec41c621d21ae15dc26425bdd423d1ac29825cf04"
+        },
+        "ombre:corps": {
+          "file": "sprites/neandertal-femme-enfant/ombre_corps.webp",
+          "bytes": 10682,
+          "sha256": "aa62cad6c9d37fa09ab317d156082a2429d0a4df9f4693b091b8f730d6e92f94"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/neandertal-femme-enfant/ombre_pagne_court.webp",
+          "bytes": 6938,
+          "sha256": "586716a11d4235230515349cbb81d49f310b1c7fd74218c2ed127446b2235e01"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/neandertal-femme-enfant/ombre_pagne_lanieres.webp",
+          "bytes": 7456,
+          "sha256": "7fdf6cc70d8518f50205438b7ea79db319af7e40a4894efc199bca607613b3f0"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/neandertal-femme-enfant/ombre_pagne_long.webp",
+          "bytes": 8016,
+          "sha256": "b4f663b3a97260a0dd219ae9fb982da73029cfc1378cd65f9c01c5c5e304abfe"
+        },
+        "pagne_court": {
+          "file": "sprites/neandertal-femme-enfant/pagne_court.webp",
+          "bytes": 25562,
+          "sha256": "c2d871a7a831cb505285b6ff0e4a08977755626bb3fc4704c9151abd0efb872f"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/neandertal-femme-enfant/pagne_lanieres.webp",
+          "bytes": 34160,
+          "sha256": "a601428bf3dfcf39b683fbe26e89882150e497a1c63ecbb7b9b726c9ca75e879"
+        },
+        "pagne_long": {
+          "file": "sprites/neandertal-femme-enfant/pagne_long.webp",
+          "bytes": 30136,
+          "sha256": "cc2e24fae9cf34f84d46c502714aa756db919349bb069d9e8914256e85004fa3"
+        },
+        "yeux": {
+          "file": "sprites/neandertal-femme-enfant/yeux.webp",
+          "bytes": 8040,
+          "sha256": "cca6099134272aa1e60c9f6239763cd7914297e7287b4a8e1598d0bb71b72497"
+        }
+      }
+    },
+    "neandertal-homme-ado": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/neandertal-homme-ado/cheveux_court_boucles.webp",
+          "bytes": 24444,
+          "sha256": "0d01bb07a907857c9013b0d35e60353ebde97798f97bd7e822b3a4c6a7298a82"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/neandertal-homme-ado/cheveux_court_lisses.webp",
+          "bytes": 24430,
+          "sha256": "34a8711aeab287a8318b503d2c97e36ce47365d1b47a56d3d72cfcecdea9d4c5"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/neandertal-homme-ado/cheveux_dos_boucles.webp",
+          "bytes": 36172,
+          "sha256": "5ac23d4ed2c2ee686bb8955487a9ac6563d4569f62c28f0cbb58dab42f813a28"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/neandertal-homme-ado/cheveux_dos_lisses.webp",
+          "bytes": 32578,
+          "sha256": "c9f967a598fcc698534556faa361721f8d346163739732c1f856205f03e870f7"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-homme-ado/cheveux_epaules_boucles.webp",
+          "bytes": 31528,
+          "sha256": "706411b95270d25c1efdd8e86db6d93ab9da81fb2839662ed62dc444c4187f17"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-homme-ado/cheveux_epaules_lisses.webp",
+          "bytes": 29728,
+          "sha256": "35c3afbedf1f57e28a213f723081ff09dd4d130fb3baf6093988fd79591e3b4f"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/neandertal-homme-ado/cheveux_taille_boucles.webp",
+          "bytes": 41318,
+          "sha256": "2efd5e28cd12d1a4afb73c77ac67ac4cc8082566516085bf52d7c54cd86610a7"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/neandertal-homme-ado/cheveux_taille_lisses.webp",
+          "bytes": 35868,
+          "sha256": "b406c3e0ca0842d539b8109e157c8787672d10321131b589a13fa4eb4525e70e"
+        },
+        "collier": {
+          "file": "sprites/neandertal-homme-ado/collier.webp",
+          "bytes": 12204,
+          "sha256": "bad6a5e3484360930106afdc9c789677f3aa4e47dfde622e3425229bae61f303"
+        },
+        "corps": {
+          "file": "sprites/neandertal-homme-ado/corps.webp",
+          "bytes": 58882,
+          "sha256": "7f5348ad0c585fe4cec3f7cadeaa9ccabe274252d615b132ca7b4603b6491a03"
+        },
+        "haut_cape": {
+          "file": "sprites/neandertal-homme-ado/haut_cape.webp",
+          "bytes": 25662,
+          "sha256": "38d738b53d718606a1822afe3a6e505a16687abaf83e328cc4e6913d15eacffa"
+        },
+        "haut_epaule": {
+          "file": "sprites/neandertal-homme-ado/haut_epaule.webp",
+          "bytes": 22678,
+          "sha256": "7892528e1535f41e0edaac4f03e5e8c69c15103722ae2a82be05e04c4c722a2f"
+        },
+        "haut_poitrine": {
+          "file": "sprites/neandertal-homme-ado/haut_poitrine.webp",
+          "bytes": 19424,
+          "sha256": "4dad66a133857e3194b1990e75bea1896e36355f2eaf5718effae618bd2b6841"
+        },
+        "ocre": {
+          "file": "sprites/neandertal-homme-ado/ocre.webp",
+          "bytes": 14044,
+          "sha256": "e729d77ba119622d2f0a2b441b7c9cb236bd645083e71f4f786f544e5f409a01"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/neandertal-homme-ado/ombre_cheveux_court_boucles.webp",
+          "bytes": 6272,
+          "sha256": "bd9ae03e7d8df8a3d5d94adf623afe24d8f8167be0b1db22fd72b8677a0ed7aa"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/neandertal-homme-ado/ombre_cheveux_court_lisses.webp",
+          "bytes": 6050,
+          "sha256": "407f5677c079bf851e0292139410a8ea3170cb4ef31f43b79976d77d2f9d5e68"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/neandertal-homme-ado/ombre_cheveux_dos_boucles.webp",
+          "bytes": 7626,
+          "sha256": "58eac784526e9c18863c19790f6f10b7f432592a931020443078ab9a4218db20"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/neandertal-homme-ado/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7364,
+          "sha256": "d72690718470f92737a428a5a851b1bdc8f6bae6e2f7f5b3e0b199cd8917efb3"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-homme-ado/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7112,
+          "sha256": "df5b83036ed5e96ea56739d0ae6d1b0d9e883187fb51c56dc9cefa21bb13b765"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-homme-ado/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 6896,
+          "sha256": "1ff63181d3c6d8349ec1aae4ca0085503bf3e269fdc9a8fd70388a7043d390ec"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/neandertal-homme-ado/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8638,
+          "sha256": "271e040e02d4c568941295e0c5366f5d5ad411c3ac73d56b960d2266baa106a4"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/neandertal-homme-ado/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8230,
+          "sha256": "46fe0fc1d97b8f6212adea36357686afaf9535aff70f951c34683427936e4730"
+        },
+        "ombre:corps": {
+          "file": "sprites/neandertal-homme-ado/ombre_corps.webp",
+          "bytes": 14486,
+          "sha256": "eea076466e589caa43a6ac071830989250a994c615f77769621a4bceb8933d72"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/neandertal-homme-ado/ombre_pagne_court.webp",
+          "bytes": 8290,
+          "sha256": "8f7ae795fe3d180a07ef3e97624d50f39fd941f24f68714a6e282b18fa2f509a"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/neandertal-homme-ado/ombre_pagne_lanieres.webp",
+          "bytes": 9042,
+          "sha256": "de6fc53f5353a98274045a2c850b9bc28cc60ada9147332442c3049a795b262a"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/neandertal-homme-ado/ombre_pagne_long.webp",
+          "bytes": 9300,
+          "sha256": "ab06c71fc87f576d12520b65b80fa7b208f6c2e2e0535f05a97cc618047b6399"
+        },
+        "pagne_court": {
+          "file": "sprites/neandertal-homme-ado/pagne_court.webp",
+          "bytes": 30470,
+          "sha256": "3c5d2b69f8217f5eb56186897ddaabb270af3e850a852ca67f783641bc9e653c"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/neandertal-homme-ado/pagne_lanieres.webp",
+          "bytes": 43634,
+          "sha256": "c5654f80101b771274348a27cc800c6e3cabdfb90f32739a50467c2bc147758e"
+        },
+        "pagne_long": {
+          "file": "sprites/neandertal-homme-ado/pagne_long.webp",
+          "bytes": 36062,
+          "sha256": "37d60b05699e8c0344643bd75a489d2bda452cbe14a8ad90672219dae36ba5f8"
+        },
+        "yeux": {
+          "file": "sprites/neandertal-homme-ado/yeux.webp",
+          "bytes": 7850,
+          "sha256": "5de42d7edc9c59c1c41b48a7f30f742d7a9b4afc3f254a7eb5d70f6c81b98e0e"
+        }
+      }
+    },
+    "neandertal-homme-adulte": {
+      "layers": {
+        "barbe_courte": {
+          "file": "sprites/neandertal-homme-adulte/barbe_courte.webp",
+          "bytes": 8168,
+          "sha256": "6f99f63b51b476d771d443810ed2d69ceb304566b13e7afc960f4d6e547e66bf"
+        },
+        "barbe_longue": {
+          "file": "sprites/neandertal-homme-adulte/barbe_longue.webp",
+          "bytes": 9718,
+          "sha256": "7d2101cbdc51c62560ef26939142efc1298392fbaaee9572529cd3d364e8df0b"
+        },
+        "barbe_tres_longue": {
+          "file": "sprites/neandertal-homme-adulte/barbe_tres_longue.webp",
+          "bytes": 11738,
+          "sha256": "99ea4448381b175876b9102007f8e5f8858f2c293627a7fd45cc7a30ac6263fc"
+        },
+        "cheveux_court_boucles": {
+          "file": "sprites/neandertal-homme-adulte/cheveux_court_boucles.webp",
+          "bytes": 25440,
+          "sha256": "ca4b053a5d7948c58f51f5a01e30b82f35b5fbef204aeec16b1f9934a8fd0e24"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/neandertal-homme-adulte/cheveux_court_lisses.webp",
+          "bytes": 25718,
+          "sha256": "f2459babf3df756e89e724bb694a88c6a7577696c191df8bd6ef40236ffd5558"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/neandertal-homme-adulte/cheveux_dos_boucles.webp",
+          "bytes": 38278,
+          "sha256": "0eeebfdfb19fdedc09c9ac1523713737814aaaba28bc2a34c57be41b5b706946"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/neandertal-homme-adulte/cheveux_dos_lisses.webp",
+          "bytes": 34696,
+          "sha256": "5c640793ecdb4f7e5b39a0d67d5e4138c0aad086b95441211d687e27a11382c4"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-homme-adulte/cheveux_epaules_boucles.webp",
+          "bytes": 33454,
+          "sha256": "980267a64f592e4a1b105d94fdc768a37cf4103d5c30329720659fe6a51c28f0"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-homme-adulte/cheveux_epaules_lisses.webp",
+          "bytes": 31582,
+          "sha256": "742e0d2611dd160ede7bdeeda176d303cd7da41f6fc84074512e7120c33e50b2"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/neandertal-homme-adulte/cheveux_taille_boucles.webp",
+          "bytes": 43648,
+          "sha256": "b6311f81dea26b4aa20e477fb28295968d821d2c46df7a5bbdf86ec39d526fc3"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/neandertal-homme-adulte/cheveux_taille_lisses.webp",
+          "bytes": 38068,
+          "sha256": "f48c6429a4b743060393f98b6108eb1456184dd792160174c8cc29e2a02d3d7f"
+        },
+        "collier": {
+          "file": "sprites/neandertal-homme-adulte/collier.webp",
+          "bytes": 13900,
+          "sha256": "dbb2cbd37eed96e1c3814a245d21be1ec18eb6f65f007a4723d858e541c300e4"
+        },
+        "corps": {
+          "file": "sprites/neandertal-homme-adulte/corps.webp",
+          "bytes": 63620,
+          "sha256": "7be7be3aa7b01b2eb1aada612a16627056cc1c1e5cdde4ed9b5d604d93352816"
+        },
+        "haut_cape": {
+          "file": "sprites/neandertal-homme-adulte/haut_cape.webp",
+          "bytes": 29322,
+          "sha256": "410bcf3ea3b7eca60d2326f187d2051537f2e8431928e9bbefbb323f25692e79"
+        },
+        "haut_epaule": {
+          "file": "sprites/neandertal-homme-adulte/haut_epaule.webp",
+          "bytes": 24800,
+          "sha256": "3754e07c33f800513a3024f6745b157f75938dc3177ac6c5c5099a7bc8b73e3a"
+        },
+        "haut_poitrine": {
+          "file": "sprites/neandertal-homme-adulte/haut_poitrine.webp",
+          "bytes": 21742,
+          "sha256": "cd2d19b45d3b1d8b1a8984e0e477b70363163c0d02d1ee0e3d7d7460ebbd6e32"
+        },
+        "ocre": {
+          "file": "sprites/neandertal-homme-adulte/ocre.webp",
+          "bytes": 15122,
+          "sha256": "b7ef2ad7e77df979cc2a856dafb19908045eca1a516631bb8e1a6e08a4c32673"
+        },
+        "ombre:barbe_courte": {
+          "file": "sprites/neandertal-homme-adulte/ombre_barbe_courte.webp",
+          "bytes": 3444,
+          "sha256": "1c57957610e6bf6730ee00738c914fdeba1ce4efabc72242442ea23f674ecbe7"
+        },
+        "ombre:barbe_longue": {
+          "file": "sprites/neandertal-homme-adulte/ombre_barbe_longue.webp",
+          "bytes": 3632,
+          "sha256": "1659aec13a15daee95d066abcbf07a34c8ad0c5482a3d0ea256a52fd0b183885"
+        },
+        "ombre:barbe_tres_longue": {
+          "file": "sprites/neandertal-homme-adulte/ombre_barbe_tres_longue.webp",
+          "bytes": 3998,
+          "sha256": "589f200723ac7d01efac2b6fe5a89ef880734417e4525d6673bfbc9f0185b56e"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/neandertal-homme-adulte/ombre_cheveux_court_boucles.webp",
+          "bytes": 6698,
+          "sha256": "c8568583680c97b400f332c216ca0527c36fba8f232ec2c466419567e51b2d6a"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/neandertal-homme-adulte/ombre_cheveux_court_lisses.webp",
+          "bytes": 6298,
+          "sha256": "87cbc821ff4101230bb28de6810372377ee0482d082a781e7f6455b41bf3e5b6"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/neandertal-homme-adulte/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8238,
+          "sha256": "021e1f09716a19e242620e482f531dbecf96a452d4883f378eb51874618be9aa"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/neandertal-homme-adulte/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7924,
+          "sha256": "661d0d3babe2d71e5b40281b02d2888cd856d9a7adf7bc10f3b84c305b8824bc"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-homme-adulte/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7586,
+          "sha256": "45353e1cedb651073eb77511007b247e291b4e481822cea732a7499786509b6a"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-homme-adulte/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7288,
+          "sha256": "9e06a23d07185d7d139d023643c8a4a29d5928cf0b00e2f6c41b0c0c4d2676ca"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/neandertal-homme-adulte/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9226,
+          "sha256": "05fe001826b96bf892eade2a348bf86ed3a54cf58fa60a63a2914ff450982898"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/neandertal-homme-adulte/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8898,
+          "sha256": "93a890ff00b2aa8bd2c79a65a3226cb1516a73bc5b7b87c27a804a729d134822"
+        },
+        "ombre:corps": {
+          "file": "sprites/neandertal-homme-adulte/ombre_corps.webp",
+          "bytes": 15712,
+          "sha256": "a0fce73fda0583dce03b5ee56e8cf8336d1ac9417fb05c919e661b02214a8a6c"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/neandertal-homme-adulte/ombre_pagne_court.webp",
+          "bytes": 9910,
+          "sha256": "e154250a0f4190019d1bff6b694a01adb1f1666fa7eaf8d15203d50b0de385a8"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/neandertal-homme-adulte/ombre_pagne_lanieres.webp",
+          "bytes": 11030,
+          "sha256": "6cc8bf4e96fbba6c26e7fcb7badcaeb2f359ff99e9ec60f8ed88717a24487719"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/neandertal-homme-adulte/ombre_pagne_long.webp",
+          "bytes": 10866,
+          "sha256": "7e3b0c7928c46148b2c2f913331390d2ec4d25c4760f967e910ae00ea48bc18d"
+        },
+        "pagne_court": {
+          "file": "sprites/neandertal-homme-adulte/pagne_court.webp",
+          "bytes": 35444,
+          "sha256": "e7c0588588f75f14223ee93cbc08cf8eaa9a8531dedd022c78933d84abe2dbda"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/neandertal-homme-adulte/pagne_lanieres.webp",
+          "bytes": 50092,
+          "sha256": "7539392df8a0f8e45cc9b09342c1135626f7c51204ddf820a88005051eb1fe3e"
+        },
+        "pagne_long": {
+          "file": "sprites/neandertal-homme-adulte/pagne_long.webp",
+          "bytes": 40980,
+          "sha256": "4290dbe57f56857470bc5fb2b51cbd60715580c8e101c534b022887f647cbafb"
+        },
+        "yeux": {
+          "file": "sprites/neandertal-homme-adulte/yeux.webp",
+          "bytes": 7770,
+          "sha256": "8c301d22bb64b850f78446bb79b9cc5b8e886066a94fcbe2c5b2946d9173356f"
+        }
+      }
+    },
+    "neandertal-homme-ancien": {
+      "layers": {
+        "barbe_courte": {
+          "file": "sprites/neandertal-homme-ancien/barbe_courte.webp",
+          "bytes": 8232,
+          "sha256": "c904bbf357725054af99cedf8276da4227641ae12bd586d03e8367dc5fc7fa1f"
+        },
+        "barbe_longue": {
+          "file": "sprites/neandertal-homme-ancien/barbe_longue.webp",
+          "bytes": 9696,
+          "sha256": "d15f48c00bcc1d9c909aae2acbf2b9109196cd4738becd0f9f8e3a41414f6193"
+        },
+        "barbe_tres_longue": {
+          "file": "sprites/neandertal-homme-ancien/barbe_tres_longue.webp",
+          "bytes": 11912,
+          "sha256": "6f7d33596e35c9ba5ed778abfde96e89b1422167f5297e7040041a9158df481b"
+        },
+        "cheveux_court_boucles": {
+          "file": "sprites/neandertal-homme-ancien/cheveux_court_boucles.webp",
+          "bytes": 24198,
+          "sha256": "2ac9fe9369d91c755cbfafc92f4649f5e0aaec1f4daba58074391d4d781e9329"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/neandertal-homme-ancien/cheveux_court_lisses.webp",
+          "bytes": 23474,
+          "sha256": "91cc08447949fd300aaeda5a919acf64bb51c4a5e1b642632a7a333a861835ee"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/neandertal-homme-ancien/cheveux_dos_boucles.webp",
+          "bytes": 38752,
+          "sha256": "70aad5fa22b367ca6fc38a0a183ec285617269fbda90c6305630ef3923a613c4"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/neandertal-homme-ancien/cheveux_dos_lisses.webp",
+          "bytes": 33736,
+          "sha256": "c67d342ff2f3062d7a7f17d8186cdf3104eab599693789d187ba4979f40e60e6"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-homme-ancien/cheveux_epaules_boucles.webp",
+          "bytes": 31922,
+          "sha256": "70a357b7af5b03781169940b067936eb6a8200aa62442835977c0d1cde3a8ae1"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-homme-ancien/cheveux_epaules_lisses.webp",
+          "bytes": 29418,
+          "sha256": "ac09704ae06aad9df0dfeb35394359f81b62134709c37be92c805b26c08e86c4"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/neandertal-homme-ancien/cheveux_taille_boucles.webp",
+          "bytes": 44218,
+          "sha256": "c08916cd14c9cc88b0a1ef5b2fb35abad956f637e7eaffb943ea8cf61a263468"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/neandertal-homme-ancien/cheveux_taille_lisses.webp",
+          "bytes": 36826,
+          "sha256": "20824ee37dcd978a3e318511f3607d1eab7d4fd28e8bffe59139ca60e078f18a"
+        },
+        "collier": {
+          "file": "sprites/neandertal-homme-ancien/collier.webp",
+          "bytes": 12208,
+          "sha256": "9c622fe3b288bf3b715fec3167cc62200075e132ea9b2d628452a4d728a4f605"
+        },
+        "corps": {
+          "file": "sprites/neandertal-homme-ancien/corps.webp",
+          "bytes": 61184,
+          "sha256": "b3e5f1bdc821da7628878ed610cc03f8735ce1cf5a76de92144769450356ef53"
+        },
+        "haut_cape": {
+          "file": "sprites/neandertal-homme-ancien/haut_cape.webp",
+          "bytes": 27454,
+          "sha256": "237b579a08532a4fa9fc1c5d171e7267b66277b4554effd34aaeb2b0d30bf956"
+        },
+        "haut_epaule": {
+          "file": "sprites/neandertal-homme-ancien/haut_epaule.webp",
+          "bytes": 24364,
+          "sha256": "7123522ba9c7c7065853e14137082f67f7a00af7c8f6d8abd1b2323c23883757"
+        },
+        "haut_poitrine": {
+          "file": "sprites/neandertal-homme-ancien/haut_poitrine.webp",
+          "bytes": 22232,
+          "sha256": "50148a8093fa1b9a5508d255d0cf13718f1a1252b933106126313437101476b0"
+        },
+        "ocre": {
+          "file": "sprites/neandertal-homme-ancien/ocre.webp",
+          "bytes": 14114,
+          "sha256": "e4c3c9f2328285b6ce88be9da495fbaf399c854a402b89dff535df63e6db4729"
+        },
+        "ombre:barbe_courte": {
+          "file": "sprites/neandertal-homme-ancien/ombre_barbe_courte.webp",
+          "bytes": 3540,
+          "sha256": "9be2de7ff325aae2472827cb852a190c30c022db560248a08a9107e52e3002e0"
+        },
+        "ombre:barbe_longue": {
+          "file": "sprites/neandertal-homme-ancien/ombre_barbe_longue.webp",
+          "bytes": 3734,
+          "sha256": "993fac524bb803b6ede2b07397fd811a78e90e9948315b49e756f401797ebf60"
+        },
+        "ombre:barbe_tres_longue": {
+          "file": "sprites/neandertal-homme-ancien/ombre_barbe_tres_longue.webp",
+          "bytes": 4072,
+          "sha256": "056a6f5de63370831494217cfd0dfffe01689ad1ccd4ebb0ee756a21a9534973"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/neandertal-homme-ancien/ombre_cheveux_court_boucles.webp",
+          "bytes": 7552,
+          "sha256": "b002b6ddb469d357a51e8def7131d4282c84b3f5f15a953631b4a1429f8e83c7"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/neandertal-homme-ancien/ombre_cheveux_court_lisses.webp",
+          "bytes": 7148,
+          "sha256": "be35585a722526d608c374819c58adf6363e014e0cecbff7463caf05202f0972"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/neandertal-homme-ancien/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8884,
+          "sha256": "a622ca7ebf0d56c437a5a98c8a050ded4ee8a139c384941e2dcc202fdd1b229c"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/neandertal-homme-ancien/ombre_cheveux_dos_lisses.webp",
+          "bytes": 8568,
+          "sha256": "52d2cff6d4a30661760a933f5c77f87e89aef24c008b6a50871ce474aba54fac"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-homme-ancien/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 8180,
+          "sha256": "ac9640a828107e03c41aa02aee629b1496caeda5b12d7bf27389e7856cc9cc28"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-homme-ancien/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7848,
+          "sha256": "f7b1020f0f767ef162ec541716b8f2dcfc17a64408a552bd126bb74ce5389231"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/neandertal-homme-ancien/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9652,
+          "sha256": "667cb4428f8687ee2ffa03b61ebf5fab813d8bd85a417f4d2bb39f071bb772c0"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/neandertal-homme-ancien/ombre_cheveux_taille_lisses.webp",
+          "bytes": 9310,
+          "sha256": "6cc10784208670253031437d4a25e3e76456d750154c7454be5297c84957aee2"
+        },
+        "ombre:corps": {
+          "file": "sprites/neandertal-homme-ancien/ombre_corps.webp",
+          "bytes": 14864,
+          "sha256": "c329b5128a7b820f4eb0cbe3c8c204171ea4e6934378c335bd7315cccf86cea4"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/neandertal-homme-ancien/ombre_pagne_court.webp",
+          "bytes": 9142,
+          "sha256": "d1eb4e8834650692c911d783c17139f742ce80c396b256fd163701a5adeecf76"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/neandertal-homme-ancien/ombre_pagne_lanieres.webp",
+          "bytes": 10040,
+          "sha256": "a868b5c857deb27682a9c6ca67a254138c0f28e98913c4cb94466930dc916824"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/neandertal-homme-ancien/ombre_pagne_long.webp",
+          "bytes": 10020,
+          "sha256": "c1d9bff159913d87ef92a565abf01d651b567a7908aba61266ce5cdee1d04f85"
+        },
+        "pagne_court": {
+          "file": "sprites/neandertal-homme-ancien/pagne_court.webp",
+          "bytes": 33378,
+          "sha256": "2da4f6e2ee99aa5c71f8f2a85813fab3968f62870f98ebcb40c1830d2bfb8dd0"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/neandertal-homme-ancien/pagne_lanieres.webp",
+          "bytes": 47856,
+          "sha256": "d6cf9fb5a7bfea12158d06b0bfdf7b927b933096b2019178f6d5ae7fdc9fc6e5"
+        },
+        "pagne_long": {
+          "file": "sprites/neandertal-homme-ancien/pagne_long.webp",
+          "bytes": 38698,
+          "sha256": "9fb97fb8b2e7e078f072ee4f55df2246f05b8b65bcbcf6286fe89b0d200f64a4"
+        },
+        "yeux": {
+          "file": "sprites/neandertal-homme-ancien/yeux.webp",
+          "bytes": 7728,
+          "sha256": "41ff4e581c4d23e0e67dc944eb0c88f9c4b4aa190d30e2e93e00402b54b887f9"
+        }
+      }
+    },
+    "neandertal-homme-enfant": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/neandertal-homme-enfant/cheveux_court_boucles.webp",
+          "bytes": 21558,
+          "sha256": "dfebc9a88c3f5a2fcd2b3b10e455cdbf3c5fcaae9d28566a03ac3b2b3dd90782"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/neandertal-homme-enfant/cheveux_court_lisses.webp",
+          "bytes": 21924,
+          "sha256": "9fc810eba00e7677521066f5314fb37ed41afe3262d8ed29e0eee01ac7991a83"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/neandertal-homme-enfant/cheveux_dos_boucles.webp",
+          "bytes": 31680,
+          "sha256": "08fadf13f95c9dfe0b3e83b94d2cc8d0b15650dade02f5ae301595ac8c168e0e"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/neandertal-homme-enfant/cheveux_dos_lisses.webp",
+          "bytes": 29106,
+          "sha256": "8678abdace596eeaebb341e2eafb57a5487b62b7e879e9c316e02b671e72a6e5"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-homme-enfant/cheveux_epaules_boucles.webp",
+          "bytes": 28210,
+          "sha256": "82dca626e240a49e4a6e099b3cf2d5ae985271bcd05d312a7b05ec428c75876a"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-homme-enfant/cheveux_epaules_lisses.webp",
+          "bytes": 26888,
+          "sha256": "3865a3bd9fb25cd81900f5f876c4f922bc1ab56b9c35c5dd5d445605fc0d9405"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/neandertal-homme-enfant/cheveux_taille_boucles.webp",
+          "bytes": 35766,
+          "sha256": "1adc938c49067ab2c5a3206534160ee37eb5156d5f2086082ccec6a4f852b604"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/neandertal-homme-enfant/cheveux_taille_lisses.webp",
+          "bytes": 31628,
+          "sha256": "a3f72615cbd2c13da0e0a08c38ff8ea2b749e43a3e417330657b13816f559d52"
+        },
+        "collier": {
+          "file": "sprites/neandertal-homme-enfant/collier.webp",
+          "bytes": 11596,
+          "sha256": "9d87f4cdf0f222eb9ed96df773567a7978cd383527f230064a8e5431298c27c5"
+        },
+        "corps": {
+          "file": "sprites/neandertal-homme-enfant/corps.webp",
+          "bytes": 45022,
+          "sha256": "dc917ab4fb2ccd546ad12242049dbf432d02016cbaebcc6f0e383b65b3e5436c"
+        },
+        "haut_cape": {
+          "file": "sprites/neandertal-homme-enfant/haut_cape.webp",
+          "bytes": 21690,
+          "sha256": "1f0729dbf847b1dbd55af3c6e605582942056e957800bb58696a1512456fd874"
+        },
+        "haut_epaule": {
+          "file": "sprites/neandertal-homme-enfant/haut_epaule.webp",
+          "bytes": 18598,
+          "sha256": "52fa1db5c2d428b8d348d71fd6ba3232ba9e9cee772e6715ec49fb87f73620ea"
+        },
+        "haut_poitrine": {
+          "file": "sprites/neandertal-homme-enfant/haut_poitrine.webp",
+          "bytes": 17466,
+          "sha256": "ce8d67e4ac105cea030971c43593796ef3a569253ab36c900bfe064166d24588"
+        },
+        "ocre": {
+          "file": "sprites/neandertal-homme-enfant/ocre.webp",
+          "bytes": 12090,
+          "sha256": "b6f13985898c00bdac282b1213ddbfc10371f6a8d08822d54ee1b2fc140d47e9"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/neandertal-homme-enfant/ombre_cheveux_court_boucles.webp",
+          "bytes": 5324,
+          "sha256": "6bb8c0301691ac52339c0f12dfbb7a988e7c407c7c0e72f18aa4dc458540cf29"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/neandertal-homme-enfant/ombre_cheveux_court_lisses.webp",
+          "bytes": 5166,
+          "sha256": "82a283ea80911b8200672f8a6cb95df51c6a8cef87ed9ba3f0df507ae9efd14f"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/neandertal-homme-enfant/ombre_cheveux_dos_boucles.webp",
+          "bytes": 6330,
+          "sha256": "ef7a9e403057046a400377306e870c660fb9acdd545d97b5a7aa026eb1077b90"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/neandertal-homme-enfant/ombre_cheveux_dos_lisses.webp",
+          "bytes": 6248,
+          "sha256": "f0ef8bd29cd93209076003a699acaa332378352f0a36c27ee7fcc088efa330ca"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/neandertal-homme-enfant/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 5902,
+          "sha256": "f9fc8878ddb4db8b7525d4c953f097c9deb321de288e81b01e72e62d4bedd53c"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/neandertal-homme-enfant/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 5810,
+          "sha256": "3e5b33f29b2fd8ffae0853cb1c0595f207ed895fba8eb11998f2db7091557f3e"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/neandertal-homme-enfant/ombre_cheveux_taille_boucles.webp",
+          "bytes": 7130,
+          "sha256": "c378ec5378f643b0313d6bf127a0aa7b4a2771435e2dd5a7d6cffeedfeb59814"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/neandertal-homme-enfant/ombre_cheveux_taille_lisses.webp",
+          "bytes": 6818,
+          "sha256": "050d9ba3b6f17c8ada9e658ec41c621d21ae15dc26425bdd423d1ac29825cf04"
+        },
+        "ombre:corps": {
+          "file": "sprites/neandertal-homme-enfant/ombre_corps.webp",
+          "bytes": 10682,
+          "sha256": "aa62cad6c9d37fa09ab317d156082a2429d0a4df9f4693b091b8f730d6e92f94"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/neandertal-homme-enfant/ombre_pagne_court.webp",
+          "bytes": 6938,
+          "sha256": "586716a11d4235230515349cbb81d49f310b1c7fd74218c2ed127446b2235e01"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/neandertal-homme-enfant/ombre_pagne_lanieres.webp",
+          "bytes": 7456,
+          "sha256": "7fdf6cc70d8518f50205438b7ea79db319af7e40a4894efc199bca607613b3f0"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/neandertal-homme-enfant/ombre_pagne_long.webp",
+          "bytes": 8016,
+          "sha256": "b4f663b3a97260a0dd219ae9fb982da73029cfc1378cd65f9c01c5c5e304abfe"
+        },
+        "pagne_court": {
+          "file": "sprites/neandertal-homme-enfant/pagne_court.webp",
+          "bytes": 25562,
+          "sha256": "c2d871a7a831cb505285b6ff0e4a08977755626bb3fc4704c9151abd0efb872f"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/neandertal-homme-enfant/pagne_lanieres.webp",
+          "bytes": 34160,
+          "sha256": "a601428bf3dfcf39b683fbe26e89882150e497a1c63ecbb7b9b726c9ca75e879"
+        },
+        "pagne_long": {
+          "file": "sprites/neandertal-homme-enfant/pagne_long.webp",
+          "bytes": 30136,
+          "sha256": "cc2e24fae9cf34f84d46c502714aa756db919349bb069d9e8914256e85004fa3"
+        },
+        "yeux": {
+          "file": "sprites/neandertal-homme-enfant/yeux.webp",
+          "bytes": 8040,
+          "sha256": "cca6099134272aa1e60c9f6239763cd7914297e7287b4a8e1598d0bb71b72497"
+        }
+      }
+    },
+    "nouveau_ne": {
+      "layers": {
+        "corps": {
+          "file": "sprites/nouveau_ne/corps.webp",
+          "bytes": 19852,
+          "sha256": "f619954c9ac413cfb0023416347b73cc63c22a9ba8551114e76d50c90a01c27b"
+        },
+        "duvet": {
+          "file": "sprites/nouveau_ne/duvet.webp",
+          "bytes": 9890,
+          "sha256": "bed2c8dc3bf0414b7daf40063de949f32edbea6343f1a87bcb7d0f44d38eee59"
+        },
+        "lange": {
+          "file": "sprites/nouveau_ne/lange.webp",
+          "bytes": 27036,
+          "sha256": "658b10c577d9823c17f3dc485538a2f9b9b4e49fe6885ca8cbf587d3d21771b0"
+        },
+        "ombre:corps": {
+          "file": "sprites/nouveau_ne/ombre_corps.webp",
+          "bytes": 5102,
+          "sha256": "3f3a1712eccc21803eb0fe31102ce361b463083ac45e2a0ef9b6ae515879aef9"
+        },
+        "ombre:lange": {
+          "file": "sprites/nouveau_ne/ombre_lange.webp",
+          "bytes": 2646,
+          "sha256": "35a67dc84dc116a2b573390d52895553c6257577fabd87bcc9f890b9af021f2f"
+        },
+        "yeux": {
+          "file": "sprites/nouveau_ne/yeux.webp",
+          "bytes": 8168,
+          "sha256": "249938d8903f437c4196141cf2081db5af60b9cedf6ed212461fb3efaf72820d"
+        }
+      }
+    },
+    "quatre_pattes": {
+      "layers": {
+        "corps": {
+          "file": "sprites/quatre_pattes/corps.webp",
+          "bytes": 30262,
+          "sha256": "b7bebe461971320c2f1e8d3a577c8cb9cbcc65dc31f75abeeb222f43076eac70"
+        },
+        "duvet": {
+          "file": "sprites/quatre_pattes/duvet.webp",
+          "bytes": 12592,
+          "sha256": "af11ef18e9d761a68ad54b848414b1ee8da62981463ff9bd378bab21e1d3a8d6"
+        },
+        "ombre:corps": {
+          "file": "sprites/quatre_pattes/ombre_corps.webp",
+          "bytes": 8282,
+          "sha256": "2a268e1e4cf4626798792e6df6de444e16605edf75c6c05de2dc93ca59208cb4"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/quatre_pattes/ombre_pagne_court.webp",
+          "bytes": 4408,
+          "sha256": "a26cd9c3e27d35af59756f6d2a4b326546b3605e30153532f97fc4b457beda07"
+        },
+        "pagne_court": {
+          "file": "sprites/quatre_pattes/pagne_court.webp",
+          "bytes": 19752,
+          "sha256": "20ab14fd390446ae8308dff23b926f6f63c91799c8e464d6ef3d96ea756a84fe"
+        },
+        "yeux": {
+          "file": "sprites/quatre_pattes/yeux.webp",
+          "bytes": 7588,
+          "sha256": "cde5fce8d2ad44dcd0c3e0616a63415caaad8512734353419e7f0330eb388539"
+        }
+      }
+    },
+    "sapiens-femme-ado": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/sapiens-femme-ado/cheveux_court_boucles.webp",
+          "bytes": 23332,
+          "sha256": "7f4795ad2c4810660442871d32fb7d8a838a20133c3a86979074d76546736f10"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/sapiens-femme-ado/cheveux_court_lisses.webp",
+          "bytes": 23650,
+          "sha256": "dc3920a84f3a65f4a698d8cc8e61a56714289de9e33f28c3345e9e8e64331546"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/sapiens-femme-ado/cheveux_dos_boucles.webp",
+          "bytes": 34828,
+          "sha256": "b082a1a641d018a38b192ef1d46e72228e9072d29c88bde062d2e19a787e3ee5"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/sapiens-femme-ado/cheveux_dos_lisses.webp",
+          "bytes": 31140,
+          "sha256": "f85671ba0910be425f7829985ae6a80d4327e248c2bf9ff06a96e3bec174605c"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-femme-ado/cheveux_epaules_boucles.webp",
+          "bytes": 30968,
+          "sha256": "368109faa22d000c7b29fe663ddb1ff7ed81f4fe3c50c2cd6e7229be5616e6ae"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-femme-ado/cheveux_epaules_lisses.webp",
+          "bytes": 29080,
+          "sha256": "10d98869c37fa5bdc9531d072726ca4b7a0e7bcc60bc83e2284d48c44846e9df"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/sapiens-femme-ado/cheveux_taille_boucles.webp",
+          "bytes": 40254,
+          "sha256": "01db588d22bb5aa8f7cbd4ece4de491bc33ac6b5414f52349c5252e214216e0a"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/sapiens-femme-ado/cheveux_taille_lisses.webp",
+          "bytes": 35282,
+          "sha256": "aeedf5bd25c3e9003ff091518665317d172fef1ebf87e3f5f60898cc84068582"
+        },
+        "collier": {
+          "file": "sprites/sapiens-femme-ado/collier.webp",
+          "bytes": 11396,
+          "sha256": "d61bd929896556acd8e8287d76548d27ebb2ba7baf14bc133d9f449d2bc44161"
+        },
+        "corps": {
+          "file": "sprites/sapiens-femme-ado/corps.webp",
+          "bytes": 59294,
+          "sha256": "5510b149983ce94e2ae8ab4235268b895188353ed592c47c4a0deeac5ec0f2bb"
+        },
+        "haut_cape": {
+          "file": "sprites/sapiens-femme-ado/haut_cape.webp",
+          "bytes": 23878,
+          "sha256": "9bb913d62461644f9f20634e5d3a671e7af49add03b0cc8c71201edde3e1b148"
+        },
+        "haut_epaule": {
+          "file": "sprites/sapiens-femme-ado/haut_epaule.webp",
+          "bytes": 21806,
+          "sha256": "e4aa616e1c563a9092e3329366f2306d36eed124901394f7c2263c4f48acb5cf"
+        },
+        "haut_poitrine": {
+          "file": "sprites/sapiens-femme-ado/haut_poitrine.webp",
+          "bytes": 17910,
+          "sha256": "de76ea798a83205a6fa140ee925dbf36b8b8b5858842a17291499dddc8e7a17d"
+        },
+        "ocre": {
+          "file": "sprites/sapiens-femme-ado/ocre.webp",
+          "bytes": 13976,
+          "sha256": "994411e0b0e5e641e7cac84dd0496ee58705aeabfcb76ca10639a61668461b92"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/sapiens-femme-ado/ombre_cheveux_court_boucles.webp",
+          "bytes": 6134,
+          "sha256": "fd566ff9aa5ff530a682087fe5297c4793dba2cd1d3fb3f841536d9a388b4329"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/sapiens-femme-ado/ombre_cheveux_court_lisses.webp",
+          "bytes": 5956,
+          "sha256": "6ce87c3c821005d985e221b6ed4b6172887563147f22bd2e67b9ceb67d373ec8"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/sapiens-femme-ado/ombre_cheveux_dos_boucles.webp",
+          "bytes": 7376,
+          "sha256": "5dc1f89b2153d166fa130c4e5e10dd1c1a6e6fc46cbb63ce47c21a817e476132"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/sapiens-femme-ado/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7124,
+          "sha256": "93f62e9bc242b7ed903b3cf9335e826c9de7c248aff33a696545c8171fdc6acb"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-femme-ado/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 6914,
+          "sha256": "da8def5f3046a7cee41cacc3bc221c45d39de99d0e275ebb360ef84901ae997e"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-femme-ado/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 6706,
+          "sha256": "19fab248674068aaa9ee2d2ce2db4ee7d461686ff447ac9799b2a34fa9d80c2d"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/sapiens-femme-ado/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8344,
+          "sha256": "3d42191eec7b5e2e96e9608b6e7a03fcf10264ea224f40c9d59335f0daed1045"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/sapiens-femme-ado/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8080,
+          "sha256": "2a6a2dd8d94face564a2e92214b2b51b769f0aca80cf52b76864cf7a856173eb"
+        },
+        "ombre:corps": {
+          "file": "sprites/sapiens-femme-ado/ombre_corps.webp",
+          "bytes": 14328,
+          "sha256": "36160f7f2b23dd9b7ca2e775140a26cba66cb005611be86e2cc2dd61b2bafa1d"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/sapiens-femme-ado/ombre_pagne_court.webp",
+          "bytes": 7940,
+          "sha256": "5bc85a79b8882255a33892c497e7ec3b24c05447450e6fb5b0c3a5cdc6d3fb56"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/sapiens-femme-ado/ombre_pagne_lanieres.webp",
+          "bytes": 8572,
+          "sha256": "802a9173a32c823eaf3af640f9aa83048e448971faf6cbdb86a6b3f5db545188"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/sapiens-femme-ado/ombre_pagne_long.webp",
+          "bytes": 8674,
+          "sha256": "51fdc729e4bb314fcad42199ac76a7b80137a446ff9782bfbf818e9a18505abd"
+        },
+        "pagne_court": {
+          "file": "sprites/sapiens-femme-ado/pagne_court.webp",
+          "bytes": 29886,
+          "sha256": "0c8194794f22e8a5fb1ffc93a39a42dbc42c0ab263d515d8effe984fe6c44dce"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/sapiens-femme-ado/pagne_lanieres.webp",
+          "bytes": 41870,
+          "sha256": "fcbe503c84511d348a02675bd7bb999ec249ccf6b3d4a53d88b486bdef50481d"
+        },
+        "pagne_long": {
+          "file": "sprites/sapiens-femme-ado/pagne_long.webp",
+          "bytes": 35740,
+          "sha256": "429ff830272ac212316bd0118a9eff4582fad55b9923e2fe0a2ad81ae596c629"
+        },
+        "yeux": {
+          "file": "sprites/sapiens-femme-ado/yeux.webp",
+          "bytes": 8494,
+          "sha256": "4030284b1687e40d0c423518e40dda02b7efc036f636f716822ebe25a1d9fa8d"
+        }
+      }
+    },
+    "sapiens-femme-adulte": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/sapiens-femme-adulte/cheveux_court_boucles.webp",
+          "bytes": 24268,
+          "sha256": "8a829ff64eb07a1902d56fdc3079877f3c21253127c07a8314502a2285c1cdeb"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/sapiens-femme-adulte/cheveux_court_lisses.webp",
+          "bytes": 24566,
+          "sha256": "d5b6e798960a969d6ebfb198b5ff886f5c70e527ac2f4b9a58b0acf6f9f89a78"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/sapiens-femme-adulte/cheveux_dos_boucles.webp",
+          "bytes": 36616,
+          "sha256": "1db18298c6c0417207d1603c9466c973dc87d461d47447c1860c850420e4dc3a"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/sapiens-femme-adulte/cheveux_dos_lisses.webp",
+          "bytes": 33160,
+          "sha256": "022a0d6b70cbdc4a8d224eea1feb8114651e2b821e8dbbdecc37598008199e76"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-femme-adulte/cheveux_epaules_boucles.webp",
+          "bytes": 32266,
+          "sha256": "ca867e4908b12902b9aabef7f77e5f4879a50244b4124567e464de225344d0fd"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-femme-adulte/cheveux_epaules_lisses.webp",
+          "bytes": 30168,
+          "sha256": "9a8d21928f7e9b9486d6580d4af24d6f2faa906b2fda76135ddcb8548412922d"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/sapiens-femme-adulte/cheveux_taille_boucles.webp",
+          "bytes": 42030,
+          "sha256": "e0629536a93ce1c7b85fa1c1c61298c9a9a028017f9ea201e77c667993f3b852"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/sapiens-femme-adulte/cheveux_taille_lisses.webp",
+          "bytes": 36494,
+          "sha256": "83e1477e9c98f5e3ac08c6540b6ed2de1ce6a35329842ffb1d032758d782725b"
+        },
+        "collier": {
+          "file": "sprites/sapiens-femme-adulte/collier.webp",
+          "bytes": 12550,
+          "sha256": "7573b744ea17a05ff19ed5ada5f828a9f455e3dc36e3368a2e89f5341180574e"
+        },
+        "corps": {
+          "file": "sprites/sapiens-femme-adulte/corps.webp",
+          "bytes": 62754,
+          "sha256": "f406c721d3953be5d538ea1bba2d760d51ec35be5381168e437d2cfea9a859b5"
+        },
+        "haut_cape": {
+          "file": "sprites/sapiens-femme-adulte/haut_cape.webp",
+          "bytes": 26202,
+          "sha256": "10eaf40e581c254a71deb330c7d5ef14473e8f09571e9e26f6b0a60638ad4b22"
+        },
+        "haut_epaule": {
+          "file": "sprites/sapiens-femme-adulte/haut_epaule.webp",
+          "bytes": 23658,
+          "sha256": "b65e1a6bddaffba743c7b4b813dcae80ac1f036531460a7b6467918ed154605c"
+        },
+        "haut_poitrine": {
+          "file": "sprites/sapiens-femme-adulte/haut_poitrine.webp",
+          "bytes": 19130,
+          "sha256": "67a26f111f1d26c5a9529f4dd9f7138e8e44f759a85071fb0648d1b87a4ceb10"
+        },
+        "ocre": {
+          "file": "sprites/sapiens-femme-adulte/ocre.webp",
+          "bytes": 14466,
+          "sha256": "e8ea849c1cb4ff1755c11f42a526d34c73f2f2f601425ff5c062ef726c02817b"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/sapiens-femme-adulte/ombre_cheveux_court_boucles.webp",
+          "bytes": 6444,
+          "sha256": "6a8cdce61f05afffad7649daab0f94ffdd2a8a57161e0c082997bbfad8406807"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/sapiens-femme-adulte/ombre_cheveux_court_lisses.webp",
+          "bytes": 6138,
+          "sha256": "7bd056d73b0184eece75a16eecf1479c8a0dcc05b5abd90b9702a5da2e51b5d3"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/sapiens-femme-adulte/ombre_cheveux_dos_boucles.webp",
+          "bytes": 7866,
+          "sha256": "f6daefc43df444aba812b16d230e32e9537e288ba02a67b766f7615964765a43"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/sapiens-femme-adulte/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7504,
+          "sha256": "419ccd8c992bf1149d1b6116f8cbd156cd72ec07570b5dc14798db94ce327242"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-femme-adulte/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7276,
+          "sha256": "108c7e4eb8bb9e58f2e161dbb955234ad0db6e66c3a7a7206712e34f2f0553da"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-femme-adulte/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7002,
+          "sha256": "e6d3df1093fcee542399cea30d85afe7eb6d6c0691af33e149861c93d3214393"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/sapiens-femme-adulte/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8786,
+          "sha256": "2c69ffb9bc52a39d9b9612308c3d610c0c29ea3e05a6ed1f35769aa5b33dd546"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/sapiens-femme-adulte/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8452,
+          "sha256": "4d3a54daf6e2519b919a2ea3ae1bbbb3e843fc0fa8b89838fcc82c8d4ed44b8e"
+        },
+        "ombre:corps": {
+          "file": "sprites/sapiens-femme-adulte/ombre_corps.webp",
+          "bytes": 15312,
+          "sha256": "a6b82395331ce3935b325b6ebfc530657daad52bc55bf9ce9a310e75bfe13992"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/sapiens-femme-adulte/ombre_pagne_court.webp",
+          "bytes": 9524,
+          "sha256": "9e104f608bf04fa3887176d3b7cded1f87d4d85dc86311a6a65bf6731b090b91"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/sapiens-femme-adulte/ombre_pagne_lanieres.webp",
+          "bytes": 10528,
+          "sha256": "f9302d654307fa6d2e33118e1ae10a4f8397bc7426c12a5e11df1b396dfbc850"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/sapiens-femme-adulte/ombre_pagne_long.webp",
+          "bytes": 10454,
+          "sha256": "a158096cfcdf5c65c68d1ae313a094f9aa39e4dabdc6756a3a5ed42b118401bd"
+        },
+        "pagne_court": {
+          "file": "sprites/sapiens-femme-adulte/pagne_court.webp",
+          "bytes": 35360,
+          "sha256": "68e88ea8b111522c44b73b31a06ce090fd26ae6a74581480f93eeb745817d077"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/sapiens-femme-adulte/pagne_lanieres.webp",
+          "bytes": 49688,
+          "sha256": "4181a9e183f6f84435b9e124e2520a433a49d5ab3fc44f5dbba4977da55ea339"
+        },
+        "pagne_long": {
+          "file": "sprites/sapiens-femme-adulte/pagne_long.webp",
+          "bytes": 41390,
+          "sha256": "8ec2eec11e145dda32274600a4ef6a9fdf080e4d7c87a9324fd518b57b1cc649"
+        },
+        "yeux": {
+          "file": "sprites/sapiens-femme-adulte/yeux.webp",
+          "bytes": 8470,
+          "sha256": "3dedfc87eb832344d110b0e4587dbbd590a0880633be77e360c29ea280278a52"
+        }
+      }
+    },
+    "sapiens-femme-ancien": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/sapiens-femme-ancien/cheveux_court_boucles.webp",
+          "bytes": 24070,
+          "sha256": "e1b13a5a04718b9338473053d68e1af78b8b98d820ace10ffc9b910dfacbb17c"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/sapiens-femme-ancien/cheveux_court_lisses.webp",
+          "bytes": 24792,
+          "sha256": "0f0d69c10845c18de184c6ca7931ecce13dd08b9b59b9c864cc916493f4105cf"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/sapiens-femme-ancien/cheveux_dos_boucles.webp",
+          "bytes": 37370,
+          "sha256": "7b16c11fc1724d650430c767cbbbbc3ac01c857b4b86f8442fbd1b6268b58796"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/sapiens-femme-ancien/cheveux_dos_lisses.webp",
+          "bytes": 34510,
+          "sha256": "2c75a3d9b4bb65c92a778616038e18ed7cb69cb45d1437c6732dce2f44311ef1"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-femme-ancien/cheveux_epaules_boucles.webp",
+          "bytes": 31510,
+          "sha256": "4579086e2bdc7f1561efd91e838be41649addedb9e42ca25c58f4fba5aa11572"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-femme-ancien/cheveux_epaules_lisses.webp",
+          "bytes": 30578,
+          "sha256": "3d9178d1747e72f212e80f4a7908802d6a665e390b2f281b13d66ea37ed6d9d4"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/sapiens-femme-ancien/cheveux_taille_boucles.webp",
+          "bytes": 42692,
+          "sha256": "b2df1e61b7c6aaaa69dcdc88002e637873f2f20e05ca89d22069d7d43325c0b6"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/sapiens-femme-ancien/cheveux_taille_lisses.webp",
+          "bytes": 37406,
+          "sha256": "6d4f60168ad5e6d927bff9089b924e97dafb0a3e8f55bf5d53c1c954783806fb"
+        },
+        "collier": {
+          "file": "sprites/sapiens-femme-ancien/collier.webp",
+          "bytes": 10946,
+          "sha256": "c66fabf57183acb290dcec54b187b80fca395da7eaebc3eb4a25b8d5540a2b6b"
+        },
+        "corps": {
+          "file": "sprites/sapiens-femme-ancien/corps.webp",
+          "bytes": 59696,
+          "sha256": "6a72cbbcd3de33f367689fc2ced0ef764b6067497db741981f24e71b3688a7d4"
+        },
+        "haut_cape": {
+          "file": "sprites/sapiens-femme-ancien/haut_cape.webp",
+          "bytes": 24776,
+          "sha256": "2edaaff1ebf0388cc68713f58509ec7ab026c56c1fe9071e7dddd406b3bcb5d7"
+        },
+        "haut_epaule": {
+          "file": "sprites/sapiens-femme-ancien/haut_epaule.webp",
+          "bytes": 23410,
+          "sha256": "91436fd3ca50dba8849233e4fcdc04d528b671331253ae69771f100caa082d0f"
+        },
+        "haut_poitrine": {
+          "file": "sprites/sapiens-femme-ancien/haut_poitrine.webp",
+          "bytes": 19674,
+          "sha256": "531d2d3b35940712583834293924b9386777b9d636c8222b5ea825486436b5d0"
+        },
+        "ocre": {
+          "file": "sprites/sapiens-femme-ancien/ocre.webp",
+          "bytes": 13610,
+          "sha256": "240b462abb7333e2bbaee621b9a09eb0da53210a1df0170205eb483c9ffc056f"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/sapiens-femme-ancien/ombre_cheveux_court_boucles.webp",
+          "bytes": 6654,
+          "sha256": "ac707a64ef416dd3811e661675bf75da8b439ecb315002539e001289ae30585b"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/sapiens-femme-ancien/ombre_cheveux_court_lisses.webp",
+          "bytes": 6500,
+          "sha256": "d2a4cacd5af692c063ba5ec5c9e71696eda82fd21a4f374a73f7318382784433"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/sapiens-femme-ancien/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8132,
+          "sha256": "58974b8c7c86662cb247436cb4406d7447dc35e0ffbdad962c59a46b91e49a98"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/sapiens-femme-ancien/ombre_cheveux_dos_lisses.webp",
+          "bytes": 8014,
+          "sha256": "8be116613d28f577346e7946612ec8e24e9003d636179985841c72b86960ad77"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-femme-ancien/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7482,
+          "sha256": "4f9b5c3480ae6fbdec2706543874f26a504af4312208a4f48f15de20af80009c"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-femme-ancien/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7298,
+          "sha256": "e6a7c96d636acf02d5273645d016ae022a7f2e1f84092bf64d664a8d272bac5c"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/sapiens-femme-ancien/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8960,
+          "sha256": "a9f7be6646db6ab2cdda5dbe081e6abfce1b98c33aeff9795565cf348c992563"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/sapiens-femme-ancien/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8650,
+          "sha256": "a55bff6ae6eacd4b63ef28835753083ed79740f034f388416746619368620b50"
+        },
+        "ombre:corps": {
+          "file": "sprites/sapiens-femme-ancien/ombre_corps.webp",
+          "bytes": 14260,
+          "sha256": "c99a0a0e440b4a2a3d000d253e704d8e31aca1edb52b0cd53d270cce924ddaa7"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/sapiens-femme-ancien/ombre_pagne_court.webp",
+          "bytes": 8720,
+          "sha256": "0d4d755fdb75c0d859f3d64fa25946107784875142d41c6ecbdb59f8f11c13d9"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/sapiens-femme-ancien/ombre_pagne_lanieres.webp",
+          "bytes": 9718,
+          "sha256": "3e049a2d922857b3d480523defbfc567f9d14308cb334c0a3a9796dd4ab29e10"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/sapiens-femme-ancien/ombre_pagne_long.webp",
+          "bytes": 9494,
+          "sha256": "4d8d528a0f1ca21461aa6caec33bb6cf570df606b4b1d72dc4c2b08f7003c168"
+        },
+        "pagne_court": {
+          "file": "sprites/sapiens-femme-ancien/pagne_court.webp",
+          "bytes": 33472,
+          "sha256": "dcc9078f9deb6d66026503f1fa4d217db4257c8750ba24e150af369f8256cf8c"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/sapiens-femme-ancien/pagne_lanieres.webp",
+          "bytes": 46890,
+          "sha256": "06b18e447974fa2d0b37c3827dd1627926aeb0638708e47ad48da290817fed28"
+        },
+        "pagne_long": {
+          "file": "sprites/sapiens-femme-ancien/pagne_long.webp",
+          "bytes": 38662,
+          "sha256": "7e7f8469f70ace6c01d8db44a8656c3496610eb2d0ed824c60bb46b28c38c1ef"
+        },
+        "yeux": {
+          "file": "sprites/sapiens-femme-ancien/yeux.webp",
+          "bytes": 8452,
+          "sha256": "acb24e72d1dfade7702724cf96f1296cccb8d61d24c087aae3e11615370c67a0"
+        }
+      }
+    },
+    "sapiens-femme-enfant": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/sapiens-femme-enfant/cheveux_court_boucles.webp",
+          "bytes": 21102,
+          "sha256": "40a3081e28a690e898645c41d937a0ed2dd290c151f115a031f5f0a277a0d510"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/sapiens-femme-enfant/cheveux_court_lisses.webp",
+          "bytes": 21278,
+          "sha256": "ee770ef0c2b7a593df0659720ddc961d34d0db60fbaf538f00ad72a88e501cae"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/sapiens-femme-enfant/cheveux_dos_boucles.webp",
+          "bytes": 30542,
+          "sha256": "1d7665cce48dbeb9c1f051f99af7be8ae836d392cef9c4da69814731403c3b91"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/sapiens-femme-enfant/cheveux_dos_lisses.webp",
+          "bytes": 27896,
+          "sha256": "769793492002ef56e831c4c0e9b9b9917dcdfbb4fa3d4586e07b3cbd2cdee4f4"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-femme-enfant/cheveux_epaules_boucles.webp",
+          "bytes": 27612,
+          "sha256": "6f441b8f08d24c5c3b6bdc04d037d51f49a292e8addeb6ad53f4418cf16b3041"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-femme-enfant/cheveux_epaules_lisses.webp",
+          "bytes": 26438,
+          "sha256": "d981f08625623a61524c7425ba7029319c6c14e966f67afc847af304acec0e4d"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/sapiens-femme-enfant/cheveux_taille_boucles.webp",
+          "bytes": 35052,
+          "sha256": "8b7bb0be9bc30dea3e006b1f3d119a58dd1d733edce0e6efe875dc6f4e9d78fb"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/sapiens-femme-enfant/cheveux_taille_lisses.webp",
+          "bytes": 30742,
+          "sha256": "d2c787cc90e03d557d545c6564e83c08382e8942f6b5852d533d73de8e70f71f"
+        },
+        "collier": {
+          "file": "sprites/sapiens-femme-enfant/collier.webp",
+          "bytes": 10682,
+          "sha256": "53f2645bff0d32205eee0ebb4d662a89167c1449a2894772abc58bef964723dc"
+        },
+        "corps": {
+          "file": "sprites/sapiens-femme-enfant/corps.webp",
+          "bytes": 46254,
+          "sha256": "98d3579931c16d2fffad724937116142270f7c5037d0a779ba64370de67ef79e"
+        },
+        "haut_cape": {
+          "file": "sprites/sapiens-femme-enfant/haut_cape.webp",
+          "bytes": 20568,
+          "sha256": "d0374564aac341e663e7015f13e8d1bc045daf300188f9f30b1935468a6a67d5"
+        },
+        "haut_epaule": {
+          "file": "sprites/sapiens-femme-enfant/haut_epaule.webp",
+          "bytes": 18144,
+          "sha256": "062284ec7331d7d79c563e57b3196795e47cd8d85f0d388699479cf7c8851c09"
+        },
+        "haut_poitrine": {
+          "file": "sprites/sapiens-femme-enfant/haut_poitrine.webp",
+          "bytes": 16240,
+          "sha256": "233aaadf03391eab5439dde2e1aefba7495c3ba7be5201564cb315eced3cc189"
+        },
+        "ocre": {
+          "file": "sprites/sapiens-femme-enfant/ocre.webp",
+          "bytes": 12342,
+          "sha256": "0acfed6a04f8d9cc435a35e8d0be9d124fee1a8cedf0a319fe2536bddec6240e"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/sapiens-femme-enfant/ombre_cheveux_court_boucles.webp",
+          "bytes": 5330,
+          "sha256": "5017429b5c5078d0eab9086590bd4bcff6d000d29802f2a487f0a34cb64e17e5"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/sapiens-femme-enfant/ombre_cheveux_court_lisses.webp",
+          "bytes": 5118,
+          "sha256": "246c54c25649bb7489d7563439eedaa81df5c9ed4df2ea62ecdb5b044fbdc2cc"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/sapiens-femme-enfant/ombre_cheveux_dos_boucles.webp",
+          "bytes": 6368,
+          "sha256": "8505a10b1e4f3bc1ba3d10a48ecaf44603e4949a6bb1db14ec8bf05a2ee04e6f"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/sapiens-femme-enfant/ombre_cheveux_dos_lisses.webp",
+          "bytes": 6170,
+          "sha256": "2552e4c1e98c38ec36c35e40ce31e05f5b7acdb5ae2d7df58cca6a4218919c76"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-femme-enfant/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 5978,
+          "sha256": "d2b4f2a623dfe93d28b848f64e796849e79a3e7545d970f563ec01bfc24895ed"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-femme-enfant/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 5754,
+          "sha256": "1e4cc3ca8c3ee4f8029975b88bc3a6c6d444615644ec1a82268b3480510e0786"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/sapiens-femme-enfant/ombre_cheveux_taille_boucles.webp",
+          "bytes": 7096,
+          "sha256": "fb3cd2f0bd0bcdcf01e677d055c2986d7ed9771de6a8e1d48b8b01f6676ce2e6"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/sapiens-femme-enfant/ombre_cheveux_taille_lisses.webp",
+          "bytes": 6782,
+          "sha256": "deca1d5aaf2f5da276a373c2ea79fce467c52bb737ddb3278691bc30b700989f"
+        },
+        "ombre:corps": {
+          "file": "sprites/sapiens-femme-enfant/ombre_corps.webp",
+          "bytes": 11160,
+          "sha256": "dd83dcf4b9b167de35d60c8d908ba490b5366714299e58f7519b16a5ef9eb0da"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/sapiens-femme-enfant/ombre_pagne_court.webp",
+          "bytes": 6366,
+          "sha256": "d007bcf08e5b74c33e006bcd08c9ab9c51e7fe104bc11e72d3b43fb19a170f58"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/sapiens-femme-enfant/ombre_pagne_lanieres.webp",
+          "bytes": 6938,
+          "sha256": "6cf34d4520458d91b2697ff187cde9147b28a2c98aff96def0a85bf471e89667"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/sapiens-femme-enfant/ombre_pagne_long.webp",
+          "bytes": 7344,
+          "sha256": "0b13183019197e422ba4f910d589a8bc5bf8e61eaebbd375f4302c594308ec93"
+        },
+        "pagne_court": {
+          "file": "sprites/sapiens-femme-enfant/pagne_court.webp",
+          "bytes": 25004,
+          "sha256": "680e6cf71670b8fe38b261c5ebcef1d13b50ce195414b04c580c8157803e35c2"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/sapiens-femme-enfant/pagne_lanieres.webp",
+          "bytes": 32962,
+          "sha256": "1c9500b79be17213047b2f495474f8ad85d4953dd62faeaffea6f322774a3d54"
+        },
+        "pagne_long": {
+          "file": "sprites/sapiens-femme-enfant/pagne_long.webp",
+          "bytes": 29280,
+          "sha256": "2b9d22b0a5d731dba3d5948378ba3e12ba0dbd916c1583b17d863d9c2c58d3db"
+        },
+        "yeux": {
+          "file": "sprites/sapiens-femme-enfant/yeux.webp",
+          "bytes": 8122,
+          "sha256": "9b41881a90d27929a8c5bd09991395b8dd29d8d9ce2633b3277e41b77fbe5f66"
+        }
+      }
+    },
+    "sapiens-homme-ado": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/sapiens-homme-ado/cheveux_court_boucles.webp",
+          "bytes": 23580,
+          "sha256": "94d7fe0495358b849b14114dbc7eb6f4a7acb5b6772b30e6a4c6b042e4f8abd4"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/sapiens-homme-ado/cheveux_court_lisses.webp",
+          "bytes": 23912,
+          "sha256": "117b07049e3a50189a9509c44dd58d1bca7184cdf2b36a93eeca72dcc08c65b8"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/sapiens-homme-ado/cheveux_dos_boucles.webp",
+          "bytes": 35264,
+          "sha256": "348feaeab3c906ff10af0d5fe9070be3dfada2a602749e74a73f379c46123e54"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/sapiens-homme-ado/cheveux_dos_lisses.webp",
+          "bytes": 31702,
+          "sha256": "b158564c73077f46b7ee57d41c408eb62c69fa15a621c7951e9a6bc958d2adb2"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-homme-ado/cheveux_epaules_boucles.webp",
+          "bytes": 31372,
+          "sha256": "942546fc786b30e52c0b50a0b3f91130c088b48a694345757fb53e0f9dff9dfa"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-homme-ado/cheveux_epaules_lisses.webp",
+          "bytes": 29392,
+          "sha256": "3bfb6f54f818604d9458cd66d5b841f22d09f9e510c8f7a0c9d209fdf57d5294"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/sapiens-homme-ado/cheveux_taille_boucles.webp",
+          "bytes": 40850,
+          "sha256": "209a7112b92efe4cebc26b74b6948a8073b991c914670a33369beae097e7462a"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/sapiens-homme-ado/cheveux_taille_lisses.webp",
+          "bytes": 35518,
+          "sha256": "c092781d84ad600daca34b966b9a8a7e2ee05618112c432d718a5419094f70a8"
+        },
+        "collier": {
+          "file": "sprites/sapiens-homme-ado/collier.webp",
+          "bytes": 11580,
+          "sha256": "b83fcd7b1a1bc0ebd2e89dfc9071cac77510d5074cd3a2ee19876c435ef99a1c"
+        },
+        "corps": {
+          "file": "sprites/sapiens-homme-ado/corps.webp",
+          "bytes": 60838,
+          "sha256": "bf96d8d47be0e4080004a5b938766f90b5cd4f0070964229c88d745b8d1852e3"
+        },
+        "haut_cape": {
+          "file": "sprites/sapiens-homme-ado/haut_cape.webp",
+          "bytes": 24530,
+          "sha256": "58b9ed4806d2e5448b8a08c8a45414ff0814effe66c43badf5bdbac6d4632aff"
+        },
+        "haut_epaule": {
+          "file": "sprites/sapiens-homme-ado/haut_epaule.webp",
+          "bytes": 21050,
+          "sha256": "be17adc5ecd0d36a55b7ef13cde38552897d00a1a259196caae8059e04de8d55"
+        },
+        "haut_poitrine": {
+          "file": "sprites/sapiens-homme-ado/haut_poitrine.webp",
+          "bytes": 17918,
+          "sha256": "1d9d327111178173fad017538a3e881445c24f246a2f2273bc8017866351d9a7"
+        },
+        "ocre": {
+          "file": "sprites/sapiens-homme-ado/ocre.webp",
+          "bytes": 14164,
+          "sha256": "dee1463db467fc7ab6fb4eb89e217a0cb15261054defc39047359e6fffcb8347"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/sapiens-homme-ado/ombre_cheveux_court_boucles.webp",
+          "bytes": 6334,
+          "sha256": "a90cd7efa069423084e3afcf2332ed6fa3dab77bf78216b4d1674cc9ff4225fb"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/sapiens-homme-ado/ombre_cheveux_court_lisses.webp",
+          "bytes": 6076,
+          "sha256": "bb2cd05e88676742ebba669251c1496cddd33c2a9003ec113727cdc430290852"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/sapiens-homme-ado/ombre_cheveux_dos_boucles.webp",
+          "bytes": 7518,
+          "sha256": "cae70ce0f1f0e65c7697506c25e8ad2b8de1b026c3a4d190ce9c887b16a73e61"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/sapiens-homme-ado/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7334,
+          "sha256": "a7b0dde25a4764daa1bfe4ff0752506f8a0836c1f83dfa6f7bf2a7eacfdfb7ca"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-homme-ado/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7020,
+          "sha256": "823b356fdecba5fcfa3ad7af13eeef30d8544120776cb530927f55c7b745c041"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-homme-ado/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 6922,
+          "sha256": "8483a1ced78cec0b321526241880e121d08635e24f5d6dba79fff971cc3c9943"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/sapiens-homme-ado/ombre_cheveux_taille_boucles.webp",
+          "bytes": 8480,
+          "sha256": "614bbcc377fdba11923054d3a9c21851268d93932625793fe1bacca16f871b6d"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/sapiens-homme-ado/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8254,
+          "sha256": "d5a8664c4d69ca074c0f700239b4a9a89206e7cc05a81899e4cec9d81170156d"
+        },
+        "ombre:corps": {
+          "file": "sprites/sapiens-homme-ado/ombre_corps.webp",
+          "bytes": 14928,
+          "sha256": "7fac3c28a9bf665c66690d25886677465754952962dae302784a2456092f4b0b"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/sapiens-homme-ado/ombre_pagne_court.webp",
+          "bytes": 7742,
+          "sha256": "e4f708cf9cea26d879200e5e760357e69af999673adcd068e72609760b1289cf"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/sapiens-homme-ado/ombre_pagne_lanieres.webp",
+          "bytes": 8324,
+          "sha256": "ff4bc567cde199f8cfbac5113c07ee859700d0dad84699d9ed047ee69d014116"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/sapiens-homme-ado/ombre_pagne_long.webp",
+          "bytes": 8522,
+          "sha256": "f0c675ce89c9c1efd608d36ad436eb44eceefd1189a2b76afbc08bbff5597b52"
+        },
+        "pagne_court": {
+          "file": "sprites/sapiens-homme-ado/pagne_court.webp",
+          "bytes": 29082,
+          "sha256": "53263a2f9941237ad9a954abccb5c2c5e9adc5534dab6b76b475a0b487624ed8"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/sapiens-homme-ado/pagne_lanieres.webp",
+          "bytes": 41168,
+          "sha256": "a6776f5fbeac72bff50cbba16ae29e940aa9213bec8bbe8edaf2561ff19eb49d"
+        },
+        "pagne_long": {
+          "file": "sprites/sapiens-homme-ado/pagne_long.webp",
+          "bytes": 35810,
+          "sha256": "709c236eb5611e973d207a09cab13043c6193acaef80306d39b97031c571307e"
+        },
+        "yeux": {
+          "file": "sprites/sapiens-homme-ado/yeux.webp",
+          "bytes": 8538,
+          "sha256": "5b68899a4fb3553b1d872f1357693698cc24018fefb85e6a382e3fdb0cce6193"
+        }
+      }
+    },
+    "sapiens-homme-adulte": {
+      "layers": {
+        "barbe_courte": {
+          "file": "sprites/sapiens-homme-adulte/barbe_courte.webp",
+          "bytes": 8286,
+          "sha256": "b8069b42929b627a19badd015b8bd0dab097c48b37e2ab1eb1f3e266bdf0073b"
+        },
+        "barbe_longue": {
+          "file": "sprites/sapiens-homme-adulte/barbe_longue.webp",
+          "bytes": 9874,
+          "sha256": "ef0d358e3ba5ffc3ced3829809f499b456d0ee801e40ceb4246edb65aa280c5d"
+        },
+        "barbe_tres_longue": {
+          "file": "sprites/sapiens-homme-adulte/barbe_tres_longue.webp",
+          "bytes": 11954,
+          "sha256": "c10a17715e15b13bcd08471624004614ef09fe58951b9f53b97754f5e60fae6f"
+        },
+        "cheveux_court_boucles": {
+          "file": "sprites/sapiens-homme-adulte/cheveux_court_boucles.webp",
+          "bytes": 24948,
+          "sha256": "f9f99fcce97ed0078e31c373067baf20e05b10fb3f3c1f08f7b04fe2066aa38d"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/sapiens-homme-adulte/cheveux_court_lisses.webp",
+          "bytes": 25178,
+          "sha256": "80fd20e8740215b896be02ca9d38f3dc5a55826ab179cd7164a683313d9eb08d"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/sapiens-homme-adulte/cheveux_dos_boucles.webp",
+          "bytes": 37480,
+          "sha256": "f126c6e8f0fe7772719b4536b86e4c5d9a1ddc20c252d356f0b3a1847b4ef50a"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/sapiens-homme-adulte/cheveux_dos_lisses.webp",
+          "bytes": 33714,
+          "sha256": "f6ff87381c363c851dcf7f5378598d2e6761e749ec85c86eae6bbda4bdd68af9"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-homme-adulte/cheveux_epaules_boucles.webp",
+          "bytes": 32944,
+          "sha256": "c58c8de997c687441fcf36841f4ac213108567f76f6eda9fc417bda4b79ff457"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-homme-adulte/cheveux_epaules_lisses.webp",
+          "bytes": 30904,
+          "sha256": "fdc1b31d97742308e22b00b3a5dd84a1f2d1bd40850e8f1c043dcfa7a53c1005"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/sapiens-homme-adulte/cheveux_taille_boucles.webp",
+          "bytes": 42882,
+          "sha256": "0e22fd47e91d0d033a08f1994048d3c1397e0475542cb223bcb4fee6e67fc55c"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/sapiens-homme-adulte/cheveux_taille_lisses.webp",
+          "bytes": 37188,
+          "sha256": "f41e19d0e30fd0fd00afab8cdbf124c073b39d5b8e08c5833bbb26f4e047455e"
+        },
+        "collier": {
+          "file": "sprites/sapiens-homme-adulte/collier.webp",
+          "bytes": 12848,
+          "sha256": "9220d5e9b1a3901d8cac4716d60f69b8ef5f5cf440d050c10c89f03323006852"
+        },
+        "corps": {
+          "file": "sprites/sapiens-homme-adulte/corps.webp",
+          "bytes": 65258,
+          "sha256": "3dfc0ae38e258ec668f213e03c7deef57ffcafb1bb6339c8f39f93a547c50d33"
+        },
+        "haut_cape": {
+          "file": "sprites/sapiens-homme-adulte/haut_cape.webp",
+          "bytes": 27534,
+          "sha256": "047fc1ced737677fd85c0392ade112806aa33f343b87783891f36adfc518adbe"
+        },
+        "haut_epaule": {
+          "file": "sprites/sapiens-homme-adulte/haut_epaule.webp",
+          "bytes": 23538,
+          "sha256": "82c2d6ec54db7400b1b90da0751fb17a4f7d589336daa6fc5abe4892ae1dc6aa"
+        },
+        "haut_poitrine": {
+          "file": "sprites/sapiens-homme-adulte/haut_poitrine.webp",
+          "bytes": 20242,
+          "sha256": "44851f0cc017d6e0a9d8ff96de884057323c479cba9f0f71fa1120e54364666e"
+        },
+        "ocre": {
+          "file": "sprites/sapiens-homme-adulte/ocre.webp",
+          "bytes": 15018,
+          "sha256": "d6077dc8df4de35e74637f3a01a53f07caaf795c9464a133a5f99848f2689023"
+        },
+        "ombre:barbe_courte": {
+          "file": "sprites/sapiens-homme-adulte/ombre_barbe_courte.webp",
+          "bytes": 3468,
+          "sha256": "35f39d353b19f58b6df504d3ad74888a11d48ae0895854e59ed4813b9b72c16d"
+        },
+        "ombre:barbe_longue": {
+          "file": "sprites/sapiens-homme-adulte/ombre_barbe_longue.webp",
+          "bytes": 3628,
+          "sha256": "11b3dda5ffba337a15aeb9416e342d74ae6694ec049ce6ad0d2c6546e9398f5e"
+        },
+        "ombre:barbe_tres_longue": {
+          "file": "sprites/sapiens-homme-adulte/ombre_barbe_tres_longue.webp",
+          "bytes": 4010,
+          "sha256": "ccdc875c66f72cf04cab39f1d8d4658a58041de5c46ece16ce3feb8bb7b0ee35"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/sapiens-homme-adulte/ombre_cheveux_court_boucles.webp",
+          "bytes": 6534,
+          "sha256": "425341de646474330ea1f2114ac45b1a45f99460a617ad11285d84ab47a3aee4"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/sapiens-homme-adulte/ombre_cheveux_court_lisses.webp",
+          "bytes": 6284,
+          "sha256": "911d656270ba319fc119bd0a74fd01feec3538aef0a93e0fef53070c8dd49efd"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/sapiens-homme-adulte/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8006,
+          "sha256": "ccec89b4f50b2d03f776a7041a1c356bcf046b6cdd61c06654b829549625f90b"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/sapiens-homme-adulte/ombre_cheveux_dos_lisses.webp",
+          "bytes": 7758,
+          "sha256": "9b6dd2107a2f1b702b9866c6b9809ea9764b8bf199e5a46e0cf0e71daa279f6f"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-homme-adulte/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7438,
+          "sha256": "fb72dc99adb48a03e94e6b7b536333da764075672c27e4f92a5d4d69c216f955"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-homme-adulte/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7262,
+          "sha256": "db1e403902f148ccba35fb8a478663891542fcede47003d598d7117c37f6e782"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/sapiens-homme-adulte/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9076,
+          "sha256": "dbfa18e756a8665f60464e056c409e0c81fa949d796ef2be45923ce705d1293e"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/sapiens-homme-adulte/ombre_cheveux_taille_lisses.webp",
+          "bytes": 8670,
+          "sha256": "7c6790cf1bc9e8c8e7e5c6602fbb5e953d0b6015189a2827267dc9134ccdf495"
+        },
+        "ombre:corps": {
+          "file": "sprites/sapiens-homme-adulte/ombre_corps.webp",
+          "bytes": 16388,
+          "sha256": "89e35a4d53c85c9301097b5f35adda82e75fe0edacc2b239b47158b2ee5a24cc"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/sapiens-homme-adulte/ombre_pagne_court.webp",
+          "bytes": 9190,
+          "sha256": "2b466933702ce6bdb53214f5813055f4ac1f363a0c8a2b644485ba5ef7b95ca0"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/sapiens-homme-adulte/ombre_pagne_lanieres.webp",
+          "bytes": 10168,
+          "sha256": "2464c602c2517e1bc8865be901cd6e36acfb4dd7103aa28384ef84e5162818a6"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/sapiens-homme-adulte/ombre_pagne_long.webp",
+          "bytes": 9994,
+          "sha256": "f08ae8aff60cc439346bc452d214ac753d9190d8054ccfe523a1fe2d5edf61b2"
+        },
+        "pagne_court": {
+          "file": "sprites/sapiens-homme-adulte/pagne_court.webp",
+          "bytes": 32790,
+          "sha256": "e68355fecb2fd20e44df1e53874c467bb8d66b3d2cff05d8dd1996b11c68ec7c"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/sapiens-homme-adulte/pagne_lanieres.webp",
+          "bytes": 47388,
+          "sha256": "c97b892b7f8bd1151149207fb4fc3d4699e5c8296ed59d06deb7cf138ece822c"
+        },
+        "pagne_long": {
+          "file": "sprites/sapiens-homme-adulte/pagne_long.webp",
+          "bytes": 40312,
+          "sha256": "4b41595d31bc7bcbc4f45f964ebe164cea8763909a4a940d281fa02bec7f457e"
+        },
+        "yeux": {
+          "file": "sprites/sapiens-homme-adulte/yeux.webp",
+          "bytes": 8556,
+          "sha256": "f59c24d6ba3c78ac45bd0538da4ae72aab70879ef07b1c024c849aff5126228e"
+        }
+      }
+    },
+    "sapiens-homme-ancien": {
+      "layers": {
+        "barbe_courte": {
+          "file": "sprites/sapiens-homme-ancien/barbe_courte.webp",
+          "bytes": 8178,
+          "sha256": "c447f252522c3e3e7bfe7fba32c5d20204a71fec9240ed0c9b76f73915319bb7"
+        },
+        "barbe_longue": {
+          "file": "sprites/sapiens-homme-ancien/barbe_longue.webp",
+          "bytes": 9902,
+          "sha256": "b36501389a15f0499466c985b48ceabe78f743f9624375aadf85b669559b2de8"
+        },
+        "barbe_tres_longue": {
+          "file": "sprites/sapiens-homme-ancien/barbe_tres_longue.webp",
+          "bytes": 11986,
+          "sha256": "e2ccc897a8bad3d8680398ecc31ce271c9c5129ec78e99be77986c507e21373a"
+        },
+        "cheveux_court_boucles": {
+          "file": "sprites/sapiens-homme-ancien/cheveux_court_boucles.webp",
+          "bytes": 23744,
+          "sha256": "67d072e4c732406dbcd0c962a8a5dd454bb673f4e9af3e1efbb0e646c50d97f0"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/sapiens-homme-ancien/cheveux_court_lisses.webp",
+          "bytes": 23338,
+          "sha256": "ab6cffd0f2a8d1cba70acd2a3e08d2c87f861d6823fcaf02fbfd48573e367d76"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/sapiens-homme-ancien/cheveux_dos_boucles.webp",
+          "bytes": 37662,
+          "sha256": "f1e4bed1d85bcb8fac89d5003c3537177c2eeae3bf99e1b9a84ae31e43236bb6"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/sapiens-homme-ancien/cheveux_dos_lisses.webp",
+          "bytes": 33080,
+          "sha256": "a5e605f95e1cbd2ef5b701f22232323fd344a897e4330354c6bb35d218febe70"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-homme-ancien/cheveux_epaules_boucles.webp",
+          "bytes": 31202,
+          "sha256": "7e537db50be10c1a53cad80f8b05cd7d170651d40162f258ecce248d4980c4c3"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-homme-ancien/cheveux_epaules_lisses.webp",
+          "bytes": 29016,
+          "sha256": "451723789605b610c3204e03c360b908558936941600a402fec8c215839f34fa"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/sapiens-homme-ancien/cheveux_taille_boucles.webp",
+          "bytes": 42964,
+          "sha256": "31f178925e5f3cec03cf05dbc11f72c8e20bc08e315395a2f0f1ab4ead226cef"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/sapiens-homme-ancien/cheveux_taille_lisses.webp",
+          "bytes": 36202,
+          "sha256": "c0bb254ba23901b2b058daf375c670177de01498f42900abbd3ecfc95dfed20e"
+        },
+        "collier": {
+          "file": "sprites/sapiens-homme-ancien/collier.webp",
+          "bytes": 11138,
+          "sha256": "65cff716f7cc44f9668f356b99e2d0f95c200bb2dfcbe8733c1201db1a11ecf6"
+        },
+        "corps": {
+          "file": "sprites/sapiens-homme-ancien/corps.webp",
+          "bytes": 63160,
+          "sha256": "c7a6ddbbd63e9a1483b11bfafb4a9e5c1c4783e4b18e455493ed924b74b666f5"
+        },
+        "haut_cape": {
+          "file": "sprites/sapiens-homme-ancien/haut_cape.webp",
+          "bytes": 25946,
+          "sha256": "8104b007eaed3cda0dec8841320a6ac3d29d4cc297b2f6ef72b83a63438181da"
+        },
+        "haut_epaule": {
+          "file": "sprites/sapiens-homme-ancien/haut_epaule.webp",
+          "bytes": 23240,
+          "sha256": "f42f3085db497860ecb21fc81a330455ac5b1f9929bac83f2a474f950536cddb"
+        },
+        "haut_poitrine": {
+          "file": "sprites/sapiens-homme-ancien/haut_poitrine.webp",
+          "bytes": 20106,
+          "sha256": "e0dd3632974bc6372daf53096e744717f6d0f2082c857981cd0de7d7438d5a86"
+        },
+        "ocre": {
+          "file": "sprites/sapiens-homme-ancien/ocre.webp",
+          "bytes": 14146,
+          "sha256": "b30edb7ff3ed705a2cdbe416d6b1b1fef9d53348ba5c57fb39a95cb21654a38c"
+        },
+        "ombre:barbe_courte": {
+          "file": "sprites/sapiens-homme-ancien/ombre_barbe_courte.webp",
+          "bytes": 3514,
+          "sha256": "23bed51c6eecb360e50ef7f0b02a37d738c0321ff7cc96665c14ebc90d03f466"
+        },
+        "ombre:barbe_longue": {
+          "file": "sprites/sapiens-homme-ancien/ombre_barbe_longue.webp",
+          "bytes": 3640,
+          "sha256": "8dc98467b2d9292c4c4c226b375feb3dab1d530b7c45a8622a096803b8b5a16f"
+        },
+        "ombre:barbe_tres_longue": {
+          "file": "sprites/sapiens-homme-ancien/ombre_barbe_tres_longue.webp",
+          "bytes": 4020,
+          "sha256": "185a2dd3662cb7b4a791d6f09118ddcb6f0e405365e3f276af711e6a96eebd33"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/sapiens-homme-ancien/ombre_cheveux_court_boucles.webp",
+          "bytes": 7334,
+          "sha256": "e43f383740d0d4280a5aa48fd4b9b5665f6305f7dd61de1668965b0ca811f08f"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/sapiens-homme-ancien/ombre_cheveux_court_lisses.webp",
+          "bytes": 6934,
+          "sha256": "e35324d9e047f3f114d1a058c4c2ae7dcaaa5a8520674332dfe847578e3a36c7"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/sapiens-homme-ancien/ombre_cheveux_dos_boucles.webp",
+          "bytes": 8648,
+          "sha256": "e3f8fe1b0697acf87e499c7e7bcb246f0ee7f2b5ed5793f28d83a8c70b0ed275"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/sapiens-homme-ancien/ombre_cheveux_dos_lisses.webp",
+          "bytes": 8334,
+          "sha256": "f2e6fe8ff99eb7a79531642fc8ac17ede20507766c3b499c919d9fbad1f719dc"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-homme-ancien/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 7916,
+          "sha256": "d735cfb33f84f4f8e31e8584388b0411c4ba81171da714885403658daddc486e"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-homme-ancien/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 7748,
+          "sha256": "8d07a7678dc555b2e551c2800d573c34128e81d45063bcd085967abd6b47edf5"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/sapiens-homme-ancien/ombre_cheveux_taille_boucles.webp",
+          "bytes": 9416,
+          "sha256": "85dae3bbcc0c822cdaaa928d35caf7e691a41c85be7f8567f8a47026e229aed3"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/sapiens-homme-ancien/ombre_cheveux_taille_lisses.webp",
+          "bytes": 9080,
+          "sha256": "51161d95483c44159e8ebaddb66f0c93af4ecd6de12d0c7e3989f12b8a567b81"
+        },
+        "ombre:corps": {
+          "file": "sprites/sapiens-homme-ancien/ombre_corps.webp",
+          "bytes": 15334,
+          "sha256": "7572ccad3fdc1911bdde42e69ab6e4158d05c65d8d356922017e9f4112179ade"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/sapiens-homme-ancien/ombre_pagne_court.webp",
+          "bytes": 8488,
+          "sha256": "91dca9dca4a60134215bdd57056b8caa20e2d6c23029dc71aba45342b2dc376f"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/sapiens-homme-ancien/ombre_pagne_lanieres.webp",
+          "bytes": 9380,
+          "sha256": "3edcf5bc9d226cea9340bcbf5e81f5e12b9dc5b4049c3bebc4587d956a68af47"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/sapiens-homme-ancien/ombre_pagne_long.webp",
+          "bytes": 9176,
+          "sha256": "5546213a74a50fbc9382b25b9305e14a31ddaee320d3fd16c08ca29ea4a13592"
+        },
+        "pagne_court": {
+          "file": "sprites/sapiens-homme-ancien/pagne_court.webp",
+          "bytes": 31468,
+          "sha256": "57ffe4c159573fa37c7ed59e9ce1782a8af1bb7f3057da6404f1c55ea285c291"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/sapiens-homme-ancien/pagne_lanieres.webp",
+          "bytes": 45142,
+          "sha256": "faccf0366c075a9b0a018751aa8b283601ce6e4d24fb1bd26f30fbd815f85346"
+        },
+        "pagne_long": {
+          "file": "sprites/sapiens-homme-ancien/pagne_long.webp",
+          "bytes": 37752,
+          "sha256": "84b81d4ee3eb1b00dcadffbbfc060490d2ab745b9b98bc2425a329023add7e28"
+        },
+        "yeux": {
+          "file": "sprites/sapiens-homme-ancien/yeux.webp",
+          "bytes": 8436,
+          "sha256": "5676e3781e71a595fc986777b7309066bcf797f1233cf531b942fcd508d8a099"
+        }
+      }
+    },
+    "sapiens-homme-enfant": {
+      "layers": {
+        "cheveux_court_boucles": {
+          "file": "sprites/sapiens-homme-enfant/cheveux_court_boucles.webp",
+          "bytes": 21102,
+          "sha256": "40a3081e28a690e898645c41d937a0ed2dd290c151f115a031f5f0a277a0d510"
+        },
+        "cheveux_court_lisses": {
+          "file": "sprites/sapiens-homme-enfant/cheveux_court_lisses.webp",
+          "bytes": 21278,
+          "sha256": "ee770ef0c2b7a593df0659720ddc961d34d0db60fbaf538f00ad72a88e501cae"
+        },
+        "cheveux_dos_boucles": {
+          "file": "sprites/sapiens-homme-enfant/cheveux_dos_boucles.webp",
+          "bytes": 30542,
+          "sha256": "1d7665cce48dbeb9c1f051f99af7be8ae836d392cef9c4da69814731403c3b91"
+        },
+        "cheveux_dos_lisses": {
+          "file": "sprites/sapiens-homme-enfant/cheveux_dos_lisses.webp",
+          "bytes": 27896,
+          "sha256": "769793492002ef56e831c4c0e9b9b9917dcdfbb4fa3d4586e07b3cbd2cdee4f4"
+        },
+        "cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-homme-enfant/cheveux_epaules_boucles.webp",
+          "bytes": 27612,
+          "sha256": "6f441b8f08d24c5c3b6bdc04d037d51f49a292e8addeb6ad53f4418cf16b3041"
+        },
+        "cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-homme-enfant/cheveux_epaules_lisses.webp",
+          "bytes": 26438,
+          "sha256": "d981f08625623a61524c7425ba7029319c6c14e966f67afc847af304acec0e4d"
+        },
+        "cheveux_taille_boucles": {
+          "file": "sprites/sapiens-homme-enfant/cheveux_taille_boucles.webp",
+          "bytes": 35052,
+          "sha256": "8b7bb0be9bc30dea3e006b1f3d119a58dd1d733edce0e6efe875dc6f4e9d78fb"
+        },
+        "cheveux_taille_lisses": {
+          "file": "sprites/sapiens-homme-enfant/cheveux_taille_lisses.webp",
+          "bytes": 30742,
+          "sha256": "d2c787cc90e03d557d545c6564e83c08382e8942f6b5852d533d73de8e70f71f"
+        },
+        "collier": {
+          "file": "sprites/sapiens-homme-enfant/collier.webp",
+          "bytes": 10682,
+          "sha256": "53f2645bff0d32205eee0ebb4d662a89167c1449a2894772abc58bef964723dc"
+        },
+        "corps": {
+          "file": "sprites/sapiens-homme-enfant/corps.webp",
+          "bytes": 46254,
+          "sha256": "98d3579931c16d2fffad724937116142270f7c5037d0a779ba64370de67ef79e"
+        },
+        "haut_cape": {
+          "file": "sprites/sapiens-homme-enfant/haut_cape.webp",
+          "bytes": 20568,
+          "sha256": "d0374564aac341e663e7015f13e8d1bc045daf300188f9f30b1935468a6a67d5"
+        },
+        "haut_epaule": {
+          "file": "sprites/sapiens-homme-enfant/haut_epaule.webp",
+          "bytes": 18144,
+          "sha256": "062284ec7331d7d79c563e57b3196795e47cd8d85f0d388699479cf7c8851c09"
+        },
+        "haut_poitrine": {
+          "file": "sprites/sapiens-homme-enfant/haut_poitrine.webp",
+          "bytes": 16240,
+          "sha256": "233aaadf03391eab5439dde2e1aefba7495c3ba7be5201564cb315eced3cc189"
+        },
+        "ocre": {
+          "file": "sprites/sapiens-homme-enfant/ocre.webp",
+          "bytes": 12342,
+          "sha256": "0acfed6a04f8d9cc435a35e8d0be9d124fee1a8cedf0a319fe2536bddec6240e"
+        },
+        "ombre:cheveux_court_boucles": {
+          "file": "sprites/sapiens-homme-enfant/ombre_cheveux_court_boucles.webp",
+          "bytes": 5330,
+          "sha256": "5017429b5c5078d0eab9086590bd4bcff6d000d29802f2a487f0a34cb64e17e5"
+        },
+        "ombre:cheveux_court_lisses": {
+          "file": "sprites/sapiens-homme-enfant/ombre_cheveux_court_lisses.webp",
+          "bytes": 5118,
+          "sha256": "246c54c25649bb7489d7563439eedaa81df5c9ed4df2ea62ecdb5b044fbdc2cc"
+        },
+        "ombre:cheveux_dos_boucles": {
+          "file": "sprites/sapiens-homme-enfant/ombre_cheveux_dos_boucles.webp",
+          "bytes": 6368,
+          "sha256": "8505a10b1e4f3bc1ba3d10a48ecaf44603e4949a6bb1db14ec8bf05a2ee04e6f"
+        },
+        "ombre:cheveux_dos_lisses": {
+          "file": "sprites/sapiens-homme-enfant/ombre_cheveux_dos_lisses.webp",
+          "bytes": 6170,
+          "sha256": "2552e4c1e98c38ec36c35e40ce31e05f5b7acdb5ae2d7df58cca6a4218919c76"
+        },
+        "ombre:cheveux_epaules_boucles": {
+          "file": "sprites/sapiens-homme-enfant/ombre_cheveux_epaules_boucles.webp",
+          "bytes": 5978,
+          "sha256": "d2b4f2a623dfe93d28b848f64e796849e79a3e7545d970f563ec01bfc24895ed"
+        },
+        "ombre:cheveux_epaules_lisses": {
+          "file": "sprites/sapiens-homme-enfant/ombre_cheveux_epaules_lisses.webp",
+          "bytes": 5754,
+          "sha256": "1e4cc3ca8c3ee4f8029975b88bc3a6c6d444615644ec1a82268b3480510e0786"
+        },
+        "ombre:cheveux_taille_boucles": {
+          "file": "sprites/sapiens-homme-enfant/ombre_cheveux_taille_boucles.webp",
+          "bytes": 7096,
+          "sha256": "fb3cd2f0bd0bcdcf01e677d055c2986d7ed9771de6a8e1d48b8b01f6676ce2e6"
+        },
+        "ombre:cheveux_taille_lisses": {
+          "file": "sprites/sapiens-homme-enfant/ombre_cheveux_taille_lisses.webp",
+          "bytes": 6782,
+          "sha256": "deca1d5aaf2f5da276a373c2ea79fce467c52bb737ddb3278691bc30b700989f"
+        },
+        "ombre:corps": {
+          "file": "sprites/sapiens-homme-enfant/ombre_corps.webp",
+          "bytes": 11160,
+          "sha256": "dd83dcf4b9b167de35d60c8d908ba490b5366714299e58f7519b16a5ef9eb0da"
+        },
+        "ombre:pagne_court": {
+          "file": "sprites/sapiens-homme-enfant/ombre_pagne_court.webp",
+          "bytes": 6366,
+          "sha256": "d007bcf08e5b74c33e006bcd08c9ab9c51e7fe104bc11e72d3b43fb19a170f58"
+        },
+        "ombre:pagne_lanieres": {
+          "file": "sprites/sapiens-homme-enfant/ombre_pagne_lanieres.webp",
+          "bytes": 6938,
+          "sha256": "6cf34d4520458d91b2697ff187cde9147b28a2c98aff96def0a85bf471e89667"
+        },
+        "ombre:pagne_long": {
+          "file": "sprites/sapiens-homme-enfant/ombre_pagne_long.webp",
+          "bytes": 7344,
+          "sha256": "0b13183019197e422ba4f910d589a8bc5bf8e61eaebbd375f4302c594308ec93"
+        },
+        "pagne_court": {
+          "file": "sprites/sapiens-homme-enfant/pagne_court.webp",
+          "bytes": 25004,
+          "sha256": "680e6cf71670b8fe38b261c5ebcef1d13b50ce195414b04c580c8157803e35c2"
+        },
+        "pagne_lanieres": {
+          "file": "sprites/sapiens-homme-enfant/pagne_lanieres.webp",
+          "bytes": 32962,
+          "sha256": "1c9500b79be17213047b2f495474f8ad85d4953dd62faeaffea6f322774a3d54"
+        },
+        "pagne_long": {
+          "file": "sprites/sapiens-homme-enfant/pagne_long.webp",
+          "bytes": 29280,
+          "sha256": "2b9d22b0a5d731dba3d5948378ba3e12ba0dbd916c1583b17d863d9c2c58d3db"
+        },
+        "yeux": {
+          "file": "sprites/sapiens-homme-enfant/yeux.webp",
+          "bytes": 8122,
+          "sha256": "9b41881a90d27929a8c5bd09991395b8dd29d8d9ce2633b3277e41b77fbe5f66"
+        }
+      }
+    }
+  },
+  "summary": {
+    "bodies": 26,
+    "layers": 768,
+    "unique_sha256": 678,
+    "duplicates": 90
+  }
+}

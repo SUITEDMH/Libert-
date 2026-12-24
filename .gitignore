@@ -25,6 +25,9 @@ saves/
 *.sqlite-shm
 *.sqlite-wal
 
+# CHAR-001 generated sprites (regenerate with tools/extract_char001.py)
+assets/characters/CHAR-001/sprites/
+
 # IDE and OS
 .idea/
 .vscode/
