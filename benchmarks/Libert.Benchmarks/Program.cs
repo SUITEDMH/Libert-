@@ -99,8 +99,17 @@ internal static class Program
             var store = BuildStore(count, out _);
             var system = new EntityStoreSystem(store, NewRegistry());
             string? captured = null;
+            object? raw = null;
 
-            Report($"  CaptureState               N={count,6}",
+            // SES-022: the raw copy is what runs while the session lock is
+            // held; the encoding runs later, off the lock.
+            Report($"  CaptureRawState (in lock)  N={count,6}",
+                MedianOf(10, 2, () => raw = system.CaptureRawState()),
+                1);
+            if (raw is null)
+                throw new InvalidOperationException("Raw capture produced nothing.");
+
+            Report($"  CaptureState (total)       N={count,6}",
                 MedianOf(10, 2, () => captured = system.CaptureState()),
                 1);
             if (captured is null)
@@ -109,6 +118,10 @@ internal static class Program
             var size = System.Text.Encoding.UTF8.GetByteCount(captured);
             Console.WriteLine(
                 $"    capture size N={count,6}: {size} bytes");
+
+            Report($"  EncodeState (off lock)     N={count,6}",
+                MedianOf(10, 2, () => captured = system.EncodeState(raw!)),
+                1);
 
             Report($"  RestoreState               N={count,6}",
                 MedianOfRestore(captured), 1);

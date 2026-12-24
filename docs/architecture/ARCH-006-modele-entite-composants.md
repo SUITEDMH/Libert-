@@ -1,6 +1,6 @@
 # ARCH-006 — Modèle d'entité et de composants du monde
 
-**Version :** 1.0  
+**Version :** 1.1  
 **Statut :** Validé pour réalisation  
 **Dépendances :** ARCH-001, ARCH-002, ARCH-005  
 **Document parent :** ARCH-001 — Architecture générale  
@@ -97,7 +97,8 @@ Les codes suivent la convention `domaine.sujet` déjà utilisée (`scheduler.*`,
 
 ## 5. Sauvegarde et restauration
 
-- **Principe :** l'état des entités vit chez le système de simulation qui les possède. La capture suit le mécanisme SES-006 (`IStatefulSimulationSystem.CaptureState`) : chaque système sérialise ses propres entités et composants selon son propre contrat. Le store générique n'impose pas un format de sauvegarde unique à tous les modules.
+- **Principe :** l'état des entités vit chez le système de simulation qui les possède. La capture suit le mécanisme SES-006 (`IStatefulSimulationSystem`) : chaque système sérialise ses propres entités et composants selon son propre contrat. Le store générique n'impose pas un format de sauvegarde unique à tous les modules. Depuis SES-022, `EntityStoreSystem` découpe la capture en copie brute sous le lock (`CaptureRawState`) puis encodage hors lock (`EncodeState`).
+- **Immutabilité obligatoire (règle SES-022) :** un composant est une valeur immutable (`readonly record struct` ou `record` dont le contenu l'est, typiquement `ImmutableArray<T>`). La capture copie les valeurs sous le lock puis les encode en tâche de fond : un composant mutable serait lu pendant que la simulation le modifie. Tous les composants existants respectent la règle (vérifié en SES-022) ; tout nouveau composant doit la respecter.
 - La sérialisation des composants suit le même esprit que les états de systèmes : un contrat par module propriétaire, strict à la lecture (champs manquants, types inconnus et doublons refusés), versionné.
 - Le champ `Randomness` de la capture (SES-007) s'étendra naturellement : les identifiants tirés du flux `entities` y sont déjà repris à la restauration.
 - La capture des `DefinitionId` + `DefinitionVersion` référencés constituera un incrément distinct, indexé par le futur catalogue de contenus.

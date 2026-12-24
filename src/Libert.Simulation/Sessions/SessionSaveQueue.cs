@@ -1,11 +1,15 @@
 using Libert.Core.Results;
+using Libert.Core.Snapshots;
+using Libert.Core.Time;
 using Libert.Simulation.Time;
 
 namespace Libert.Simulation.Sessions;
 
 /// <summary>
-/// Writes captures in the background, one at a time and in the order in which they were
-/// made, because the last one written is the one that is loaded.
+/// Builds and writes captures in the background, one at a time and in the order
+/// in which they were made, because the last one written is the one that is
+/// loaded. The capture is built by a factory invoked here, off the session
+/// lock, so an expensive encoding never holds the ticks (SES-022).
 /// </summary>
 internal sealed class SessionSaveQueue(ISessionCaptureWriter writer, IMonotonicTimeSource timeSource)
 {
@@ -21,21 +25,56 @@ internal sealed class SessionSaveQueue(ISessionCaptureWriter writer, IMonotonicT
     public Task LastWrite { get; private set; } = Task.CompletedTask;
 
     /// <summary>
-    /// Adds a capture. The task succeeds only once the writer has confirmed it, and is
-    /// cancelled only if nothing was written.
+    /// Adds a save. The factory runs on the background chain, after the saves
+    /// already added: a refused build changes nothing. The task succeeds only
+    /// once the writer has confirmed the write, and is cancelled only if
+    /// nothing was written.
     /// </summary>
-    public Task<Result> Add(SessionCapture capture, CancellationToken cancellationToken)
+    public Task<Result> Add(
+        Func<Result<SessionCapture>> buildCapture,
+        SnapshotKind kind,
+        SimulationInstant instant,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(buildCapture);
+
         var capturedAt = timeSource.GetTimestamp();
         var previous = LastWrite;
         var write = Task.Run(async () =>
         {
             await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             cancellationToken.ThrowIfCancellationRequested();
+
+            Result<SessionCapture> built;
+            try
+            {
+                built = buildCapture();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                built = Result<SessionCapture>.Failure(
+                    Error.FromException("session.save_exception",
+                        "The save failed unexpectedly", ErrorSeverity.Error, exception));
+            }
+
+            var elapsed = () => timeSource.GetElapsedTime(capturedAt, timeSource.GetTimestamp());
+
+            if (built.IsFailure)
+            {
+                // The capture was never written: report the refusal like a failed write.
+                _lastReport = new SessionSaveReport(kind, instant, elapsed(), built.Error);
+                return Result.Failure(built.Error!);
+            }
+
+            var capture = built.Value;
             var result = await WriteAsync(capture, cancellationToken).ConfigureAwait(false);
 
             _lastReport = new SessionSaveReport(capture.Kind, capture.Instant,
-                timeSource.GetElapsedTime(capturedAt, timeSource.GetTimestamp()), result.Error);
+                elapsed(), result.Error);
             return result;
         }, CancellationToken.None);
 
@@ -44,7 +83,8 @@ internal sealed class SessionSaveQueue(ISessionCaptureWriter writer, IMonotonicT
     }
 
     private async Task<Result> WriteAsync(
-        SessionCapture capture, CancellationToken cancellationToken)
+        SessionCapture capture,
+        CancellationToken cancellationToken)
     {
         try
         {

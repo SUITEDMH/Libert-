@@ -58,47 +58,87 @@ public sealed class SimulationScheduler
     /// </summary>
     public Result<ImmutableArray<SystemStateCapture>> CaptureSystemStates()
     {
+        var pending = CaptureSystemStatesDeferred();
+        if (pending.IsFailure)
+            return Result<ImmutableArray<SystemStateCapture>>.Failure(pending.Error!);
+
+        return PendingSystemStateCapture.MaterializeAll(pending.Value);
+    }
+
+    /// <summary>
+    /// First phase of a capture (SES-022): scheduling state for every started
+    /// system, state encoded now for a system that encodes immediately, raw
+    /// material for a deferred system, whose encoding must run off the session
+    /// lock through <see cref="PendingSystemStateCapture.MaterializeAll"/>.
+    /// </summary>
+    public Result<ImmutableArray<PendingSystemStateCapture>> CaptureSystemStatesDeferred()
+    {
         if (!_initialized)
-            return Result<ImmutableArray<SystemStateCapture>>.Failure(
+            return Result<ImmutableArray<PendingSystemStateCapture>>.Failure(
                 new Error("scheduler.invalid_state",
                     "The scheduler must be initialized to capture system states.",
                     ErrorSeverity.Error));
 
-        var builder = ImmutableArray.CreateBuilder<SystemStateCapture>(_started.Count);
+        var builder = ImmutableArray.CreateBuilder<PendingSystemStateCapture>(_started.Count);
         foreach (var system in _started)
         {
             var id = system.Descriptor.Id;
-            string? state = null;
+            var header = new SystemStateCapture(
+                id,
+                system.Descriptor.ContractVersion,
+                State: null,
+                _nextDue.TryGetValue(id, out var due) ? due : null,
+                _handledUntil.TryGetValue(id, out var handled) ? handled : null);
+
+            if (system is IDeferredStatefulSimulationSystem deferred)
+            {
+                object? raw;
+                try
+                {
+                    raw = deferred.CaptureRawState();
+                }
+                catch (Exception exception)
+                {
+                    return Result<ImmutableArray<PendingSystemStateCapture>>.Failure(
+                        Error.FromException("scheduler.capture_state_failed",
+                            $"System '{id}' threw while capturing its state",
+                            ErrorSeverity.Error, exception));
+                }
+
+                builder.Add(new PendingSystemStateCapture(header, deferred, raw));
+                continue;
+            }
+
             if (system is IStatefulSimulationSystem stateful)
             {
+                string? state;
                 try
                 {
                     state = stateful.CaptureState();
                 }
                 catch (Exception exception)
                 {
-                    return Result<ImmutableArray<SystemStateCapture>>.Failure(
+                    return Result<ImmutableArray<PendingSystemStateCapture>>.Failure(
                         Error.FromException("scheduler.capture_state_failed",
                             $"System '{id}' threw while capturing its state",
                             ErrorSeverity.Error, exception));
                 }
 
                 if (state is not null && string.IsNullOrWhiteSpace(state))
-                    return Result<ImmutableArray<SystemStateCapture>>.Failure(
+                    return Result<ImmutableArray<PendingSystemStateCapture>>.Failure(
                         new Error("scheduler.capture_state_invalid",
                             $"System '{id}' captured an empty state.",
                             ErrorSeverity.Error));
+
+                builder.Add(new PendingSystemStateCapture(
+                    header with { State = state }, null, null));
+                continue;
             }
 
-            builder.Add(new SystemStateCapture(
-                id,
-                system.Descriptor.ContractVersion,
-                state,
-                _nextDue.TryGetValue(id, out var due) ? due : null,
-                _handledUntil.TryGetValue(id, out var handled) ? handled : null));
+            builder.Add(new PendingSystemStateCapture(header, null, null));
         }
 
-        return Result<ImmutableArray<SystemStateCapture>>.Success(builder.MoveToImmutable());
+        return Result<ImmutableArray<PendingSystemStateCapture>>.Success(builder.MoveToImmutable());
     }
 
     /// <summary>
