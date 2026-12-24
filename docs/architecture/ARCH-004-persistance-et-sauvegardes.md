@@ -1,6 +1,6 @@
 # ARCH-004 — Persistance et sauvegardes
 
-**Version :** 1.1
+**Version :** 1.2
 **Statut :** Proposé
 **Dépendances :** ARCH-001, ARCH-002, ARCH-003, ARCH-005, ARCH-006
 **Document parent :** ARCH-001 — Architecture générale
@@ -90,7 +90,7 @@ Les migrations sont ordonnées, transactionnelles, et relisent la version dans l
 
 ### 5.1 Capture (avant écriture)
 
-1. `EntityStoreSystem.CaptureState` capture chaque `EntityStore` par les `EntityStoreCodec` enregistrés par module — un état par système, dans l'ordre d'enregistrement (ordre stable).
+1. Capture en deux temps (SES-022) : sous le lock de session, `EntityStoreSystem.CaptureRawState` copie ids, définitions et valeurs de composants (copie rapide de valeurs immutables, sans codec ni JSON) ; hors du lock, dans la chaîne de fond de `SessionSaveQueue`, `EncodeState` sérialise cette copie en JSON par les `EntityStoreCodec` enregistrés par module. Un état par système, dans l'ordre d'enregistrement (ordre stable) ; les systèmes dont l'encodage est peu coûteux encodent directement sous le lock.
 2. `SessionCoordinator` capture **tous** les systèmes enregistrés (registre obligatoire : un système non référencé ou un état manquant est un refus) et construit le payload JSON.
 3. La session demande l'écriture au writer (`ISessionCaptureWriter`), qui transmet le snapshot au store.
 
@@ -135,7 +135,8 @@ Couverts aujourd'hui (494 tests Release + Debug, gate quotidienne) :
 - sauvegardes simultanées ; fermeture pendant des sauvegardes ; base verrouillée par un autre programme ;
 - fixtures WAL + clés étrangères ; écriture qui échoue sans corrompre l'existant ;
 - chaîne de session : capture → écriture → restauration → reprise (suites `SessionNeedsTests`, `FamilyRestoreTests`, `PersonalityHistoryRestoreTests`, `SessionCoordinatorTests`, …) ; premiers refus du parseur ; attente du résultat d'écriture ; première erreur conservée ; états `SaveFailed` et file vidée jusqu'à l'arrêt ;
-- reprise après **arrêt brutal** : un store jamais fermé ne retient aucune connexion (chaque opération ferme la sienne) — une réouverture fraîche relit la sauvegarde (`ReopenWithoutDisposing_StillLoadsTheSavedSnapshot`, v1.1).
+- reprise après **arrêt brutal** : un store jamais fermé ne retient aucune connexion (chaque opération ferme la sienne) — une réouverture fraîche relit la sauvegarde (`ReopenWithoutDisposing_StillLoadsTheSavedSnapshot`, v1.1) ;
+- capture en deux temps (SES-022) : l'encodage bloque en tâche de fond pendant que la simulation continue de tourner, deux sauvegardes s'écrivent dans leur ordre, un composant sans codec est refusé avec le même code `scheduler.capture_state_failed`, et le raw copy reste fidèle à l'état du moment même si le store bouge après (`RawCapture_KeepsTheStateAtCaptureTimeWhenTheStoreMovesOn`, `DeferredEncode_RunsOffTheLockWhileTheGameKeepsPlaying`, `SaveWithAComponentThatHasNoCodec_IsRefusedAndChangesNothing`).
 
 Aucun test de la liste n'est plus en attente.
 

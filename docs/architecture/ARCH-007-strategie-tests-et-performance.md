@@ -1,6 +1,6 @@
 # ARCH-007 — Stratégie de tests et critères de performance
 
-**Version :** 1.0
+**Version :** 1.1
 **Statut :** Proposé
 **Dépendances :** ARCH-001, ARCH-003, ARCH-005
 **Document parent :** ARCH-001 — Architecture générale
@@ -57,7 +57,7 @@ dotnet run --project benchmarks/Libert.Benchmarks -c Release
 
 | Indicateur | Cible | Seuil d'alerte | Avant d'atteindre |
 |---|---|---|---|
-| Entités vivantes par session | ≤ 1 000 (capture ≈ 5 ms) | ~1 500 (capture ≈ une image à 60 Hz) | 10 000 (capture ≈ 114 ms, §5) — **la capture devra sortir du lock ou se parcelliser** |
+| Entités vivantes par session | ≤ 1 000 (copie sous le lock ≈ 0,5 ms) | ~1 500 (copie ≈ 1,6 ms, très sous une image) | 10 000 (copie ≈ 11 ms sous le lock, encodage ≈ 50 ms en tâche de fond, §5) |
 | Zones dans `Zones.At` | ≤ 1 000 (≈ 0,2 ms) | ~5 000 (≈ 1 ms) | un index spatial (Phase 5) |
 | Éléments d'un historique / d'un ensemble de traits ou de compétences | centaines, composant lu d'un bloc | — | pagination du composant si un personnage dépasse ~1 000 entrées |
 
@@ -66,7 +66,7 @@ Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locale
 ### 3.3 Dette de performance connue (mesurée, pas subie)
 
 - **`EntityStore.Remove` et `With<T>` sont O(n)** sur l'ordre de création (dette notée en revue, assumée dans le code : « O(n): fine while populations stay modest »). Mesure §5 : le cycle create+add+remove passe de ~4 µs à ~31 µs par entité entre 100 et 10 000 entités — **sans effet à la cible ≤ 1 000**. Point de réévaluation : si ce cycle dépasse 50 µs/entité à la population cible, ou si un profilage le montre chaud, indexer l'ordre de création.
-- **La capture du store est synchrone et tient le lock de session** : 114 ms à 10 000 entités (§5). C'est le premier chantier d'optimisation à enclencher avant les grandes populations.
+- **Capture en deux temps depuis SES-022** : sous le lock de session, seule la copie brute tourne (0,5 ms à 1 000 entités, 10,8 ms à 10 000, §5) ; l'encodage JSON part en tâche de fond dans la file de sauvegarde. Avant SES-022, l'encodage entier tenait le lock (114 ms à 10 000). Reste en Phase 5 si les populations dépassent ces seuils : réduire encore la copie.
 - **`Zones.At` est un balayage linéaire** : mesuré 168 µs à 1 000 zones. Un index spatial viendra avec les cartes larges (Phase 5), pas avant.
 
 ## 4. Outils de mesure
@@ -74,7 +74,7 @@ Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locale
 `benchmarks/Libert.Benchmarks` — console sans dépendance externe, médianes sur itérations (chauffage inclus), quatre familles :
 
 1. **EntityStore** : `Get`, `Set`, `Contains`, `With` complets, cycle create+add+remove, à N ∈ {100, 1 000, 10 000} ;
-2. **Capture/RESTAURATION** : `EntityStoreSystem.CaptureState` / `RestoreState` avec taille du payload ;
+2. **Capture/restauration** : `EntityStoreSystem` avec taille du payload ; depuis SES-022 la famille sépare la copie brute `CaptureRawState` (ce qui tourne sous le lock) de l'encodage `EncodeState` (ce qui tourne hors lock) ;
 3. **Ordonnanceur** : un tick complet à 10 et 50 systèmes ;
 4. **Zones** : `Zones.At` et `Zones.Create` (contrôle de chevauchement) sur une grille de 100 et 1 000 zones.
 
@@ -96,9 +96,11 @@ Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, m�
 
 | | N=100 | N=1 000 | N=10 000 |
 |---|---|---|---|
-| `CaptureState` | 0,48 ms | 4,6 ms | 114 ms |
+| `CaptureRawState` (sous le lock, SES-022) | 0,05 ms | 0,5 ms | 10,8 ms |
+| `EncodeState` (hors lock, tâche de fond) | 0,4 ms | 5,2 ms | 49,8 ms |
+| `CaptureState` (total, référence) | 0,48 ms | 9,8 ms | 76,4 ms |
 | Taille du payload | 15 ko | 151 ko | 1,52 Mo |
-| `RestoreState` | 0,96 ms | 10,4 ms | 118 ms |
+| `RestoreState` | 1,1 ms | 15,5 ms | 68,5 ms |
 
 ### Ordonnanceur — un tick complet
 
