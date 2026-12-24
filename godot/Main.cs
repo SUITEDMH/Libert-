@@ -222,8 +222,8 @@ public partial class Main : Control
         var next = new WorldPosition(
             ClampWorld(position.X + (long)Math.Truncate(_moveFraction.X)),
             ClampWorld(position.Y + (long)Math.Truncate(_moveFraction.Y)));
-        _moveFraction.X -= Math.Truncate(_moveFraction.X);
-        _moveFraction.Y -= Math.Truncate(_moveFraction.Y);
+        _moveFraction.X -= (float)Math.Truncate(_moveFraction.X);
+        _moveFraction.Y -= (float)Math.Truncate(_moveFraction.Y);
         if (next == position)
         {
             UpdatePlayerVisual();
