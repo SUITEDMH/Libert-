@@ -1,12 +1,13 @@
 # ARCH-004 — Persistance et sauvegardes
 
-**Version :** 1.2
+**Version :** 1.3
 **Statut :** Proposé
 **Dépendances :** ARCH-001, ARCH-002, ARCH-003, ARCH-005, ARCH-006
 **Document parent :** ARCH-001 — Architecture générale
 **Décisions techniques applicables :** ADR-0019 (versionnement des contenus différé), ADR-0007 (mesure de performance hors tests)
 
 > Document porté à v1.0 le 2026-12-23 : le stockage SQLite, la chaîne de sauvegarde de session et la restauration par systèmes sont écrits, testés et fusionnés (SES-009, SES-012, SES-018). Ce qui reste ouvert est indiqué comme tel ; le format final de tous les domaines du jeu n'est pas prétendu ici.
+> Document porté à v1.3 le 2026-12-23 : les champs de métadonnées d'ARCH-001 §12 (version du jeu, contexte d'univers, statut d'intégrité) sont écrits, lus, migrés (schéma v3) et testés ; la capture hors lock de session est sortie (SES-022, §8.3).
 
 ## 1. Objectifs
 
@@ -16,7 +17,7 @@
 - Identifier explicitement les versions du schéma SQLite et du format de sauvegarde ; refuser les versions inconnues plutôt que de les interpréter silencieusement.
 - Garder Core et Simulation indépendants de SQLite ; permettre tous les tests sans démarrer Godot.
 
-Hors périmètre : sauvegarde incrémentale, journal d'événements complet, compression, chiffrement, synchronisation cloud, emplacements nommés par le joueur, migration automatique des payloads de contenu (ADR-0019), version du jeu / contexte d'univers et d'époque / statut d'intégrité dans le snapshot (§8).
+Hors périmètre : sauvegarde incrémentale, journal d'événements complet, compression, chiffrement, synchronisation cloud, emplacements nommés par le joueur, migration automatique des payloads de contenu (ADR-0019).
 
 ## 2. Découpage des projets
 
@@ -50,8 +51,13 @@ Un `SessionSnapshot` contient au minimum :
 | SimulationInstant | ticks monotones, valeur non négative |
 | SavedAtUtc | date de sauvegarde normalisée en UTC |
 | PayloadJson | objet JSON, opaque pour la couche de stockage |
+| GameVersion | texte non vide (refus vide : `persistence.invalid_game_version`) ; version du jeu qui a écrit la sauvegarde ; valeur par défaut documentée `unknown` pour les prototypes |
+| UniverseContext | texte ou null ; contexte d'univers et d'époque, null tant qu'il n'est pas défini (Phase 4) |
+| IntegrityStatus | `complete` (écriture), `legacy` (lignes migrées par les schémas 1 → 3 et 2 → 3) ou `unknown` ; une valeur inconnue est refusée à la lecture (`persistence.unknown_integrity_status`) |
 
 Le payload est produit par la chaîne de capture (§5) ; il ne contient ni type SQLite ni référence Godot. Le format initial vaut 1 ; une version inconnue est refusée, aucune conversion implicite. Un contenu qui n'est pas un objet JSON valide est refusé à l'écriture et à la lecture.
+
+Les métadonnées sont arrêtées à l'écriture par le writer de capture (§5) : `GameVersion` provient de sa configuration, `IntegrityStatus` vaut `complete` pour toute écriture neuve, `UniverseContext` est transmis tel quel. Une ligne créée par une migration porte `legacy` : son payload est intact mais ses colonnes de métadonnées sont nées après coup, et le lecteur le dit explicitement.
 
 Types de sauvegarde (choisis par la session, définis dans Core) :
 
@@ -63,7 +69,7 @@ Seules les sauvegardes automatiques sont limitées : le store garde les plus ré
 
 ## 4. Schéma SQLite
 
-La base utilise `PRAGMA user_version` comme version de schéma. La version 2 crée :
+La base utilise `PRAGMA user_version` comme version de schéma. La version courante (3) a pour origine le schéma de la version 2, auquel la version 3 ajoute les colonnes de métadonnées (§3) :
 
 ```sql
 CREATE TABLE SessionSnapshots (
@@ -74,13 +80,16 @@ CREATE TABLE SessionSnapshots (
     FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
     SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
     SavedAtUtc TEXT NOT NULL,
-    PayloadJson TEXT NOT NULL
+    PayloadJson TEXT NOT NULL,
+    GameVersion TEXT NOT NULL DEFAULT 'unknown',
+    UniverseContext TEXT,
+    IntegrityStatus TEXT NOT NULL DEFAULT 'legacy'
 );
 ```
 
 `Sequence` donne l'ordre d'écriture : la dernière sauvegarde est celle de plus grande valeur, car l'heure du PC peut reculer et le temps simulé recouvre quand le joueur recharge une ancienne sauvegarde.
 
-La version 1 avait `SessionId` pour clé primaire : une session n'avait qu'une sauvegarde, donc une sauvegarde automatique écrasait une sauvegarde décisive. La migration version 1 → 2 préserve les sauvegardes existantes (type `Manual`, jamais supprimé).
+La version 1 avait `SessionId` pour clé primaire : une session n'avait qu'une sauvegarde, donc une sauvegarde automatique écrasait une sauvegarde décisive. La migration version 1 → 2 préserve les sauvegardes existantes (type `Manual`, jamais supprimé). La migration version 2 → 3 (et 1 → 3, qui l'inclut) ajoute les colonnes de métadonnées avec leurs valeurs par défaut : les lignes d'avant l'ajout deviennent `legacy` avec `GameVersion = 'unknown'`, sans réécriture de payload.
 
 Conventions : GUID en texte canonique ; temps simulé en entier 64 bits ; dates UTC en ISO 8601 round-trip ; JSON en texte UTF-8 ; clés étrangères activées.
 
@@ -126,9 +135,10 @@ Les migrations sont ordonnées, transactionnelles, et relisent la version dans l
 
 ## 7. Tests (exigés, existants)
 
-Couverts aujourd'hui (494 tests Release + Debug, gate quotidienne) :
+Couverts aujourd'hui (503 tests Release + Debug, gate quotidienne) :
 
 - migrations idempotentes, répétées, migration de la base version 1, migration échouée sans perte, ouverture refusée d'une base plus récente ;
+- métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
 - sauvegarde puis relecture exacte ; identifiant déjà utilisé refusé ; payload non objet JSON refusé (écriture) ; payload corrompu détecté (lecture) ; version de snapshot inconnue refusée ;
 - rétention : limite des automatiques, manuelles/décisives jamais supprimées, remplacement des plus anciennes ;
 - accès avant initialisation ; opération après fermeture (`persistence.store_closed`) ; annulation sans écriture ;
@@ -142,9 +152,9 @@ Aucun test de la liste n'est plus en attente.
 
 ## 8. Limites connues et chantiers ouverts
 
-1. **Champs manquants par rapport à ARCH-001 §12** : version du jeu, contexte d'univers et d'époque, statut d'intégrité de chaque sauvegarde — à ajouter par une nouvelle migration, avec le sérialiseur.
+1. **Champs d'ARCH-001 §12 (fermé en SES-023)** : version du jeu, contexte d'univers et d'époque, statut d'intégrité sont écrits, lus et migrés (schéma v3, §3-§4). Ce qui reste ouvert : le contexte d'univers vaut null tant que la Phase 4 ne définit pas le monde, et la version de jeu vaut `unknown` tant qu'aucune configuration de jeu ne la fournit.
 2. **Versions de contenus** : non implémentées, décision ADR-0019 de les établir dès l'entrée des contenus en production — la convention de référence est dans `docs/README.md` (§ Versionnement documentaire).
-3. **Capture synchrone sous le lock de session** : 114 ms à 10 000 entités mesurés (ARCH-007 §5) — sortir la capture du lock ou la parcelliser **avant** les grandes populations (seuil d'alerte : ~1 500 entités).
+3. **Capture synchrone sous le lock (fermé en SES-022)** : la copie brute sous lock mesure 10,8 ms à 10 000 entités (0,05 ms à 100), l'encodage se fait hors lock dans la chaîne d'écriture (ARCH-007 §3.3 et §5) ; le budget de tick reste 4 ms.
 4. **Identifiants de contenu et version de capture** : différés avec les versions de contenus (2).
 5. **Sauvegarde « incrémente-free » et emplacements joueurs** : hors périmètre (§1), à définir avec l'UI Godot.
 
