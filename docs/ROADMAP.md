@@ -44,7 +44,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 
 ## Phase 4 — Premier univers de référence
 
-- [ ] Contenus et règles de la préhistoire.
+- [x] Contenus et règles de la préhistoire (incrément 1) (fait le 2026-12-24) : bibliothèque Libert.Content (11) : lecteur JSON versionné (format v1, règles ARCH-001 §11) qui refuse les versions supérieures, les ids dupliqués ou malformés, les références manquantes, les cycles, les valeurs hors bornes et les ères inconnues, avec des codes content.* stables ; document godot/content/prehistoire.json (7 entrées : ère de base, pierre, feature de tenue et 4 tenues) qui fixe la portée d'interaction, la vitesse d'errance, les libellés et les couleurs ; hôte branché : chargement au démarrage, palette et libellés lus dans le catalogue (plus de valeurs en dur), portée de E et errance des PNJ venues des règles d'ère ; 20 tests de catalogue, dont le chargement du fichier réel ; suivants : activation de systèmes par ère et DefinitionId des entités.
 - [ ] Lignée, famille et cycle de vie.
 - [ ] Besoins, relations, métiers et économie de base.
 - [ ] Événements et progression en session.

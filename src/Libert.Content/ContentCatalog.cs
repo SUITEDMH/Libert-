@@ -1,0 +1,318 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+
+namespace Libert.Content;
+
+/// <summary>
+/// Loads and validates versioned JSON content documents (ARCH-001 §11,
+/// docs/README versioning rules): a reader refuses a version higher than
+/// the one it knows, duplicate ids, malformed ids, missing references,
+/// dependency cycles, values outside their declared bounds and unknown
+/// eras. Every refusal carries a stable `content.*` error code; nothing
+/// is interpreted silently.
+/// </summary>
+public sealed class ContentCatalog
+{
+    /// <summary>Highest document format version this reader understands.</summary>
+    public const int KnownFormatVersion = 1;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly ImmutableDictionary<ContentId, ContentEntry> _entries;
+    private readonly ImmutableArray<ContentId> _order;
+
+    private ContentCatalog(
+        ImmutableDictionary<ContentId, ContentEntry> entries,
+        ImmutableArray<ContentId> order)
+    {
+        _entries = entries;
+        _order = order;
+    }
+
+    public int Count => _order.Length;
+
+    /// <summary>Validates a JSON document and builds the catalog.</summary>
+    public static Result<ContentCatalog> Load(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        DocumentDto? document;
+        try
+        {
+            document = JsonSerializer.Deserialize<DocumentDto>(json, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            return Failure("content.parse_error",
+                $"Document JSON illisible : {exception.Message}");
+        }
+
+        if (document is null)
+            return Failure("content.parse_error", "Document vide.");
+
+        if (document.Version is not { } version || version < 1)
+            return Failure("content.invalid_document",
+                "Le champ version doit être un entier strictement positif.");
+        if (version > KnownFormatVersion)
+            return Failure("content.version_too_high",
+                $"Version {version} inconnue : ce lecteur connaît jusqu'à "
+                + $"la version {KnownFormatVersion}.");
+        if (string.IsNullOrWhiteSpace(document.Date)
+            || !DateTimeOffset.TryParse(document.Date, out _))
+            return Failure("content.invalid_document",
+                "Le champ date doit être une date ISO 8601.");
+        if (document.Contents is null)
+            return Failure("content.invalid_document",
+                "Le champ contents est absent.");
+
+        var order = ImmutableArray.CreateBuilder<ContentId>();
+        var entries = ImmutableDictionary.CreateBuilder<ContentId, ContentEntry>();
+
+        foreach (var dto in document.Contents)
+        {
+            var built = BuildEntry(dto);
+            if (built.IsFailure)
+                return Result<ContentCatalog>.Failure(built.Error!);
+            if (!entries.TryAdd(built.Value.Id, built.Value))
+                return Failure("content.duplicate_id",
+                    $"Identifiant dupliqué : '{built.Value.Id}'.");
+            order.Add(built.Value.Id);
+        }
+
+        foreach (var id in order)
+        {
+            var entry = entries[id];
+            if (entry.Era is not { } eraId)
+                continue;
+            if (!entries.TryGetValue(eraId, out var eraEntry))
+                return Failure("content.unknown_era",
+                    $"Ère inconnue : '{eraId}'.");
+            if (eraEntry.Category != ContentCategory.Era)
+                return Failure("content.unknown_era",
+                    $"'{eraId}' n'est pas une entrée d'ère.");
+        }
+
+        foreach (var id in order)
+        {
+            foreach (var reference in entries[id].References)
+            {
+                if (!entries.ContainsKey(reference))
+                    return Failure("content.missing_reference",
+                        $"'{id}' référence un contenu absent : '{reference}'.");
+            }
+        }
+
+        var onCycle = FindCycleStart(entries.ToImmutable(), order.ToImmutable());
+        if (onCycle is { } cycleStart)
+            return Failure("content.cycle",
+                $"Dépendance cyclique détectée à partir de '{cycleStart}'.");
+
+        return Result<ContentCatalog>.Success(
+            new ContentCatalog(entries.ToImmutable(), order.ToImmutable()));
+    }
+
+    /// <summary>One entry by id, refused when absent.</summary>
+    public Result<ContentEntry> Get(ContentId id)
+    {
+        if (_entries.TryGetValue(id, out var entry))
+            return Result<ContentEntry>.Success(entry);
+        return Result<ContentEntry>.Failure(new Error(
+            "content.not_found", $"Contenu absent : '{id}'.",
+            ErrorSeverity.Error));
+    }
+
+    /// <summary>All entries of one category, in document order.</summary>
+    public ImmutableArray<ContentEntry> OfCategory(ContentCategory category)
+        => [.. _order
+            .Where(id => _entries[id].Category == category)
+            .Select(id => _entries[id])];
+
+    /// <summary>All entries that apply to one era, in document order.</summary>
+    public ImmutableArray<ContentEntry> OfEra(ContentId era)
+        => [.. _order
+            .Where(id => _entries[id].Era == era)
+            .Select(id => _entries[id])];
+
+    private static Result<ContentEntry> BuildEntry(EntryDto? dto)
+    {
+        if (dto is null)
+            return Result<ContentEntry>.Failure(new Error(
+                "content.invalid_document",
+                "Une entrée absente du tableau est refusée.",
+                ErrorSeverity.Error));
+        if (string.IsNullOrWhiteSpace(dto.Id)
+            || !ContentId.TryParse(dto.Id, out var id))
+            return Result<ContentEntry>.Failure(new Error(
+                "content.invalid_id",
+                $"Identifiant invalide : '{dto.Id}'.",
+                ErrorSeverity.Error));
+
+        var rawCategory = dto.Category;
+        if (string.IsNullOrWhiteSpace(rawCategory)
+            || !Enum.GetNames<ContentCategory>().Any(name =>
+                string.Equals(name, rawCategory,
+                    StringComparison.OrdinalIgnoreCase)))
+            return Result<ContentEntry>.Failure(new Error(
+                "content.unknown_category",
+                $"Catégorie inconnue : '{rawCategory ?? "(absent)"}'.",
+                ErrorSeverity.Error));
+        var category = Enum.Parse<ContentCategory>(rawCategory, ignoreCase: true);
+
+        ContentId? era = null;
+        if (!string.IsNullOrWhiteSpace(dto.Era))
+        {
+            if (!ContentId.TryParse(dto.Era, out var eraId))
+                return Result<ContentEntry>.Failure(new Error(
+                    "content.invalid_id",
+                    $"Identifiant d'ère invalide : '{dto.Era}'.",
+                    ErrorSeverity.Error));
+            era = eraId;
+        }
+
+        var parameters = ImmutableDictionary.CreateBuilder<string, ContentParameter>(
+            StringComparer.Ordinal);
+        if (dto.Parameters is not null)
+        {
+            foreach (var (name, parameterDto) in dto.Parameters)
+            {
+                var parameter = BuildParameter(name, parameterDto);
+                if (parameter.IsFailure)
+                    return Result<ContentEntry>.Failure(parameter.Error!);
+                parameters[name] = parameter.Value;
+            }
+        }
+
+        var references = ImmutableArray.CreateBuilder<ContentId>();
+        if (dto.References is not null)
+        {
+            foreach (var raw in dto.References)
+            {
+                if (!ContentId.TryParse(raw, out var reference))
+                    return Result<ContentEntry>.Failure(new Error(
+                        "content.invalid_id",
+                        $"Référence invalide : '{raw}'.",
+                        ErrorSeverity.Error));
+                references.Add(reference);
+            }
+        }
+
+        return Result<ContentEntry>.Success(new ContentEntry(
+            id, category, era, parameters.ToImmutable(),
+            references.ToImmutable()));
+    }
+
+    private static Result<ContentParameter> BuildParameter(
+        string name, ParameterDto? dto)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return ParameterFailure("content.invalid_parameter",
+                "Un paramètre sans nom est refusé.");
+        if (dto?.Value is null)
+            return ParameterFailure("content.invalid_parameter",
+                $"Paramètre '{name}' sans valeur.");
+
+        var raw = dto.Value.Value;
+        decimal? number = null;
+        string? text = null;
+        if (raw.ValueKind == JsonValueKind.Number)
+        {
+            if (!raw.TryGetDecimal(out var parsed))
+                return ParameterFailure("content.invalid_parameter",
+                    $"Paramètre '{name}' : nombre illisible.");
+            number = parsed;
+        }
+        else if (raw.ValueKind == JsonValueKind.String)
+        {
+            text = raw.GetString();
+        }
+        else
+        {
+            return ParameterFailure("content.invalid_parameter",
+                $"Paramètre '{name}' : la valeur doit être un nombre ou une chaîne.");
+        }
+
+        if (number is null && (dto.Min is not null || dto.Max is not null))
+            return ParameterFailure("content.invalid_parameter",
+                $"Paramètre '{name}' : min et max sont réservés aux nombres.");
+        if (number is not null
+            && dto.Min is { } min && dto.Max is { } max && min > max)
+            return ParameterFailure("content.invalid_parameter",
+                $"Paramètre '{name}' : min ({min}) est supérieur à max ({max}).");
+        if (number is not null && dto.Min is { } low && number < low)
+            return ParameterFailure("content.out_of_range",
+                $"Paramètre '{name}' : {number} est sous la borne {low}.");
+        if (number is not null && dto.Max is { } high && number > high)
+            return ParameterFailure("content.out_of_range",
+                $"Paramètre '{name}' : {number} dépasse la borne {high}.");
+
+        return Result<ContentParameter>.Success(
+            new ContentParameter(number, text, dto.Min, dto.Max));
+    }
+
+    private static ContentId? FindCycleStart(
+        ImmutableDictionary<ContentId, ContentEntry> entries,
+        ImmutableArray<ContentId> order)
+    {
+        // Depth-first over the reference edges: white (unseen), gray (on
+        // the current path), black (settled). A gray target is a cycle.
+        var state = new Dictionary<ContentId, int>();
+        foreach (var start in order)
+        {
+            if (state.TryGetValue(start, out var seen) && seen == 2)
+                continue;
+            var stack = new Stack<(ContentId Id, int Next)>();
+            stack.Push((start, 0));
+            state[start] = 1;
+            while (stack.Count > 0)
+            {
+                var (id, next) = stack.Pop();
+                var references = entries[id].References;
+                if (next >= references.Length)
+                {
+                    state[id] = 2;
+                    continue;
+                }
+
+                stack.Push((id, next + 1));
+                var target = references[next];
+                if (!entries.TryGetValue(target, out _))
+                    continue; // Missing references are refused earlier.
+                if (state.TryGetValue(target, out var targetState))
+                {
+                    if (targetState == 1)
+                        return target;
+                    continue;
+                }
+
+                state[target] = 1;
+                stack.Push((target, 0));
+            }
+        }
+
+        return null;
+    }
+
+    private static Result<ContentParameter> ParameterFailure(
+        string code, string message)
+        => Result<ContentParameter>.Failure(
+            new Error(code, message, ErrorSeverity.Error));
+
+    private static Result<ContentCatalog> Failure(string code, string message)
+        => Result<ContentCatalog>.Failure(
+            new Error(code, message, ErrorSeverity.Error));
+
+    private sealed record DocumentDto(
+        int? Version, string? Date, List<EntryDto?>? Contents);
+
+    private sealed record EntryDto(
+        string? Id, string? Category, string? Era,
+        Dictionary<string, ParameterDto?>? Parameters,
+        List<string?>? References);
+
+    private sealed record ParameterDto(JsonElement? Value, decimal? Min, decimal? Max);
+}
