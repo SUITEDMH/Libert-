@@ -11,6 +11,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Libert.Core/Libert.Core.csproj" />
@@ -19,5 +20,7 @@
     <ProjectReference Include="../../src/Libert.AI/Libert.AI.csproj" />
     <ProjectReference Include="../../src/Libert.Characters/Libert.Characters.csproj" />
     <ProjectReference Include="../../src/Libert.World/Libert.World.csproj" />
+    <ProjectReference Include="../../src/Libert.Persistence/Libert.Persistence.csproj" />
+    <ProjectReference Include="../../src/Libert.Composition/Libert.Composition.csproj" />
   </ItemGroup>
 </Project>
