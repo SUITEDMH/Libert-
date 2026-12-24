@@ -1,6 +1,7 @@
 using Godot;
 using Libert.AI;
 using Libert.Characters;
+using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Time;
@@ -44,11 +45,19 @@ public partial class Main : Control
 
     // Shared player appearance (ROADMAP: personnage jouable et
     // personnalisation partagée 2D/3D): one engine component, two views.
-    // The outfit list is a provisional host-side palette until the content
-    // system exists and brings the real feature definitions.
+    // Every constant below comes from the shipped prehistoric document
+    // once LoadContentCatalog has accepted it (phase 4).
     private const string PlayerName = "habitant";
-    private static readonly string[] Outfits = ["red", "blue", "green", "yellow"];
-    private static readonly ContentId OutfitFeature = ParseFeature("player.outfit");
+    private const string EraId = "prehistoire.era.base";
+    private const string OutfitFeatureId = "prehistoire.appearance.outfit";
+    private const string StoneId = "prehistoire.item.stone";
+    private ContentCatalog? _catalog;
+    private ContentId _outfitFeature;
+    private readonly List<ContentEntry> _outfits = [];
+    private long _interactionReach;
+    private long _wanderSpeed;
+    private string _stoneLabel = "la pierre";
+    private Color _stoneColor = new(0.55f, 0.52f, 0.48f, 1f);
     private bool _customizeWasDown;
     private bool _appearanceTest;
     private bool _appearanceTestRan;
@@ -161,6 +170,7 @@ public partial class Main : Control
                 }
             }
 
+            LoadContentCatalog();
             _store = new EntityStore();
             var codecs = new ComponentCodecRegistry();
             if (!codecs.Register(new NeedsCodec()).IsSuccess
@@ -217,7 +227,7 @@ public partial class Main : Control
                     $"Placement de l'habitant impossible : {placed.Error?.Code} - {placed.Error?.Message}");
 
             var dressed = Appearances.Set(
-                _store, _habitant, OutfitFeature, Outfits[0]);
+                _store, _habitant, _outfitFeature, _outfits[0].Id.Value);
             if (!dressed.IsSuccess)
                 throw new InvalidOperationException(
                     $"Habillage de l'habitant impossible : {dressed.Error?.Code} - {dressed.Error?.Message}");
@@ -290,32 +300,97 @@ public partial class Main : Control
         UpdatePlayerVisual();
     }
 
-    /// <summary>Parses a provisional content key for the outfit feature.</summary>
-    private static ContentId ParseFeature(string raw)
+    /// <summary>Loads the shipped prehistoric document and derives every
+    /// game constant the host uses from it: era rules, outfit palette and
+    /// stone definition. Any refusal stops the startup.</summary>
+    private void LoadContentCatalog()
     {
-        if (!ContentId.TryParse(raw, out var parsed))
-            throw new InvalidOperationException($"Clé de contenu invalide : {raw}");
-        return parsed;
+        using var file = Godot.FileAccess.Open(
+            "res://content/prehistoire.json", Godot.FileAccess.ModeFlags.Read);
+        if (file is null)
+            throw new InvalidOperationException(
+                $"Lecture du contenu impossible (erreur {Godot.FileAccess.GetOpenError()})");
+
+        var loaded = ContentCatalog.Load(file.GetAsText());
+        if (loaded.IsFailure)
+            throw new InvalidOperationException(
+                $"Catalogue de contenus impossible : {loaded.Error?.Code} - {loaded.Error?.Message}");
+        _catalog = loaded.Value;
+
+        var era = RequireEntry(EraId);
+        _interactionReach = (long)RequireNumber(era, "interaction_reach_cells");
+        _wanderSpeed = (long)RequireNumber(era, "wander_speed_per_second");
+
+        var outfitFeature = RequireEntry(OutfitFeatureId);
+        _outfitFeature = outfitFeature.Id;
+        foreach (var reference in outfitFeature.References)
+            _outfits.Add(RequireEntry(reference));
+        _outfits.Sort((left, right) => RequireNumber(left, "order")
+            .CompareTo(RequireNumber(right, "order")));
+
+        var stone = RequireEntry(StoneId);
+        _stoneLabel = RequireText(stone, "label");
+        _stoneColor = new Color(
+            (float)RequireNumber(stone, "color_r"),
+            (float)RequireNumber(stone, "color_g"),
+            (float)RequireNumber(stone, "color_b"),
+            1f);
+
+        Log($"catalogue de contenus : {_catalog.Count} entrées, ère préhistoire"
+            + $" (portée {_interactionReach}, errance {_wanderSpeed},"
+            + $" tenues {_outfits.Count}, {_stoneLabel})");
     }
 
-    /// <summary>Palette hôte de la tenue: placeholder until the content
-    /// system brings the real feature definitions (ROADMAP phase 4).</summary>
-    private static Color OutfitColor(int index) => index switch
+    private ContentEntry RequireEntry(string rawId)
+        => RequireEntry(ContentId.Parse(rawId));
+
+    private ContentEntry RequireEntry(ContentId id)
     {
-        1 => new Color(0.25f, 0.45f, 0.9f, 1f),
-        2 => new Color(0.3f, 0.8f, 0.4f, 1f),
-        3 => new Color(0.95f, 0.82f, 0.25f, 1f),
-        _ => new Color(0.92f, 0.28f, 0.24f, 1f),
-    };
+        if (_catalog is null)
+            throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        var result = _catalog.Get(id);
+        if (result.IsFailure)
+            throw new InvalidOperationException(
+                $"Contenu requis absent : {id} ({result.Error?.Code})");
+        return result.Value;
+    }
+
+    private static decimal RequireNumber(ContentEntry entry, string name)
+    {
+        var parameter = entry.Parameter(name);
+        if (parameter.IsFailure)
+            throw new InvalidOperationException(
+                $"Paramètre requis '{name}' absent sur {entry.Id}.");
+        var number = parameter.Value.AsNumber(name);
+        if (number.IsFailure)
+            throw new InvalidOperationException(
+                $"Paramètre '{name}' de {entry.Id} doit être numérique.");
+        return number.Value;
+    }
+
+    private static string RequireText(ContentEntry entry, string name)
+    {
+        var parameter = entry.Parameter(name);
+        if (parameter.IsFailure)
+            throw new InvalidOperationException(
+                $"Paramètre requis '{name}' absent sur {entry.Id}.");
+        var text = parameter.Value.AsText(name);
+        if (text.IsFailure)
+            throw new InvalidOperationException(
+                $"Paramètre '{name}' de {entry.Id} doit être textuel.");
+        return text.Value;
+    }
+
+    /// <summary>Palette des tenues lue dans le catalogue, triée par ordre.</summary>
+    private Color OutfitColor(int index) => new(
+        (float)RequireNumber(_outfits[index], "color_r"),
+        (float)RequireNumber(_outfits[index], "color_g"),
+        (float)RequireNumber(_outfits[index], "color_b"),
+        1f);
 
     /// <summary>Libellé français de la tenue affiché dans le statut.</summary>
-    private static string OutfitLabel(int index) => index switch
-    {
-        1 => "bleu",
-        2 => "vert",
-        3 => "jaune",
-        _ => "rouge",
-    };
+    private string OutfitLabel(int index)
+        => RequireText(_outfits[index], "label");
 
     /// <summary>Current outfit index read back from the engine component:
     /// the store, not a host field, stays the source of truth.</summary>
@@ -328,11 +403,13 @@ public partial class Main : Control
         {
             foreach (var feature in features.Value)
             {
-                if (feature.Feature != OutfitFeature)
+                if (feature.Feature != _outfitFeature)
                     continue;
-                var index = Array.IndexOf(Outfits, feature.Value);
-                if (index >= 0)
-                    return index;
+                for (var index = 0; index < _outfits.Count; index++)
+                {
+                    if (_outfits[index].Id.Value == feature.Value)
+                        return index;
+                }
             }
         }
 
@@ -359,8 +436,9 @@ public partial class Main : Control
     {
         if (_store is null)
             return;
-        var next = (CurrentOutfitIndex() + 1) % Outfits.Length;
-        var set = Appearances.Set(_store, _habitant, OutfitFeature, Outfits[next]);
+        var next = (CurrentOutfitIndex() + 1) % _outfits.Count;
+        var set = Appearances.Set(
+            _store, _habitant, _outfitFeature, _outfits[next].Id.Value);
         if (set.IsFailure)
         {
             Log($"changement de tenue refusé : {set.Error?.Code}");
@@ -430,14 +508,14 @@ public partial class Main : Control
         _stoneVisual = new ColorRect
         {
             Size = new Vector2(12, 12),
-            Color = new Color(0.55f, 0.52f, 0.48f, 1f),
+            Color = _stoneColor,
             MouseFilter = MouseFilterEnum.Ignore,
             Position = MapOrigin
                 + new Vector2(30 * PixelsPerUnit, 30 * PixelsPerUnit)
                 - new Vector2(6, 6)
         };
         AddChild(_stoneVisual);
-        Log("pierre du camp posée à (30, 30)");
+        Log($"objet du camp posé : {_stoneLabel} à (30, 30)");
     }
 
     /// <summary>
@@ -457,20 +535,20 @@ public partial class Main : Control
             var drop = _store.Set(_stone, new Location(playerPosition));
             if (drop.IsFailure)
             {
-                Log($"dépose de la pierre refusée : {drop.Error?.Code}");
+                Log($"dépose refusée : {drop.Error?.Code}");
                 return;
             }
 
             _carried = false;
-            Log($"pierre déposée à ({playerPosition.X}, {playerPosition.Y})");
-            SetNotice("Pierre déposée.");
+            Log($"{_stoneLabel} déposée à ({playerPosition.X}, {playerPosition.Y})");
+            SetNotice($"Déposée : {_stoneLabel}.");
             return;
         }
 
         var stone = _store.Get<Location>(_stone);
         if (stone.IsFailure)
         {
-            Log($"pierre illisible : {stone.Error?.Code}");
+            Log($"{_stoneLabel} illisible : {stone.Error?.Code}");
             return;
         }
 
@@ -483,13 +561,13 @@ public partial class Main : Control
         var take = _store.Set(_stone, new Location(playerPosition));
         if (take.IsFailure)
         {
-            Log($"ramassage de la pierre refusé : {take.Error?.Code}");
+            Log($"ramassage refusé : {take.Error?.Code}");
             return;
         }
 
         _carried = true;
-        Log($"pierre ramassée à ({stone.Value.Position.X}, {stone.Value.Position.Y})");
-        SetNotice("Pierre ramassée.");
+        Log($"{_stoneLabel} ramassée à ({stone.Value.Position.X}, {stone.Value.Position.Y})");
+        SetNotice($"Ramassée : {_stoneLabel}.");
     }
 
     /// <summary>The player position the activity must use: the live cube
@@ -508,9 +586,10 @@ public partial class Main : Control
         return new WorldPosition(0, 0);
     }
 
-    /// <summary>Chebyshev reach of two whole cells: within two steps.</summary>
-    private static bool IsWithinReach(WorldPosition a, WorldPosition b)
-        => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= 2;
+    /// <summary>Chebyshev reach of two whole cells, from the era rules of
+    /// the loaded prehistoric document.</summary>
+    private bool IsWithinReach(WorldPosition a, WorldPosition b)
+        => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= _interactionReach;
 
     /// <summary>Keeps the carried stone glued to the player in the store,
     /// then mirrors the store into the2D square and the3D box.</summary>
@@ -524,7 +603,7 @@ public partial class Main : Control
             var synced = _store.Set(_stone,
                 new Location(EffectivePlayerPosition()));
             if (synced.IsFailure)
-                Log($"suivi de la pierre refusé : {synced.Error?.Code}");
+                Log($"suivi refusé : {synced.Error?.Code}");
         }
 
         var stone = _store.Get<Location>(_stone);
@@ -548,13 +627,13 @@ public partial class Main : Control
         if (_store is null || _stone == default)
             return null;
         if (_carried)
-            return "E : déposer la pierre";
+            return $"E : déposer {_stoneLabel}";
 
         var stone = _store.Get<Location>(_stone);
         if (stone.IsFailure)
             return null;
         return IsWithinReach(EffectivePlayerPosition(), stone.Value.Position)
-            ? "E : ramasser la pierre"
+            ? $"E : ramasser {_stoneLabel}"
             : null;
     }
 
@@ -565,7 +644,7 @@ public partial class Main : Control
             return;
         var stone = _store.Get<Location>(_stone);
         if (stone.IsSuccess)
-            Log($"pierre ({moment}) : ({stone.Value.Position.X}, "
+            Log($"{_stoneLabel} ({moment}) : ({stone.Value.Position.X}, "
                 + $"{stone.Value.Position.Y}){(_carried ? ", portée" : ", au sol")}");
     }
 
@@ -595,7 +674,8 @@ public partial class Main : Control
             var position = new WorldPosition(x, y);
             if (!_store.Set(id, new Location(position)).IsSuccess
                 || !_store.Set(id, new Walker(
-                    position, SpeedPerSecond: 8, CarryUnitTicks: 0)).IsSuccess)
+                    position, SpeedPerSecond: _wanderSpeed,
+                    CarryUnitTicks: 0)).IsSuccess)
                 throw new InvalidOperationException("Équipement d'un PNJ impossible");
 
             var visual = new ColorRect
@@ -661,6 +741,7 @@ public partial class Main : Control
         var stoneAtEntry = _store.Get<Location>(_stone);
         if (stoneAtEntry.IsSuccess)
             _room.SetStonePosition(stoneAtEntry.Value.Position);
+            _room.SetStoneColor(_stoneColor);
         _moveFraction = Vector2.Zero;
         Log($"transition vers 3D : salle du camp à "
             + $"({location.Value.Position.X}, {location.Value.Position.Y})");

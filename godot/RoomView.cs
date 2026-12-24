@@ -135,6 +135,15 @@ public partial class RoomView : Node3D
                 position.X, StoneHalfExtent, position.Y);
     }
 
+    /// <summary>Albedo of the carried box, from the stone definition of
+    /// the loaded prehistoric document.</summary>
+    public void SetStoneColor(Color color)
+    {
+        if (_stone?.Mesh is BoxMesh mesh
+            && mesh.Material is StandardMaterial3D material)
+            material.AlbedoColor = color;
+    }
+
     /// <summary>Recolors the player cube from the shared appearance: the
     /// room shows the same outfit as the 2D square (one state, two views).</summary>
     public void SetAvatarColor(Color color)

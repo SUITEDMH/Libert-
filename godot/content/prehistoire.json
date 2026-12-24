@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "date": "2026-12-24",
+  "contents": [
+    {
+      "id": "prehistoire.era.base",
+      "category": "era",
+      "parameters": {
+        "interaction_reach_cells": { "value": 2, "min": 0, "max": 10 },
+        "wander_speed_per_second": { "value": 8, "min": 1, "max": 100 }
+      },
+      "references": [
+        "prehistoire.item.stone",
+        "prehistoire.appearance.outfit",
+        "prehistoire.appearance.outfit_red",
+        "prehistoire.appearance.outfit_blue",
+        "prehistoire.appearance.outfit_green",
+        "prehistoire.appearance.outfit_yellow"
+      ]
+    },
+    {
+      "id": "prehistoire.item.stone",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "la pierre" },
+        "color_r": { "value": 0.55, "min": 0, "max": 1 },
+        "color_g": { "value": 0.52, "min": 0, "max": 1 },
+        "color_b": { "value": 0.48, "min": 0, "max": 1 }
+      }
+    },
+    {
+      "id": "prehistoire.appearance.outfit",
+      "category": "appearance",
+      "era": "prehistoire.era.base",
+      "references": [
+        "prehistoire.appearance.outfit_red",
+        "prehistoire.appearance.outfit_blue",
+        "prehistoire.appearance.outfit_green",
+        "prehistoire.appearance.outfit_yellow"
+      ]
+    },
+    {
+      "id": "prehistoire.appearance.outfit_red",
+      "category": "appearance",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "rouge" },
+        "order": { "value": 1, "min": 1, "max": 100 },
+        "color_r": { "value": 0.92, "min": 0, "max": 1 },
+        "color_g": { "value": 0.28, "min": 0, "max": 1 },
+        "color_b": { "value": 0.24, "min": 0, "max": 1 }
+      }
+    },
+    {
+      "id": "prehistoire.appearance.outfit_blue",
+      "category": "appearance",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "bleu" },
+        "order": { "value": 2, "min": 1, "max": 100 },
+        "color_r": { "value": 0.25, "min": 0, "max": 1 },
+        "color_g": { "value": 0.45, "min": 0, "max": 1 },
+        "color_b": { "value": 0.9, "min": 0, "max": 1 }
+      }
+    },
+    {
+      "id": "prehistoire.appearance.outfit_green",
+      "category": "appearance",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "vert" },
+        "order": { "value": 3, "min": 1, "max": 100 },
+        "color_r": { "value": 0.3, "min": 0, "max": 1 },
+        "color_g": { "value": 0.8, "min": 0, "max": 1 },
+        "color_b": { "value": 0.4, "min": 0, "max": 1 }
+      }
+    },
+    {
+      "id": "prehistoire.appearance.outfit_yellow",
+      "category": "appearance",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "jaune" },
+        "order": { "value": 4, "min": 1, "max": 100 },
+        "color_r": { "value": 0.95, "min": 0, "max": 1 },
+        "color_g": { "value": 0.82, "min": 0, "max": 1 },
+        "color_b": { "value": 0.25, "min": 0, "max": 1 }
+      }
+    }
+  ]
+}
