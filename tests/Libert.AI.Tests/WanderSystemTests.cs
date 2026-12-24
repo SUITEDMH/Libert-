@@ -1,0 +1,199 @@
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Time;
+using Libert.Simulation.Randomness;
+using Libert.Simulation.Systems;
+using Libert.World;
+
+namespace Libert.AI.Tests;
+
+public sealed class WanderSystemTests
+{
+    [Fact]
+    public void Execute_WalksStraightToTheTargetByTheStep()
+    {
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(new WorldPosition(0, 0)))
+            .IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(100, 0), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(42));
+
+        var result = system.Execute(Step());
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.Equal(new WorldPosition(10, 0),
+            store.Get<Location>(id).Value.Position);
+        var walker = store.Get<Walker>(id).Value;
+        Assert.Equal(new WorldPosition(100, 0), walker.Target);
+        Assert.Equal(0, walker.CarryUnitTicks);
+    }
+
+    [Fact]
+    public void Execute_CarriesTheFractionOfSubSecondSteps()
+    {
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(new WorldPosition(0, 0)))
+            .IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(100, 0), SpeedPerSecond: 5,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(42));
+        var tenth = Step(TimeSpan.TicksPerSecond / 10);
+
+        // 0.1 s at 5 units per second earns half a unit: nothing moves yet.
+        Assert.Equal(SystemExecutionStatus.Completed,
+            system.Execute(tenth).Status);
+        Assert.Equal(new WorldPosition(0, 0),
+            store.Get<Location>(id).Value.Position);
+        Assert.Equal(5_000_000, store.Get<Walker>(id).Value.CarryUnitTicks);
+
+        // The second tenth completes the unit and the walker takes it.
+        Assert.Equal(SystemExecutionStatus.Completed,
+            system.Execute(tenth).Status);
+        Assert.Equal(new WorldPosition(1, 0),
+            store.Get<Location>(id).Value.Position);
+        Assert.Equal(0, store.Get<Walker>(id).Value.CarryUnitTicks);
+
+        // The third tenth earns another half unit and waits.
+        Assert.Equal(SystemExecutionStatus.Completed,
+            system.Execute(tenth).Status);
+        Assert.Equal(new WorldPosition(1, 0),
+            store.Get<Location>(id).Value.Position);
+        Assert.Equal(5_000_000, store.Get<Walker>(id).Value.CarryUnitTicks);
+    }
+
+    [Fact]
+    public void Execute_OnArrival_RedrawsTheNextTargetInsideTheZone()
+    {
+        var store = new EntityStore();
+        Assert.True(Zones.Create(store, "plain",
+            new ZoneBounds(0, 0, 100, 100)).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(new WorldPosition(5, 5)))
+            .IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(5, 5), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(42));
+
+        var result = system.Execute(Step());
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        var walker = store.Get<Walker>(id).Value;
+        Assert.InRange(walker.Target.X, 0, 100);
+        Assert.InRange(walker.Target.Y, 0, 100);
+        Assert.Equal(0, walker.CarryUnitTicks);
+    }
+
+    [Fact]
+    public void Execute_WithoutALocation_FailsLoudly()
+    {
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(1, 1), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(42));
+
+        var result = system.Execute(Step());
+
+        Assert.Equal(SystemExecutionStatus.Failed, result.Status);
+        Assert.Equal("ai.walker_without_location", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Execute_WithoutAWalker_LeavesTheEntityAlone()
+    {
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(new WorldPosition(7, 7)))
+            .IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(42));
+
+        var result = system.Execute(Step());
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.Equal(new WorldPosition(7, 7),
+            store.Get<Location>(id).Value.Position);
+    }
+
+    [Fact]
+    public void Execute_OutsideEveryZone_KeepsStandingOnTheGoal()
+    {
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(new WorldPosition(3, 3)))
+            .IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(3, 3), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(42));
+
+        var result = system.Execute(Step());
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.Equal(new WorldPosition(3, 3),
+            store.Get<Location>(id).Value.Position);
+        Assert.Equal(new WorldPosition(3, 3),
+            store.Get<Walker>(id).Value.Target);
+    }
+
+    [Fact]
+    public void Execute_WithTheSameSeed_WalksTheSamePath()
+    {
+        var first = WalkAPath(seed: 42);
+        var second = WalkAPath(seed: 42);
+
+        Assert.Equal(first.Locations, second.Locations);
+        Assert.Equal(first.Targets, second.Targets);
+
+        // Another seed takes another path: the behaviour really is drawn
+        // from the session stream and not from anything global.
+        var other = WalkAPath(seed: 43);
+        Assert.NotEqual(first.Targets, other.Targets);
+    }
+
+    /// <summary>Eight ticks of one walker over a zone, path recorded.</summary>
+    private static (List<WorldPosition> Locations, List<WorldPosition> Targets)
+        WalkAPath(ulong seed)
+    {
+        var store = new EntityStore();
+        Assert.True(Zones.Create(store, "plain",
+            new ZoneBounds(0, 0, 100, 100)).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(new WorldPosition(0, 0)))
+            .IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(60, 40), SpeedPerSecond: 13,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(seed));
+
+        var locations = new List<WorldPosition>();
+        var targets = new List<WorldPosition>();
+        for (var tick = 0; tick < 8; tick++)
+        {
+            Assert.Equal(SystemExecutionStatus.Completed,
+                system.Execute(Step(tick: tick)).Status);
+            locations.Add(store.Get<Location>(id).Value.Position);
+            targets.Add(store.Get<Walker>(id).Value.Target);
+        }
+
+        return (locations, targets);
+    }
+
+    private static SimulationRandomness StartedRandomness(ulong seed)
+    {
+        var randomness = new SimulationRandomness(seed);
+        randomness.StartSession();
+        return randomness;
+    }
+
+    private static SimulationStepContext Step(
+        long deltaTicks = TimeSpan.TicksPerSecond, long tick = 0)
+        => new(SessionId.New(), tick, new SimulationInstant(tick * deltaTicks),
+            new SimulationDuration(deltaTicks));
+}
