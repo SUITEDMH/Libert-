@@ -54,9 +54,13 @@ internal sealed class TestDatabase : IAsyncDisposable
         long instant = 123456,
         string payloadJson = """{"world":{"seed":42},"entities":[]}""",
         SnapshotId? id = null,
-        int formatVersion = SessionSnapshot.CurrentFormatVersion)
+        int formatVersion = SessionSnapshot.CurrentFormatVersion,
+        string gameVersion = "test",
+        string? universeContext = null,
+        string integrityStatus = SessionSnapshot.IntegrityStatusComplete)
         => new(id ?? SnapshotId.New(), sessionId ?? SessionId.New(), kind, formatVersion,
-            new SimulationInstant(instant), DateTimeOffset.UtcNow, payloadJson);
+            new SimulationInstant(instant), DateTimeOffset.UtcNow, payloadJson,
+            gameVersion, universeContext, integrityStatus);
 
     public async ValueTask DisposeAsync()
     {

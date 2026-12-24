@@ -68,7 +68,54 @@ public sealed class DatabaseMigrationTests
         Assert.Equal(900, loaded?.SimulationInstant.Ticks);
         Assert.Equal(DateTimeOffset.Parse("2026-12-20T10:00:00Z"), loaded?.SavedAtUtc);
         Assert.Equal("""{"revision":2}""", (await store.LoadLatestAsync(SecondSession)).Value?.PayloadJson);
-        Assert.Equal(2L, database.Query("PRAGMA user_version;"));
+        Assert.Equal((long)SqliteSessionSnapshotStore.CurrentDatabaseVersion,
+            database.Query("PRAGMA user_version;"));
+
+        // Rows written before the metadata columns exist get the documented migration values.
+        Assert.Equal("unknown", loaded?.GameVersion);
+        Assert.Null(loaded?.UniverseContext);
+        Assert.Equal(SessionSnapshot.IntegrityStatusLegacy, loaded?.IntegrityStatus);
+    }
+
+    // Schema of the databases created by version 2. It must never change.
+    private const string Version2Schema =
+        """
+        CREATE TABLE SessionSnapshots (
+            Sequence INTEGER PRIMARY KEY,
+            SnapshotId TEXT NOT NULL UNIQUE,
+            SessionId TEXT NOT NULL,
+            Kind TEXT NOT NULL,
+            FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
+            SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
+            SavedAtUtc TEXT NOT NULL,
+            PayloadJson TEXT NOT NULL
+        );
+        PRAGMA user_version = 2;
+        """;
+
+    [Fact]
+    public async Task Version2_GetsTheMetadataColumnsWithDocumentedDefaults()
+    {
+        await using var database = new TestDatabase();
+        database.Query(Version2Schema + """
+            INSERT INTO SessionSnapshots
+                (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson)
+            VALUES
+                ('33333333-3333-3333-3333-333333333333',
+                 '11111111-1111-1111-1111-111111111111',
+                 'Manual', 1, 42, '2026-12-22T00:00:00Z', '{"revision":1}');
+            """);
+
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.Equal((long)SqliteSessionSnapshotStore.CurrentDatabaseVersion,
+            database.Query("PRAGMA user_version;"));
+        var loaded = (await store.LoadAsync(
+            new SnapshotId(Guid.Parse("33333333-3333-3333-3333-333333333333")))).Value;
+        Assert.Equal("""{"revision":1}""", loaded?.PayloadJson);
+        Assert.Equal("unknown", loaded?.GameVersion);
+        Assert.Null(loaded?.UniverseContext);
+        Assert.Equal(SessionSnapshot.IntegrityStatusLegacy, loaded?.IntegrityStatus);
     }
 
     [Fact]

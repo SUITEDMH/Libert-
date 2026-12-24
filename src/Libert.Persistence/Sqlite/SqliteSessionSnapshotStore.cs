@@ -18,7 +18,7 @@ namespace Libert.Persistence.Sqlite;
 /// </summary>
 public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
 {
-    public const int CurrentDatabaseVersion = 2;
+    public const int CurrentDatabaseVersion = 3;
     public const int DefaultAutomaticSnapshotsToKeep = 5;
 
     private const int LockTimeoutSeconds = 5;
@@ -57,6 +57,14 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         FROM SessionSnapshotsV1
         ORDER BY SavedAtUtc;
         DROP TABLE SessionSnapshotsV1;
+        """,
+
+        // Version 3 adds the ARCH-001 §12 metadata. Existing rows get the
+        // documented defaults: an unknown game version and the legacy status.
+        """
+        ALTER TABLE SessionSnapshots ADD COLUMN GameVersion TEXT NOT NULL DEFAULT 'unknown';
+        ALTER TABLE SessionSnapshots ADD COLUMN UniverseContext TEXT;
+        ALTER TABLE SessionSnapshots ADD COLUMN IntegrityStatus TEXT NOT NULL DEFAULT 'legacy';
         """
     ];
 
@@ -248,9 +256,11 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         Execute(connection,
             """
             INSERT INTO SessionSnapshots
-                (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson)
+                (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc,
+                 PayloadJson, GameVersion, UniverseContext, IntegrityStatus)
             VALUES
-                ($snapshotId, $sessionId, $kind, $formatVersion, $simulationTicks, $savedAtUtc, $payloadJson);
+                ($snapshotId, $sessionId, $kind, $formatVersion, $simulationTicks, $savedAtUtc,
+                 $payloadJson, $gameVersion, $universeContext, $integrityStatus);
             """,
             ("$snapshotId", ToText(snapshot.Id.Value)),
             ("$sessionId", ToText(snapshot.SessionId.Value)),
@@ -258,7 +268,10 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
             ("$formatVersion", snapshot.FormatVersion),
             ("$simulationTicks", snapshot.SimulationInstant.Ticks),
             ("$savedAtUtc", snapshot.SavedAtUtc.ToString("O", CultureInfo.InvariantCulture)),
-            ("$payloadJson", snapshot.PayloadJson));
+            ("$payloadJson", snapshot.PayloadJson),
+            ("$gameVersion", snapshot.GameVersion),
+            ("$universeContext", snapshot.UniverseContext ?? (object)DBNull.Value),
+            ("$integrityStatus", snapshot.IntegrityStatus));
 
         if (snapshot.Kind == SnapshotKind.Automatic)
             Execute(connection,
@@ -287,7 +300,8 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         using var connection = OpenConnection();
         using var command = CreateCommand(connection,
             $"""
-            SELECT SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc, PayloadJson
+            SELECT SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc,
+                   PayloadJson, GameVersion, UniverseContext, IntegrityStatus
             FROM SessionSnapshots
             WHERE {condition}
             ORDER BY Sequence DESC
@@ -302,14 +316,30 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         if (info.FormatVersion != SessionSnapshot.CurrentFormatVersion)
             return Result<SessionSnapshot?>.Failure(UnsupportedFormat(info.FormatVersion));
 
+        var integrityStatus = reader.GetString(9);
+        if (integrityStatus is not (SessionSnapshot.IntegrityStatusComplete
+            or SessionSnapshot.IntegrityStatusLegacy))
+            return Result<SessionSnapshot?>.Failure(Failure(
+                "persistence.unknown_integrity_status",
+                $"Unknown integrity status '{integrityStatus}'."));
+
         var payloadJson = reader.GetString(6);
         if (FindPayloadError(payloadJson) is { } payloadError)
             return Result<SessionSnapshot?>.Failure(
                 Failure("persistence.snapshot_load_failed", payloadError));
 
+        var gameVersion = reader.GetString(7);
+        if (string.IsNullOrWhiteSpace(gameVersion))
+            return Result<SessionSnapshot?>.Failure(Failure(
+                "persistence.invalid_game_version",
+                "The snapshot has no game version."));
+
+        string? universeContext = reader.IsDBNull(8) ? null : reader.GetString(8);
+
         return Result<SessionSnapshot?>.Success(new SessionSnapshot(
             info.Id, info.SessionId, info.Kind, info.FormatVersion,
-            info.SimulationInstant, info.SavedAtUtc, payloadJson));
+            info.SimulationInstant, info.SavedAtUtc, payloadJson,
+            gameVersion, universeContext, integrityStatus));
     }
 
     private Result<IReadOnlyList<SnapshotInfo>> List(SessionId? sessionId)

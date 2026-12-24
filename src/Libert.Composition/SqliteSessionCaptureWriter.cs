@@ -19,12 +19,26 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
 {
     private readonly SqliteSessionSnapshotStore _store;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly string _gameVersion;
+    private readonly string? _universeContext;
 
+    /// <param name="gameVersion">Version of the game writing the saves, non-empty
+    /// (ARCH-001 §12). Defaults to "unknown" for prototypes: a production host
+    /// passes its own version.</param>
+    /// <param name="universeContext">Universe and era of the saves, null until those systems exist.</param>
     public SqliteSessionCaptureWriter(
         SqliteSessionSnapshotStore store,
-        Func<DateTimeOffset>? utcNow = null)
+        Func<DateTimeOffset>? utcNow = null,
+        string gameVersion = "unknown",
+        string? universeContext = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameVersion);
+        if (universeContext is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(universeContext);
+
+        _gameVersion = gameVersion;
+        _universeContext = universeContext;
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -87,7 +101,10 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             SessionSnapshot.CurrentFormatVersion,
             capture.Instant,
             _utcNow(),
-            SessionCapturePayload.ToJson(capture));
+            SessionCapturePayload.ToJson(capture),
+            _gameVersion,
+            _universeContext,
+            SessionSnapshot.IntegrityStatusComplete);
         return _store.SaveAsync(snapshot, cancellationToken);
     }
 
