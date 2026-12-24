@@ -99,7 +99,7 @@ public sealed class SchedulerSkippedAndInvalidTests
 
         // A faulted system is not attempted again, the healthy one still runs.
         scheduler.Execute(Context(1));
-        Assert.Equal(1, broken.Contexts.Count);
+        Assert.Single(broken.Contexts);
         Assert.Equal(2, healthy.Contexts.Count);
     }
 

@@ -13,7 +13,7 @@ public sealed class DispatcherEdgeTests
 {
     private static BaseEvent CreateEvent() => new();
 
-    private sealed record BaseEvent(
+    private record BaseEvent(
         EventId Id = default,
         int Version = 1,
         SimulationInstant OccurredAt = default,

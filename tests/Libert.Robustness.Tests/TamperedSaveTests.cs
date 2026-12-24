@@ -6,6 +6,7 @@ using Libert.Core.Time;
 using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;
 using Libert.Simulation.Sessions;
+using Libert.Simulation.Time;
 using Microsoft.Data.Sqlite;
 
 namespace Libert.Robustness.Tests;
@@ -55,11 +56,11 @@ public sealed class TamperedSaveTests : IAsyncDisposable
             kind,
             SessionState.Running,
             new SimulationInstant(instantTicks),
-            lastCompletedTickIndex: 1,
+            LastCompletedTickIndex: 1,
             new SimulationDuration(TimeSpan.TicksPerSecond),
             new SimulationSpeed(1m),
             new SimulationDuration(TimeSpan.TicksPerSecond / 2),
-            pendingFractionalTicks: 0.5m);
+            PendingFractionalTicks: 0.5m);
 
 
     private static SessionSnapshot MakeSnapshot(
