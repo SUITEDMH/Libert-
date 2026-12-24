@@ -4,6 +4,7 @@ using Libert.Characters;
 using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Results;
 using Libert.Core.Time;
 using Libert.Simulation.Entities;
 using Libert.Simulation.Randomness;
@@ -54,6 +55,7 @@ public partial class Main : Control
     private ContentCatalog? _catalog;
     private ContentId _outfitFeature;
     private readonly List<ContentEntry> _outfits = [];
+    private readonly List<string> _eraSystems = [];
     private long _interactionReach;
     private long _wanderSpeed;
     private string _stoneLabel = "la pierre";
@@ -191,10 +193,34 @@ public partial class Main : Control
 
             var scheduler = new SimulationScheduler();
             var randomness = new SimulationRandomness();
-            if (!scheduler.Register(new EntityStoreSystem(_store, codecs)).IsSuccess
-                || !scheduler.Register(new NeedsSystem(_store)).IsSuccess
-                || !scheduler.Register(new WanderSystem(_store, randomness)).IsSuccess)
-                throw new InvalidOperationException("Enregistrement des systèmes impossible");
+            if (!scheduler.Register(new EntityStoreSystem(_store, codecs)).IsSuccess)
+                throw new InvalidOperationException(
+                    "Enregistrement du système de capture impossible");
+
+            // The era declares its systems in the content document; this
+            // switch is the only place a system_id becomes a running system.
+            foreach (var systemId in _eraSystems)
+            {
+                Result registered;
+                switch (systemId)
+                {
+                    case "ai.needs":
+                        registered = scheduler.Register(new NeedsSystem(_store));
+                        break;
+                    case "ai.wander":
+                        registered = scheduler.Register(
+                            new WanderSystem(_store, randomness));
+                        break;
+                    default:
+                        throw new InvalidOperationException(
+                            $"Système inconnu dans l'ère préhistoire : {systemId}");
+                }
+
+                if (!registered.IsSuccess)
+                    throw new InvalidOperationException(
+                        $"Enregistrement du système {systemId} impossible : "
+                        + registered.Error?.Code);
+            }
 
             _session = new SessionCoordinator(SessionId.New(), scheduler,
                 randomness: randomness);
@@ -354,9 +380,19 @@ public partial class Main : Control
             (float)RequireNumber(stone, "color_b"),
             1f);
 
+        // Systems of the era, in document order: the data names them and
+        // the registration switch below wires them.
+        foreach (var entry in _catalog.OfCategory(ContentCategory.Simulation))
+        {
+            if (entry.Era != era.Id)
+                continue;
+            _eraSystems.Add(RequireText(entry, "system_id"));
+        }
+
         Log($"catalogue de contenus : {_catalog.Count} entrées, ère préhistoire"
             + $" (portée {_interactionReach}, errance {_wanderSpeed},"
-            + $" tenues {_outfits.Count}, {_stoneLabel})");
+            + $" tenues {_outfits.Count}, {_stoneLabel},"
+            + $" systèmes {string.Join(", ", _eraSystems)})");
     }
 
     private ContentEntry RequireEntry(string rawId)
@@ -512,11 +548,15 @@ public partial class Main : Control
         if (_store is null)
             return;
 
-        var created = _store.Create();
+        if (_catalog is null)
+            throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        var created = _store.Create(
+            ContentId.Parse(StoneId), _catalog.Version);
         if (!created.IsSuccess)
             throw new InvalidOperationException(
                 $"Création de la pierre impossible : {created.Error?.Code} - {created.Error?.Message}");
         _stone = created.Value;
+        var stoneInfo = _store.GetEntity(_stone);
 
         var placed = _store.Set(_stone, new Location(new WorldPosition(30, 30)));
         if (!placed.IsSuccess)
@@ -533,7 +573,9 @@ public partial class Main : Control
                 - new Vector2(6, 6)
         };
         AddChild(_stoneVisual);
-        Log($"objet du camp posé : {_stoneLabel} à (30, 30)");
+        Log($"objet du camp posé : {_stoneLabel} à (30, 30)"
+            + $" (définition {stoneInfo.Value.DefinitionId}"
+            + $" v{stoneInfo.Value.DefinitionVersion})");
     }
 
     /// <summary>
