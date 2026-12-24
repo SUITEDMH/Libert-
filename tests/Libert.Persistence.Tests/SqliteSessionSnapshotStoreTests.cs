@@ -10,6 +10,40 @@ namespace Libert.Persistence.Tests;
 public sealed class SqliteSessionSnapshotStoreTests
 {
     [Fact]
+    public async Task SaveAndLoad_CarryTheArch001Metadata()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var snapshot = CreateSnapshot(gameVersion: "0.4.2", universeContext: "paleolithic.europe");
+
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+        var loaded = (await store.LoadAsync(snapshot.Id)).Value;
+
+        Assert.Equal(snapshot, loaded);
+        Assert.Equal("0.4.2", loaded?.GameVersion);
+        Assert.Equal("paleolithic.europe", loaded?.UniverseContext);
+        Assert.Equal(SessionSnapshot.IntegrityStatusComplete, loaded?.IntegrityStatus);
+    }
+
+    [Fact]
+    public void Snapshot_WithAnEmptyGameVersion_IsRefused()
+        => Assert.Throws<ArgumentException>(() => CreateSnapshot(gameVersion: "  "));
+
+    [Fact]
+    public async Task Load_WithAnUnknownIntegrityStatus_IsRefused()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var snapshot = CreateSnapshot();
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+        database.Query("UPDATE SessionSnapshots SET IntegrityStatus = 'weird';");
+
+        var loaded = await store.LoadAsync(snapshot.Id);
+
+        Assert.Equal("persistence.unknown_integrity_status", loaded.Error?.Code);
+    }
+
+    [Fact]
     public async Task SaveAndLoad_RoundTripsSnapshot()
     {
         await using var database = new TestDatabase();

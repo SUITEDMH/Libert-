@@ -56,6 +56,26 @@ public sealed class SqliteSessionCaptureWriterTests
         Assert.Equal(capture.Instant, loaded.Value.SimulationInstant);
         Assert.Equal(SavedAt, loaded.Value.SavedAtUtc);
         Assert.Equal(capture, SqliteSessionCaptureWriter.ReadCapture(loaded.Value).Value);
+        Assert.Equal("unknown", loaded.Value.GameVersion);
+        Assert.Null(loaded.Value.UniverseContext);
+        Assert.Equal(SessionSnapshot.IntegrityStatusComplete, loaded.Value.IntegrityStatus);
+    }
+
+    [Fact]
+    public async Task WriteAsync_StampsTheConfiguredGameVersionAndUniverse()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(
+            store, () => SavedAt, gameVersion: "0.4.2", universeContext: "test.world");
+        var capture = Capture();
+
+        Assert.True((await writer.WriteAsync(capture)).IsSuccess);
+
+        var loaded = (await store.LoadLatestAsync(capture.SessionId)).Value;
+        Assert.Equal("0.4.2", loaded?.GameVersion);
+        Assert.Equal("test.world", loaded?.UniverseContext);
+        Assert.Equal(SessionSnapshot.IntegrityStatusComplete, loaded?.IntegrityStatus);
     }
 
     [Fact]
@@ -130,7 +150,8 @@ public sealed class SqliteSessionCaptureWriterTests
         var payload = SessionCapturePayload.ToJson(Capture());
         var snapshot = new SessionSnapshot(
             SnapshotId.New(), SessionId.New(), SnapshotKind.Manual,
-            SessionSnapshot.CurrentFormatVersion, new SimulationInstant(999), SavedAt, payload);
+            SessionSnapshot.CurrentFormatVersion, new SimulationInstant(999), SavedAt, payload,
+            "test", null, SessionSnapshot.IntegrityStatusComplete);
 
         Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
 

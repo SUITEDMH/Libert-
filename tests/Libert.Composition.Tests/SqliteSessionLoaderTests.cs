@@ -61,7 +61,8 @@ public sealed class SqliteSessionLoaderTests
         var written = await store.SaveAsync(new SessionSnapshot(
             SnapshotId.New(), sessionId, SnapshotKind.Automatic,
             SessionSnapshot.CurrentFormatVersion, new SimulationInstant(10),
-            DateTimeOffset.UtcNow, "{}"));
+            DateTimeOffset.UtcNow, "{}",
+            "test", null, SessionSnapshot.IntegrityStatusComplete));
         Assert.True(written.IsSuccess, $"save failed: {written.Error}");
 
         var loaded = await new SqliteSessionLoader(store)
