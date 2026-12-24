@@ -20,13 +20,15 @@ public static class Zones
     /// Creates a zone entity, optionally nested in an existing parent zone.
     /// A child must stay strictly smaller than its parent: equal bounds
     /// are refused with `world.child_equals_parent` so no child can cover
-    /// its parent entirely and hide it from At.
+    /// its parent entirely and hide it from At. Pass `blocksMovement` to
+    /// make the zone collision: nothing steps into it (see IsBlocked).
     /// </summary>
     public static Result<EntityId> Create(
         EntityStore store,
         string name,
         ZoneBounds bounds,
-        EntityId? parent = null)
+        EntityId? parent = null,
+        bool blocksMovement = false)
     {
         ArgumentNullException.ThrowIfNull(store);
 
@@ -99,7 +101,8 @@ public static class Zones
             return Result<EntityId>.Failure(created.Error!);
 
         var id = created.Value;
-        var added = store.Add(id, new Zone(name.Trim(), bounds, parent));
+        var added = store.Add(id,
+            new Zone(name.Trim(), bounds, parent, blocksMovement));
         if (added.IsFailure)
         {
             _ = store.Remove(id);
@@ -186,6 +189,33 @@ public static class Zones
             ? Result<EntityId>.Success(found)
             : Failure<EntityId>("world.no_zone",
                 $"No zone contains ({position.X}, {position.Y}).");
+    }
+
+    /// <summary>
+    /// True when the deepest zone containing the point is flagged as
+    /// collision, so movement into it must be refused before the first
+    /// cell is entered. A point outside every zone reads as walkable
+    /// (`world.no_zone` becomes false); a broken hierarchy is reported
+    /// instead of guessed, and the caller must treat that refusal as
+    /// blocked too.
+    /// </summary>
+    public static Result<bool> IsBlocked(
+        EntityStore store, WorldPosition position)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        var at = At(store, position);
+        if (at.IsFailure)
+        {
+            if (at.Error?.Code == "world.no_zone")
+                return Result<bool>.Success(false);
+            return Result<bool>.Failure(at.Error!);
+        }
+
+        var zone = store.Get<Zone>(at.Value);
+        if (zone.IsFailure)
+            return Result<bool>.Failure(zone.Error!);
+        return Result<bool>.Success(zone.Value.BlocksMovement);
     }
 
     private static Result Failure(string code, string message)

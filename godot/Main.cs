@@ -72,6 +72,8 @@ public partial class Main : Control
     private bool _interactWasDown;
     private bool _activityTest;
     private bool _activityMoved;
+    private bool _collisionTest;
+    private long _collisionLastTick = -1;
     private int _activityStep;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
@@ -168,6 +170,11 @@ public partial class Main : Control
                     _activityTest = true;
                     Log("hook de test : pierre du camp et interaction E");
                 }
+                else if (argument == "--collision-test")
+                {
+                    _collisionTest = true;
+                    Log("hook de test : zones de collision et objets");
+                }
             }
 
             LoadContentCatalog();
@@ -220,6 +227,15 @@ public partial class Main : Control
                 throw new InvalidOperationException(
                     $"Création du camp impossible : {camp.Error?.Code} - {camp.Error?.Message}");
             _campZone = camp.Value;
+
+            // Collision zone: the river strip on the east side. Nothing
+            // steps into it, neither the player nor the wandering NPCs.
+            var water = Zones.Create(_store, "eau",
+                new ZoneBounds(90, 20, 96, 80), plain.Value,
+                blocksMovement: true);
+            if (!water.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création de la zone d'eau impossible : {water.Error?.Code} - {water.Error?.Message}");
 
             var placed = _store.Set(_habitant, new Location(new WorldPosition(20, 20)));
             if (!placed.IsSuccess)
@@ -281,9 +297,11 @@ public partial class Main : Control
                 Size = new Vector2(
                     (bounds.MaxX - bounds.MinX + 1) * PixelsPerUnit,
                     (bounds.MaxY - bounds.MinY + 1) * PixelsPerUnit),
-                Color = depth == 0
-                    ? new Color(0.25f, 0.35f, 0.45f, 0.35f)
-                    : new Color(0.45f, 0.55f, 0.35f, 0.55f),
+                Color = zone.Value.BlocksMovement
+                    ? new Color(0.2f, 0.35f, 0.62f, 0.55f)
+                    : depth == 0
+                        ? new Color(0.25f, 0.35f, 0.45f, 0.35f)
+                        : new Color(0.45f, 0.55f, 0.35f, 0.55f),
                 MouseFilter = MouseFilterEnum.Ignore
             };
             _overlays.Add(overlay);
@@ -834,6 +852,83 @@ public partial class Main : Control
             _activityStep++;
             DumpStone($"activité étape {_activityStep}");
         }
+
+        // --collision-test: the step into the water and the step onto the
+        // resting stone must both be refused before entry, while an open
+        // cell still takes the step.
+        if (_collisionTest)
+            RunCollisionTest(tick);
+    }
+
+    /// <summary>Headless proof for --collision-test: logs each refused
+    /// and accepted step with the resulting position.</summary>
+    private void RunCollisionTest(long tick)
+    {
+        if (_store is null || _habitant == default)
+            return;
+        if (tick == _collisionLastTick)
+            return;
+        _collisionLastTick = tick;
+
+        switch (tick)
+        {
+            case 1:
+                Log("collision : début de la vérification");
+                break;
+            case 2:
+            {
+                var placed = _store.Set(_habitant,
+                    new Location(new WorldPosition(89, 50)));
+                if (placed.IsSuccess)
+                    UpdatePlayerVisual();
+                Log($"collision : départ (89, 50) posé = {placed.IsSuccess}");
+                break;
+            }
+            case 3:
+            {
+                var entered = TryStepPlayer(new WorldPosition(90, 50));
+                Log($"collision : étape dans l'eau acceptée = {entered},"
+                    + $" position {PlayerPositionLine()}");
+                break;
+            }
+            case 4:
+            {
+                var placed = _store.Set(_habitant,
+                    new Location(new WorldPosition(31, 30)));
+                if (placed.IsSuccess)
+                    UpdatePlayerVisual();
+                Log($"collision : départ (31, 30) posé = {placed.IsSuccess}");
+                break;
+            }
+            case 5:
+            {
+                var onStone = TryStepPlayer(new WorldPosition(30, 30));
+                Log($"collision : étape sur la pierre acceptée = {onStone},"
+                    + $" position {PlayerPositionLine()}");
+                break;
+            }
+            case 6:
+            {
+                var open = TryStepPlayer(new WorldPosition(32, 30));
+                Log($"collision : étape libre acceptée = {open},"
+                    + $" position {PlayerPositionLine()}");
+                break;
+            }
+            case 7:
+                Log("collision : preuves terminées");
+                GetTree().Quit();
+                break;
+        }
+    }
+
+    private string PlayerPositionLine()
+    {
+        if (_store is null)
+            return "(absent)";
+        var location = _store.Get<Location>(_habitant);
+        return location.IsSuccess
+            ? $"({location.Value.Position.X}, {location.Value.Position.Y})"
+            : "(illisible)";
     }
 
     private void Hide2D()
@@ -922,8 +1017,44 @@ public partial class Main : Control
             return;
         }
 
+        TryStepPlayer(next);
+    }
+
+    /// <summary>One whole-cell step of the player, refused before entry
+    /// when the target cell is collision: a blocking zone (the deepest
+    /// zone at the point decides) or the stone resting on the ground.
+    /// The character never occupies any part of a forbidden cell.</summary>
+    private bool TryStepPlayer(WorldPosition next)
+    {
+        if (_store is null)
+            return false;
+
+        var blocked = Zones.IsBlocked(_store, next);
+        if (blocked.IsFailure || blocked.Value)
+        {
+            SetNotice("Impossible d'y entrer.");
+            Log($"déplacement refusé : collision sur ({next.X}, {next.Y})");
+            return false;
+        }
+
+        if (!_carried && _stone != default)
+        {
+            var stone = _store.Get<Location>(_stone);
+            if (stone.IsSuccess && stone.Value.Position == next)
+            {
+                SetNotice("La pierre bloque le passage.");
+                Log($"déplacement refusé : obstacle sur ({next.X}, {next.Y})");
+                return false;
+            }
+        }
+
         if (_store.Set(_habitant, new Location(next)).IsSuccess)
+        {
             UpdatePlayerVisual();
+            return true;
+        }
+
+        return false;
     }
 
     private void UpdatePlayerVisual()

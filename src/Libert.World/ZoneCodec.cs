@@ -36,7 +36,8 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
             ["minY"] = component.Bounds.MinY,
             ["maxX"] = component.Bounds.MaxX,
             ["maxY"] = component.Bounds.MaxY,
-            ["parent"] = component.Parent?.Value.ToString("D")
+            ["parent"] = component.Parent?.Value.ToString("D"),
+            ["blocksMovement"] = component.BlocksMovement
         }.ToJsonString();
     }
 
@@ -86,7 +87,19 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
             return Invalid("The zone parent must be an id or null.");
         }
 
-        return Result<Zone>.Success(new Zone(name.Trim(), bounds, parent));
+        // The collision flag is optional: saves written before it existed
+        // read as walkable zones instead of failing.
+        var blocksMovement = false;
+        if (obj["blocksMovement"] is { } blocksNode)
+        {
+            if (blocksNode is not JsonValue blocksValue
+                || !blocksValue.TryGetValue<bool>(out var parsedBlocks))
+                return Invalid("The zone collision flag must be a boolean.");
+            blocksMovement = parsedBlocks;
+        }
+
+        return Result<Zone>.Success(
+            new Zone(name.Trim(), bounds, parent, blocksMovement));
     }
 
     private static bool TryReadLong(

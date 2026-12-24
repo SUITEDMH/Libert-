@@ -23,6 +23,30 @@ public sealed class WorldCodecTests
     }
 
     [Fact]
+    public void Zone_CollisionFlagRoundTripsAndDefaultsToFalse()
+    {
+        var codec = new ZoneCodec();
+
+        var blocked = codec.Read(codec.Write(
+            new Zone("Eau", new ZoneBounds(1, 2, 3, 4), null,
+                BlocksMovement: true)));
+        Assert.True(blocked.IsSuccess, blocked.Error?.Message);
+        Assert.True(blocked.Value.BlocksMovement);
+
+        // A save written before the flag existed stays walkable.
+        var legacy = codec.Read(
+            "{\"name\":\"Sentier\",\"minX\":0,\"minY\":0,"
+            + "\"maxX\":9,\"maxY\":9,\"parent\":null}");
+        Assert.True(legacy.IsSuccess, legacy.Error?.Message);
+        Assert.False(legacy.Value.BlocksMovement);
+
+        var wrong = codec.Read(
+            "{\"name\":\"Eau\",\"minX\":0,\"minY\":0,\"maxX\":1,"
+            + "\"maxY\":1,\"parent\":null,\"blocksMovement\":\"oui\"}");
+        Assert.Equal("world.zone_invalid", wrong.Error?.Code);
+    }
+
+    [Fact]
     public void Zone_ReadRefusesShapesTheRulesWouldRefuse()
     {
         var codec = new ZoneCodec();

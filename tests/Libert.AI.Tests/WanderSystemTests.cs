@@ -185,6 +185,35 @@ public sealed class WanderSystemTests
         return (locations, targets);
     }
 
+    [Fact]
+    public void Execute_NeverStepsIntoACollisionZone()
+    {
+        var store = new EntityStore();
+        var plain = Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 100, 100)).Value;
+        var waterBounds = new ZoneBounds(10, 0, 12, 10);
+        Assert.True(Zones.Create(store, "eau", waterBounds, plain,
+            blocksMovement: true).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(new WorldPosition(0, 0)))
+            .IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(100, 0), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(42));
+
+        // The straight path to (100, 0) crosses the water: every run must
+        // leave the walker on the near bank, never inside the band.
+        for (var tick = 0; tick < 8; tick++)
+        {
+            Assert.Equal(SystemExecutionStatus.Completed,
+                system.Execute(Step(tick: tick)).Status);
+            var position = store.Get<Location>(id).Value.Position;
+            Assert.False(waterBounds.Contains(position),
+                $"walker entered the water at ({position.X}, {position.Y})");
+        }
+    }
+
     private static SimulationRandomness StartedRandomness(ulong seed)
     {
         var randomness = new SimulationRandomness(seed);

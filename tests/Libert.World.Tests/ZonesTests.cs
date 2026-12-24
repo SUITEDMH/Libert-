@@ -195,6 +195,61 @@ public sealed class ZonesTests
             Zones.At(store, new WorldPosition(10, 10)).Error?.Code);
     }
 
+    [Fact]
+    public void Create_KeepsTheCollisionFlag()
+    {
+        var store = new EntityStore();
+        var plain = Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 100, 100)).Value;
+        var water = Zones.Create(store, "eau",
+            new ZoneBounds(10, 10, 20, 20), plain, blocksMovement: true);
+
+        Assert.True(water.IsSuccess);
+        Assert.True(store.Get<Zone>(water.Value).Value.BlocksMovement);
+        Assert.False(store.Get<Zone>(plain).Value.BlocksMovement);
+    }
+
+    [Fact]
+    public void IsBlocked_TheDeepestZoneAtThePointDecides()
+    {
+        var store = new EntityStore();
+        var plain = Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 100, 100)).Value;
+        var water = Zones.Create(store, "eau",
+            new ZoneBounds(10, 10, 20, 20), plain, blocksMovement: true).Value;
+        Assert.True(Zones.Create(store, "rocher",
+            new ZoneBounds(12, 12, 14, 14), water).IsSuccess);
+
+        Assert.True(Zones.IsBlocked(
+            store, new WorldPosition(15, 15)).Value);
+        Assert.False(Zones.IsBlocked(
+            store, new WorldPosition(50, 50)).Value);
+        // The island sits inside the water but stays walkable: the
+        // deepest zone at the point is the one that decides.
+        Assert.False(Zones.IsBlocked(
+            store, new WorldPosition(13, 13)).Value);
+    }
+
+    [Fact]
+    public void IsBlocked_APointOutsideEveryZone_IsWalkable()
+    {
+        var store = new EntityStore();
+        Assert.True(Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 10, 10)).IsSuccess);
+
+        Assert.False(Zones.IsBlocked(
+            store, new WorldPosition(50, 50)).Value);
+    }
+
+    [Fact]
+    public void IsBlocked_OnATamperedHierarchy_IsRefused()
+    {
+        var store = StoreWithTamperedCycle(out _, out _);
+
+        Assert.Equal("world.broken_hierarchy",
+            Zones.IsBlocked(store, new WorldPosition(10, 10)).Error?.Code);
+    }
+
     /// <summary>
     /// A root and its child, then the root's parent rewritten to point at the
     /// child — the cycle only creation forbids, so only a tampered store
