@@ -214,8 +214,8 @@ public partial class Main : Control
         var step = PlayerSpeedUnitsPerSecond * (float)delta / length;
         var position = location.Value.Position;
         var next = new WorldPosition(
-            ClampWorld(position.X + Mathf.Round(x * step)),
-            ClampWorld(position.Y + Mathf.Round(y * step)));
+            ClampWorld(position.X + (long)Math.Round(x * step)),
+            ClampWorld(position.Y + (long)Math.Round(y * step)));
         if (next == position)
             return;
 
@@ -240,7 +240,7 @@ public partial class Main : Control
     }
 
     private static long ClampWorld(long value)
-        => Mathf.Clamp(value, WorldMin, WorldMax);
+        => value < WorldMin ? WorldMin : value > WorldMax ? WorldMax : value;
 
     private string PositionSummary()
     {
