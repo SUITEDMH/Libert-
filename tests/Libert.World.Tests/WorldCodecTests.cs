@@ -44,6 +44,11 @@ public sealed class WorldCodecTests
             "{\"name\":\"Eau\",\"minX\":0,\"minY\":0,\"maxX\":1,"
             + "\"maxY\":1,\"parent\":null,\"blocksMovement\":\"oui\"}");
         Assert.Equal("world.zone_invalid", wrong.Error?.Code);
+
+        var wrongNumber = codec.Read(
+            "{\"name\":\"Eau\",\"minX\":0,\"minY\":0,\"maxX\":1,"
+            + "\"maxY\":1,\"parent\":null,\"blocksMovement\":1}");
+        Assert.Equal("world.zone_invalid", wrongNumber.Error?.Code);
     }
 
     [Fact]

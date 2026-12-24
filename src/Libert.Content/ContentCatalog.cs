@@ -95,6 +95,10 @@ public sealed class ContentCatalog
             var entry = entries[id];
             if (entry.Era is not { } eraId)
                 continue;
+            if (entry.Category == ContentCategory.Era)
+                return Failure("content.era_on_era",
+                    $"'{id}' est une ère : une ère ne s'applique pas"
+                    + " à une autre ère.");
             if (!entries.TryGetValue(eraId, out var eraEntry))
                 return Failure("content.unknown_era",
                     $"Ère inconnue : '{eraId}'.");
