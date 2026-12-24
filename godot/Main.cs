@@ -545,59 +545,73 @@ public partial class Main : Control
             Log("premier passage de _Process");
         }
 
-        if (_session.State != SessionState.Running)
-        {
-            _status.Text = $"État : {_session.State}"
-                + (_session.FailureReason is { } failure
-                    ? $"\n{failure.Code} - {failure.Message}"
-                    : string.Empty);
-            return;
-        }
-
         try
         {
-            var update = _session.Update(TimeSpan.FromSeconds(delta));
-            if (!update.IsSuccess)
-            {
-                Log($"erreur de tick : {update.Error?.Code} - {update.Error?.Message}");
-                _status.Text = $"Erreur de tick : {update.Error?.Code}\n{update.Error?.Message}";
-                return;
-            }
+            var noticeLine = Time.GetTicksMsec() < _noticeExpiresMs
+                && _noticeText is not null
+                ? $"\n{_noticeText}"
+                : string.Empty;
 
-            if (!_announcedFirstTick && _session.LastCompletedTickIndex is not null)
-            {
-                _announcedFirstTick = true;
-                Log($"premier tick exécuté (index {_session.LastCompletedTickIndex})");
-            }
-
+            // Mode switches run in every session state: leaving the room must
+            // never be blocked by a paused or faulted session (ARCH-001 §13
+            // step 6), and the test hooks stay usable for diagnostics.
             PollRoomSwitch();
-            _taskProbe?.Advance();
-            if (_room is null)
-            {
-                MovePlayer(delta);
-                UpdateNpcVisuals();
-            }
 
-            var needs = _store.Get<Needs>(_habitant);
-            var positionText = PositionSummary();
-            _status.Text =
-                "Libert - hôte Godot\n"
-                + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "-"}\n"
-                + $"Horloge : {_session.Clock.CurrentInstant.Ticks} ticks"
-                + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
-                + (needs.IsSuccess
-                    ? $"Habitant - faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
-                    : $"Lecture des besoins impossible : {needs.Error?.Code}")
-                + "\n"
-                + positionText
-                + $"\nPNJ en errance : {_npcs.Count}"
-                + "\nDéplacement : ZQSD / WASD / flèches"
-                + (_room is not null
-                    ? " - Échap : sortie 3D"
-                    : " - Entrée : salle 3D du camp")
-                + (Time.GetTicksMsec() < _noticeExpiresMs && _noticeText is not null
-                    ? $"\n{_noticeText}"
-                    : string.Empty);
+            if (_session.State == SessionState.Running)
+            {
+                var update = _session.Update(TimeSpan.FromSeconds(delta));
+                if (update.IsSuccess)
+                {
+                    if (!_announcedFirstTick
+                        && _session.LastCompletedTickIndex is not null)
+                    {
+                        _announcedFirstTick = true;
+                        Log($"premier tick exécuté (index {_session.LastCompletedTickIndex})");
+                    }
+
+                    _taskProbe?.Advance();
+                    if (_room is null)
+                    {
+                        MovePlayer(delta);
+                        UpdateNpcVisuals();
+                    }
+
+                    var needs = _store.Get<Needs>(_habitant);
+                    var positionText = PositionSummary();
+                    _status.Text =
+                        "Libert - hôte Godot\n"
+                        + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "-"}\n"
+                        + $"Horloge : {_session.Clock.CurrentInstant.Ticks} ticks"
+                        + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
+                        + (needs.IsSuccess
+                            ? $"Habitant - faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
+                            : $"Lecture des besoins impossible : {needs.Error?.Code}")
+                        + "\n"
+                        + positionText
+                        + $"\nPNJ en errance : {_npcs.Count}"
+                        + "\nDéplacement : ZQSD / WASD / flèches"
+                        + (_room is not null
+                            ? " - Échap : sortie 3D"
+                            : " - Entrée : salle 3D du camp")
+                        + noticeLine;
+                }
+                else
+                {
+                    Log($"erreur de tick : {update.Error?.Code} - {update.Error?.Message}");
+                    _status.Text = $"Erreur de tick : {update.Error?.Code}\n"
+                        + $"{update.Error?.Message}"
+                        + noticeLine;
+                }
+            }
+            else
+            {
+                _status.Text = $"État : {_session.State}"
+                    + (_session.FailureReason is { } failure
+                        ? $"\n{failure.Code} - {failure.Message}"
+                        : string.Empty)
+                    + (_room is not null ? "\nÉchap : sortie 3D" : string.Empty)
+                    + noticeLine;
+            }
         }
         catch (Exception exception)
         {
