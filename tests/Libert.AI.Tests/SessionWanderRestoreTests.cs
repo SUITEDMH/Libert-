@@ -43,7 +43,6 @@ public sealed class SessionWanderRestoreTests
         Assert.Equal(savedLocation,
             restoredStore.Get<Location>(npc).Value.Position);
         Assert.Equal(savedWalker, restoredStore.Get<Walker>(npc).Value);
-        Assert.True((await restored.ResumeAsync()).IsSuccess);
         Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
 
         // A third session replaying all six seconds from the same seed must

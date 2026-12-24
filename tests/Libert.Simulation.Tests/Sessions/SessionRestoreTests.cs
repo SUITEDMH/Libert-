@@ -13,7 +13,7 @@ namespace Libert.Simulation.Tests.Sessions;
 public sealed class SessionRestoreTests
 {
     [Fact]
-    public async Task Restore_EndsPaused_WithTheCapturedTimeAndNoTick()
+    public async Task Restore_EndsRunning_WithTheCapturedTimeAndNoTick()
     {
         var capture = await SaveAndStopAsync();
 
@@ -21,7 +21,7 @@ public sealed class SessionRestoreTests
         var (restored, _) = CreateSession(capture.SessionId, system);
         Assert.True((await restored.InitializeRestoredAsync(capture)).IsSuccess);
 
-        Assert.Equal(SessionState.Paused, restored.State);
+        Assert.Equal(SessionState.Running, restored.State);
         Assert.Equal(capture.Instant, restored.Clock.CurrentInstant);
         Assert.Equal(capture.PendingDuration, restored.Clock.PendingDuration);
         Assert.Equal(capture.PendingFractionalTicks, restored.Clock.PendingFractionalTicks);
@@ -32,18 +32,18 @@ public sealed class SessionRestoreTests
     }
 
     [Fact]
-    public async Task Restore_DoesNotProgressWithoutARunningUpdate()
+    public async Task Restore_IsImmediatelyRunnable_WithoutAResumeCall()
     {
         var capture = await SaveAndStopAsync();
         var (restored, _) = CreateSession(
             capture.SessionId, new FakeSystem("test.first", isCritical: true));
         Assert.True((await restored.InitializeRestoredAsync(capture)).IsSuccess);
 
-        var update = restored.Update(TimeSpan.FromSeconds(10));
-
-        Assert.True(update.IsFailure);
-        Assert.Equal("session.not_running", update.Error?.Code);
-        Assert.Equal(capture.Instant, restored.Clock.CurrentInstant);
+        // The restore lands Running: the host never has to resume for the
+        // next update to be accepted.
+        Assert.Equal(SessionState.Running, restored.State);
+        Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.NotEqual(capture.Instant, restored.Clock.CurrentInstant);
     }
 
     [Fact]
@@ -53,7 +53,6 @@ public sealed class SessionRestoreTests
         var system = new FakeSystem("test.first", isCritical: true);
         var (restored, _) = CreateSession(capture.SessionId, system);
         Assert.True((await restored.InitializeRestoredAsync(capture)).IsSuccess);
-        Assert.True((await restored.ResumeAsync()).IsSuccess);
 
         Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
 
@@ -152,7 +151,6 @@ public sealed class SessionRestoreTests
         Assert.Equal("{\"count\":2}", restoredSystem.ReceivedState);
         Assert.Equal(2, restoredSystem.Count);
 
-        Assert.True((await restored.ResumeAsync()).IsSuccess);
         Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
 
         Assert.Equal(3, restoredSystem.Count);

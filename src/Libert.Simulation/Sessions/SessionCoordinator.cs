@@ -230,10 +230,11 @@ public sealed class SessionCoordinator
 
             lock (_sync)
             {
-                // Initializing -> Running -> Paused in one step, so no update can
-                // observe the intermediate state and tick before the checks are over.
+                // Initializing -> Running in one step, so no update can
+                // observe the intermediate state: a restored session is
+                // immediately runnable and continues where the capture
+                // froze it, without waiting for a resume.
                 TransitionUnsafe(SessionState.Running);
-                TransitionUnsafe(SessionState.Paused);
             }
 
             return Result.Success();

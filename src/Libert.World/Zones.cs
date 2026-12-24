@@ -18,6 +18,9 @@ public static class Zones
 {
     /// <summary>
     /// Creates a zone entity, optionally nested in an existing parent zone.
+    /// A child must stay strictly smaller than its parent: equal bounds
+    /// are refused with `world.child_equals_parent` so no child can cover
+    /// its parent entirely and hide it from At.
     /// </summary>
     public static Result<EntityId> Create(
         EntityStore store,
@@ -52,6 +55,13 @@ public static class Zones
                 || bounds.MaxY > parentZone.Value.Bounds.MaxY)
                 return Failure<EntityId>("world.child_outside_parent",
                     $"Zone '{name}' must stay inside its parent.");
+
+            // An equal-bounds child would cover its parent entirely and
+            // make the parent unreachable through At: the hierarchy stays
+            // strictly smaller at every level.
+            if (bounds == parentZone.Value.Bounds)
+                return Failure<EntityId>("world.child_equals_parent",
+                    $"Zone '{name}' must be strictly smaller than its parent.");
 
             ancestors.Add(parentId);
             var cursor = parentZone.Value.Parent;

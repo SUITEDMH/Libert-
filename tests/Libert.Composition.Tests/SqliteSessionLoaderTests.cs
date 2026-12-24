@@ -100,12 +100,11 @@ public sealed class SqliteSessionLoaderTests
             .RestoreLatestAsync(restored);
 
         Assert.True(restore.IsSuccess, $"restore failed: {restore.Error}");
-        Assert.Equal(SessionState.Paused, restored.State);
+        Assert.Equal(SessionState.Running, restored.State);
         Assert.Equal(2, restoredSystem.Count);
         Assert.Equal(savedInstant, restored.Clock.CurrentInstant);
 
         // The restored schedule keeps counting from where it stopped.
-        Assert.True((await restored.ResumeAsync()).IsSuccess);
         Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
         Assert.Equal(3, restoredSystem.Count);
     }
