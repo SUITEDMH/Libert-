@@ -68,9 +68,17 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
             : null;
     }
 
-    /// <summary>Prints the one error shape the CLI has: code, then message.</summary>
+    /// <summary>
+    /// Prints a refusal the way the game shows it: a sentence anyone can read,
+    /// then the code and the raw message underneath for whoever debugs.
+    /// </summary>
     public static void Report(Libert.Core.Results.Error? error)
-        => Console.Error.WriteLine($"{error?.Code} - {error?.Message}");
+    {
+        var explanation = ContentVocabulary.Explain(error);
+        Console.Error.WriteLine(explanation.Sentence);
+        if (explanation.Detail is { } detail)
+            Console.Error.WriteLine($"  {detail}");
+    }
 
     public static void Warn(string message)
         => Console.Error.WriteLine($"avertissement : {message}");

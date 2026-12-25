@@ -55,12 +55,11 @@ public static class ContentVocabulary
         ["simulation_radius_cells"] = "Rayon de simulation"
     };
 
+    // A unit only when the number means something outside the document. A bound
+    // is already printed next to the field, so a colour says "de 0 à 1" and not
+    // "de 0 à 1 entre 0 et 1".
     private static readonly Dictionary<string, string> Units = new(StringComparer.Ordinal)
     {
-        ["color_r"] = "entre 0 et 1",
-        ["color_g"] = "entre 0 et 1",
-        ["color_b"] = "entre 0 et 1",
-        ["storm_incident_chance"] = "entre 0 et 1",
         ["interaction_reach_cells"] = "cellules",
         ["wander_speed_per_second"] = "cellules par seconde",
         ["lifespan_years"] = "années",

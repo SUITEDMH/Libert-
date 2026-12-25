@@ -60,7 +60,12 @@ internal sealed class EditorSession
         // A repair keeps refusing: say what the catalog says now, then let the
         // command work. The save decides what to write.
         foreach (var problem in loaded.Value.Problems)
-            Console.Error.WriteLine($"encore refuse : {problem.Code} - {problem.Message}");
+        {
+            var explanation = ContentVocabulary.Explain(problem);
+            Console.Error.WriteLine($"encore refusé : {explanation.Sentence}");
+            if (explanation.Detail is { } detail)
+                Console.Error.WriteLine($"  {detail}");
+        }
 
         session = new EditorSession(loaded.Value, commandLine.Path);
         return true;
@@ -71,7 +76,7 @@ internal sealed class EditorSession
         var saved = Editor.Save(Path);
         if (saved.IsSuccess)
         {
-            Console.WriteLine("écrit");
+            Console.WriteLine("Enregistré.");
             return 0;
         }
 
@@ -88,7 +93,7 @@ internal sealed class EditorSession
             return 1;
         }
 
-        Console.WriteLine("écrit, mais le document reste refuse");
+        Console.WriteLine("Enregistré, mais le document reste refusé.");
         CommandLine.Report(saved.Error);
         return 1;
     }

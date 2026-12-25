@@ -114,7 +114,7 @@ public sealed class ContentVocabularyTests
     [Theory]
     [InlineData("days_per_season", "jours")]
     [InlineData("lifespan_years", "années")]
-    [InlineData("color_r", "entre 0 et 1")]
+    [InlineData("color_r", "")]
     [InlineData("label", "")]
     public void Units_AreEmptyWhenThereIsNothingToSay(string key, string expected)
         => Assert.Equal(expected, ContentVocabulary.ParameterUnit(key));

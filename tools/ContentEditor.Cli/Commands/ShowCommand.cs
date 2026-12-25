@@ -3,8 +3,11 @@ using Libert.Core.Identity;
 
 namespace Libert.Content.Cli;
 
-/// <summary>One entry, for a human: identity, era, references, then the
-/// parameters sorted by name with their bounds.</summary>
+/// <summary>
+/// One entry, for a human: its name in French, the identifier to reuse in another
+/// verb, then the parameters sorted by name with their bounds, their unit and one
+/// line saying what they do.
+/// </summary>
 internal static class ShowCommand
 {
     public static int Run(EditorSession session, CommandLine commandLine)
@@ -22,8 +25,10 @@ internal static class ShowCommand
 
         if (!ContentId.TryParse(rawId, out var id))
         {
-            Console.Error.WriteLine(
-                $"content.invalid_id - '{rawId}' n'est pas un identifiant de contenu.");
+            CommandLine.Report(new Libert.Core.Results.Error(
+                "content.invalid_id",
+                $"'{rawId}' n'est pas un identifiant de contenu.",
+                Libert.Core.Results.ErrorSeverity.Error));
             return 1;
         }
 
@@ -36,32 +41,55 @@ internal static class ShowCommand
 
         var entry = fetched.Value;
         var category = entry.Category.ToString().ToLowerInvariant();
-        var era = entry.Era is { } eraId ? eraId.ToString() : "(aucune)";
-        var references = entry.References.IsEmpty
-            ? "(aucune)"
-            : string.Join(", ", entry.References);
-        Console.WriteLine($"{entry.Id}  {category}");
-        Console.WriteLine($"  ere : {era}");
-        Console.WriteLine($"  references : {references}");
+        var label = entry.Parameters.TryGetValue("label", out var labelParameter)
+            ? labelParameter.Text
+            : null;
+
+        Console.WriteLine($"{ContentVocabulary.EntryName(entry.Id.ToString(), label)}"
+            + $"  ·  {ContentVocabulary.CategoryName(category)}");
+        Console.WriteLine($"  identifiant : {entry.Id}");
+        if (entry.Era is { } eraId)
+            Console.WriteLine($"  époque : {eraId}");
+
+        if (!entry.References.IsEmpty)
+        {
+            Console.WriteLine("  renvoie à : "
+                + string.Join(", ", entry.References));
+        }
 
         // Sorted by name: a document is read by a human, not by the order the
         // parameters happened to be built in.
         foreach (var pair in entry.Parameters
             .OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            var parameter = pair.Value;
-            var printed = parameter.Number is { } number
-                ? CommandLine.Number(number)
-                : "\"" + parameter.Text + "\"";
-            if (parameter.Min is { } min && parameter.Max is { } max)
-            {
-                printed += " (" + CommandLine.Number(min)
-                    + ".." + CommandLine.Number(max) + ")";
-            }
-
-            Console.WriteLine($"  {pair.Key} = {printed}");
+            Console.WriteLine("  " + Line(pair.Key, pair.Value));
+            if (ContentVocabulary.ParameterHelp(pair.Key) is { Length: > 0 } help)
+                Console.WriteLine($"      {help}");
         }
 
         return 0;
+    }
+
+    /// <summary>"Nom = valeur (de a à b unité) [clef]", the shape the panel shows.</summary>
+    private static string Line(string key, ContentParameter parameter)
+    {
+        var value = parameter.Number is { } number
+            ? CommandLine.Number(number)
+            : "\"" + parameter.Text + "\"";
+
+        var line = $"{ContentVocabulary.ParameterName(key)} = {value}";
+        if (parameter.Min is { } min && parameter.Max is { } max)
+        {
+            line += " (de " + CommandLine.Number(min)
+                + " à " + CommandLine.Number(max);
+            var unit = ContentVocabulary.ParameterUnit(key);
+            line += string.IsNullOrEmpty(unit) ? ")" : $" {unit})";
+        }
+        else if (ContentVocabulary.ParameterUnit(key) is { Length: > 0 } unit)
+        {
+            line += $" ({unit})";
+        }
+
+        return line + $"  [{key}]";
     }
 }

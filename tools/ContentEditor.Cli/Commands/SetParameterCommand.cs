@@ -20,8 +20,8 @@ internal static class SetParameterCommand
         if (IsUnknownKey(session.Editor, id, key))
         {
             CommandLine.Warn(
-                $"'{key}' n'est declare sur aucune entree de cette categorie,"
-                + " la cle est ecrite quand meme");
+                $"« {key} » n'est utilisé par aucun élément de cette catégorie,"
+                + " la valeur est écrite quand même");
         }
 
         var set = session.Editor.SetParameter(id, key, value);
