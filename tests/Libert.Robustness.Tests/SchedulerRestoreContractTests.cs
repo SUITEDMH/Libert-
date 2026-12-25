@@ -236,31 +236,106 @@ public sealed class SchedulerRestoreContractTests
     }
 
     [Fact]
-    public async Task AFaultedSystemIsNotSavedAsFaulted_SoARestoreBringsItBack()
+    public async Task AFaultedSystem_IsRestoredFaulted_AndTheTickNeverCallsIt()
     {
-        // Observed behaviour, pinned so that changing it is a decision and
-        // not an accident: the capture keeps what a system holds, not the
-        // life it had. A system that was dead before the save is saved, and
-        // comes back alive if its initialization succeeds on the next run.
-        // The player sees a system recover, and SystemFailures is empty again.
+        // The lifecycle is part of the save. A module that was dead when the
+        // player saved must not come back alive behind their back: the world
+        // after a restart has to be the world they left.
         var flaky = new FlakyProbe("test.flaky") { RefuseInitialization = true };
         var saved = await StartedAsync(flaky);
         Assert.Equal(SystemLifecycleState.Faulted, saved.States[flaky.Descriptor.Id]);
 
         var captured = saved.CaptureSystemStates();
         Assert.True(captured.IsSuccess, $"{captured.Error?.Code}");
-        Assert.Single(captured.Value);
+        var entry = Assert.Single(captured.Value);
+        Assert.Equal(SystemLifecycleState.Faulted, entry.Lifecycle);
 
+        // On this run the cause of the failure is gone: the system starts.
         var restoredProbe = new FlakyProbe("test.flaky");
         var restored = await StartedAsync(restoredProbe);
+        Assert.Equal(SystemLifecycleState.Active, restored.States[restoredProbe.Descriptor.Id]);
+
         var applied = restored.RestoreSystemStates(captured.Value, SimulationInstant.Zero);
         Assert.True(applied.IsSuccess, $"{applied.Error?.Code}");
 
-        Assert.Equal(SystemLifecycleState.Active, restored.States[restoredProbe.Descriptor.Id]);
-        Assert.Empty(restored.Failures);
+        Assert.Equal(SystemLifecycleState.Faulted, restored.States[restoredProbe.Descriptor.Id]);
+        Assert.Equal("scheduler.restored_faulted",
+            restored.Failures[restoredProbe.Descriptor.Id].Code);
 
-        restored.Execute(Context(0));
-        Assert.Single(restoredProbe.Contexts);
+        Assert.Empty(restored.Execute(Context(0)));
+        Assert.Empty(restoredProbe.Contexts);
+    }
+
+    [Fact]
+    public async Task ACaptureSayingASystemWasDisabled_RestoresItDisabled()
+    {
+        // Same rule for a system that was put aside because it had lost a
+        // dependency: it stays aside, and its state is still handed back so a
+        // later revival would find it.
+        var source = await StartedAsync(new StatefulProbe("test.stateful"));
+        var captured = source.CaptureSystemStates();
+        Assert.True(captured.IsSuccess, $"{captured.Error?.Code}");
+        var entry = Assert.Single(captured.Value);
+        Assert.Equal(SystemLifecycleState.Active, entry.Lifecycle);
+
+        var probe = new StatefulProbe("test.stateful");
+        var target = await StartedAsync(probe);
+
+        var applied = target.RestoreSystemStates(
+            new[] { entry with { Lifecycle = SystemLifecycleState.Disabled } },
+            SimulationInstant.Zero);
+
+        Assert.True(applied.IsSuccess, $"{applied.Error?.Code}");
+        Assert.Equal(SystemLifecycleState.Disabled, target.States[probe.Descriptor.Id]);
+        Assert.Equal("scheduler.restored_disabled",
+            target.Failures[probe.Descriptor.Id].Code);
+        Assert.NotNull(probe.RestoredState);
+
+        target.Execute(Context(0));
+        Assert.Empty(probe.Contexts);
+    }
+
+    [Fact]
+    public async Task ACaptureWithoutLifecycle_LeavesTheSystemActive()
+    {
+        // A save written before the lifecycle was captured says nothing about
+        // it, and the restore must not invent a state from that silence.
+        var source = await StartedAsync(new StatefulProbe("test.stateful"));
+        var captured = source.CaptureSystemStates();
+        Assert.True(captured.IsSuccess, $"{captured.Error?.Code}");
+        var entry = Assert.Single(captured.Value);
+
+        var probe = new StatefulProbe("test.stateful");
+        var target = await StartedAsync(probe);
+
+        var applied = target.RestoreSystemStates(
+            new[] { entry with { Lifecycle = null } }, SimulationInstant.Zero);
+
+        Assert.True(applied.IsSuccess, $"{applied.Error?.Code}");
+        Assert.Equal(SystemLifecycleState.Active, target.States[probe.Descriptor.Id]);
+        Assert.Empty(target.Failures);
+    }
+
+    [Fact]
+    public async Task ACaptureSayingASystemWasStopped_IsRefused()
+    {
+        // A capture is taken between two ticks of a running session: it can
+        // never claim a lifecycle that only exists outside a tick.
+        var source = await StartedAsync(new StatefulProbe("test.stateful"));
+        var captured = source.CaptureSystemStates();
+        Assert.True(captured.IsSuccess, $"{captured.Error?.Code}");
+        var entry = Assert.Single(captured.Value);
+
+        var target = await StartedAsync(new StatefulProbe("test.stateful"));
+
+        var refused = target.RestoreSystemStates(
+            new[] { entry with { Lifecycle = SystemLifecycleState.Stopped } },
+            SimulationInstant.Zero);
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal("scheduler.restore_invalid_capture", refused.Error!.Code);
+        Assert.Equal(SystemLifecycleState.Active,
+            target.States[ContentId.Parse("test.stateful")]);
     }
 
     /// <summary>Probe that keeps a state, with hooks to break the capture.</summary>

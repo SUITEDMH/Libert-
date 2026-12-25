@@ -15,4 +15,15 @@ public sealed record SystemStateCapture(
     int ContractVersion,
     string? State,
     SimulationInstant? NextDue,
-    SimulationInstant? HandledUntil);
+    SimulationInstant? HandledUntil)
+{
+    /// <summary>
+    /// Lifecycle the system had when the capture was taken, or null for a
+    /// capture written before this field existed. A system that was faulted
+    /// or disabled at save time must come back in that state: a save restart
+    /// must not bring a module back to life behind the player's back.
+    /// Only the states a running session can be in between two ticks are
+    /// accepted by a restore.
+    /// </summary>
+    public SystemLifecycleState? Lifecycle { get; init; }
+}

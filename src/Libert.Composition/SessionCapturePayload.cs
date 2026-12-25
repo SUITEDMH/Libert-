@@ -58,6 +58,9 @@ public sealed record SessionCapturePayload(
                         : null,
                     ["handledUntilTicks"] = system.HandledUntil is { } handled
                         ? JsonValue.Create(handled.Ticks)
+                        : null,
+                    ["lifecycle"] = system.Lifecycle is { } lifecycle
+                        ? JsonValue.Create(lifecycle.ToString())
                         : null
                 }).ToArray()),
             ["randomness"] = capture.Randomness is { } randomness
@@ -150,6 +153,9 @@ public sealed record SessionCapturePayload(
                 if (element.ValueKind != JsonValueKind.Object)
                     return Failure("Each system entry must be a JSON object.");
 
+                // 'lifecycle' is optional: a capture written before it existed
+                // reads back as unknown, which the restore takes as "leave the
+                // system alone".
                 var systemFields = new HashSet<string>
                 {
                     "systemId", "contractVersion", "state",
@@ -157,6 +163,8 @@ public sealed record SessionCapturePayload(
                 };
                 foreach (var property in element.EnumerateObject())
                 {
+                    if (property.Name == "lifecycle")
+                        continue;
                     if (!systemFields.Remove(property.Name))
                         return Failure($"Unknown system field '{property.Name}'.");
                 }
@@ -189,7 +197,10 @@ public sealed record SessionCapturePayload(
                     nextDueTicks is { } due ? new SimulationInstant(due) : null,
                     handledUntilTicks is { } handled
                         ? new SimulationInstant(handled)
-                        : null));
+                        : null)
+                {
+                    Lifecycle = GetNullableLifecycle(element)
+                });
             }
 
             RandomnessCapture? randomness = null;
@@ -300,6 +311,33 @@ public sealed record SessionCapturePayload(
 
     private static decimal GetDecimal(JsonElement root, string name)
         => root.GetProperty(name).GetDecimal();
+
+    /// <summary>
+    /// Lifecycle of one captured system, null when the payload predates it.
+    /// Only the states a running session can be in between two ticks are read:
+    /// anything else is a payload that was not written by this build.
+    /// </summary>
+    private static SystemLifecycleState? GetNullableLifecycle(JsonElement entry)
+    {
+        if (!entry.TryGetProperty("lifecycle", out var element)
+            || element.ValueKind == JsonValueKind.Null)
+            return null;
+
+        if (element.ValueKind != JsonValueKind.String)
+            throw new FormatException("A system lifecycle must be a string or null.");
+
+        var text = element.GetString();
+        if (!Enum.TryParse<SystemLifecycleState>(text, ignoreCase: false, out var lifecycle)
+            || !Enum.IsDefined(lifecycle))
+            throw new FormatException($"Unknown system lifecycle '{text}'.");
+
+        if (lifecycle is not (SystemLifecycleState.Active
+            or SystemLifecycleState.Disabled
+            or SystemLifecycleState.Faulted))
+            throw new FormatException($"System lifecycle '{lifecycle}' cannot be saved.");
+
+        return lifecycle;
+    }
 
     private static Result<SessionCapture> Failure(string message)
         => Result<SessionCapture>.Failure(new Error(
