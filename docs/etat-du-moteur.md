@@ -75,7 +75,42 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 - Avant la fusion vers `main` : la validation Windows (`build`, `test`, jeu, panneau
   photographié) et la fusion elle-même, que tu valides.
 
-## 6. La chasse aux bugs, première passe
+## 5 bis. L'ordre des chantiers, argumenté
+
+Cinq chantiers restent ouverts. L'ordre proposé, avec ce qui le justifie et ce qu'il
+coûte.
+
+**1. Le monde vivant (le moins cher, le plus révélateur).** Tout est là pour que le jeu
+tourne seul : besoins, santé, vieillissement, climat, incidents, métiers, stocks,
+familles, sauvegardes. Personne ne l'a laissé tourner mille ticks. Les défauts qui
+coûtent cher ne se voient pas en dix secondes : une santé qui passe sous zéro, un
+stock qui vide une réserve, une famille qui double à chaque saison, un aléatoire qui
+dérive, une sauvegarde qui grossit sans fin. Coût : un hook de longue course et des
+invariants vérifiés en chemin, pas de contenu neuf. Ce que ça rapporte : la confiance
+que le socle tient, avant d'empiler un monde plus riche dessus.
+
+**2. Le modèle du monde (le plus gros, celui qui débloque le jeu).** Aujourd'hui la
+carte est deux zones et une pierre posée à (30, 30) : le monde ne contient rien à
+trouver. Terrains, ressources et zones multi-échelles demandent une décision de
+modèle (le terrain appartient-il à la case, à la zone, ou à une entité ressource ?) et
+une extension du document de contenu. C'est le chantier qui transforme un prototype en
+jeu, et celui qui rend les métiers et l'économie réels au lieu d'être des nombres.
+
+**3. Les systèmes sociaux avancés.** Ils n'ont de sens qu'une fois qu'il y a des
+ressources à se disputer et des lieux à occuper : familles élargies, alliances,
+conflits, autorité. Les poser avant le monde donnerait des règles sans sol.
+
+**4. Un deuxième univers.** Il éprouve le système de contenus sur autre chose que la
+préhistoire, et il est bien plus convaincant quand le monde (2) et les systèmes (3)
+existent : un univers n'est intéressant que s'il a quelque chose à contenir.
+
+**5. La restauration partielle par zones.** Elle attend les régions multi-zones du
+chantier 2 : restaurer par morceau suppose qu'il y ait des morceaux.
+
+Avant tout cela, un point d'arrêt : la fusion vers `main`, quand la validation Windows
+sera passée. Ce n'est pas un chantier, c'est une porte.
+
+## 6. La chasse aux bugs, première passe## 6. La chasse aux bugs, première passe
 
 Trois choses trouvées en relisant ce qui vient d'être écrit, toutes corrigées :
 

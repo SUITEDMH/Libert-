@@ -29,7 +29,7 @@ public sealed class ProcessHookRunner(string executable, string projectPath) : I
         // The host reads OS.GetCmdlineUserArgs(), so the hook goes after "--".
         foreach (var argument in new[]
                  {
-                     "--headless", "--path", projectPath, "--",
+                     "--headless", "--path", projectPath, "--quit-after", "3600", "--",
                      spec.Argument, "--no-saves"
                  })
             process.StartInfo.ArgumentList.Add(argument);
