@@ -12,11 +12,24 @@ public sealed class ContentEditDraft
 {
     private readonly Dictionary<Slot, string> _changes = [];
 
-    /// <summary>Number of distinct values waiting for a save.</summary>
-    public int Count => _changes.Count;
+    /// <summary>A date staged for the document itself, or null when untouched.</summary>
+    private string? _date;
+
+    /// <summary>Number of distinct values waiting for a save, the date included.</summary>
+    public int Count => _changes.Count + (_date is null ? 0 : 1);
 
     /// <summary>True when nothing has changed since the last save or cancel.</summary>
-    public bool IsEmpty => _changes.Count == 0;
+    public bool IsEmpty => _changes.Count == 0 && _date is null;
+
+    /// <summary>The date staged for the document, or null when it was not touched.</summary>
+    public string? Date => _date;
+
+    /// <summary>Records a new date for the document, replacing the one staged before.</summary>
+    public void StageDate(string date)
+    {
+        if (!string.IsNullOrWhiteSpace(date))
+            _date = date.Trim();
+    }
 
     private readonly record struct Slot(string EntryId, string Key);
 
@@ -32,8 +45,12 @@ public sealed class ContentEditDraft
     public string? Staged(string entryId, string key)
         => _changes.TryGetValue(new Slot(entryId, key), out var value) ? value : null;
 
-    /// <summary>Forgets every staged change.</summary>
-    public void Clear() => _changes.Clear();
+    /// <summary>Forgets every staged change, the date included.</summary>
+    public void Clear()
+    {
+        _changes.Clear();
+        _date = null;
+    }
 
     /// <summary>Entries touched by at least one staged change.</summary>
     public IEnumerable<string> TouchedEntries()
@@ -47,6 +64,13 @@ public sealed class ContentEditDraft
     public Result ApplyTo(ContentEditor editor)
     {
         ArgumentNullException.ThrowIfNull(editor);
+
+        if (_date is not null)
+        {
+            var dated = editor.SetDate(_date);
+            if (dated.IsFailure)
+                return dated;
+        }
 
         foreach (var (slot, value) in _changes)
         {

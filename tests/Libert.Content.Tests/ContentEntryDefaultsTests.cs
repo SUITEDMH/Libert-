@@ -113,6 +113,74 @@ public sealed class ContentEntryDefaultsTests
         => Assert.Single(
             ContentEntryDefaults.Parameters("simulation", "Veille").Select(pair => pair.Key));
 
+    [Fact]
+    public void CopiedParameters_KeepTheValuesAndTheBounds()
+    {
+        var source = new System.Text.Json.Nodes.JsonObject
+        {
+            ["label"] = new System.Text.Json.Nodes.JsonObject { ["value"] = "la pierre" },
+            ["color_r"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["value"] = 0.55m,
+                ["min"] = 0,
+                ["max"] = 1
+            }
+        };
+
+        var copy = ContentEntryDefaults.CopiedParameters(source, "La pierre 2");
+
+        Assert.Equal("la pierre 2", copy["label"]!["value"]!.GetValue<string>());
+        Assert.Equal(0.55m, copy["color_r"]!["value"]!.GetValue<decimal>());
+        Assert.Equal(1, copy["color_r"]!["max"]!.GetValue<int>());
+        // The source is untouched: a copy is a copy.
+        Assert.Equal("la pierre", source["label"]!["value"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void CopiedParameters_WorkFromAnEntryWithoutParameters()
+    {
+        var copy = ContentEntryDefaults.CopiedParameters(null, "Météo 2");
+        Assert.Single(copy);
+        Assert.Equal("météo 2", copy["label"]!["value"]!.GetValue<string>());
+    }
+
+    /// <summary>
+    /// Duplicating the stone, as the panel does: new id from the old name, same
+    /// parameters with a new label, add, save. The catalog has to accept it.
+    /// </summary>
+    [Fact]
+    public void ADuplicatedEntry_PassesTheCatalog()
+    {
+        var ids = ShippedIds();
+        var path = Path.Combine(Path.GetTempPath(),
+            "Libert.Duplicate", Guid.NewGuid().ToString("N"), "document.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, RepoDocument());
+
+        var opened = ContentEditor.Load(File.ReadAllText(path));
+        Assert.True(opened.IsSuccess);
+        var editor = opened.Value;
+
+        var id = ContentEntryDefaults.SuggestId("stone", "item", ids);
+        Assert.Equal("prehistoire.item.stone_2", id);
+
+        var source = System.Text.Json.Nodes.JsonNode.Parse(
+            editor.Serialize())!["contents"]!
+            .AsArray()
+            .First(node => node!["id"]!.GetValue<string>() == "prehistoire.item.stone")!
+            ["parameters"]!.AsObject();
+
+        var added = editor.AddEntry(id, "item", "prehistoire.era.base",
+            ContentEntryDefaults.CopiedParameters(source, "La pierre 2"));
+        Assert.True(added.IsSuccess, added.Error?.Message);
+
+        Assert.True(editor.Save(path).IsSuccess);
+        var text = File.ReadAllText(path);
+        Assert.Contains("prehistoire.item.stone_2", text);
+        Assert.Contains("la pierre 2", text);
+        Assert.True(ContentCatalog.Load(File.ReadAllText(path)).IsSuccess);
+    }
+
     /// <summary>
     /// The whole create flow, as the panel runs it: build the id, build the
     /// parameters, add, save. The catalog must accept the file and the entry must

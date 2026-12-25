@@ -89,6 +89,47 @@ public sealed class ContentEditDraftTests
     }
 
     [Fact]
+    public void StagingADate_CountsAsOneChange()
+    {
+        var draft = new ContentEditDraft();
+        draft.StageDate("2026-12-25");
+
+        Assert.Equal(1, draft.Count);
+        Assert.False(draft.IsEmpty);
+        Assert.Equal("2026-12-25", draft.Date);
+
+        draft.StageDate("2026-12-26");
+        Assert.Equal(1, draft.Count);
+        Assert.Equal("2026-12-26", draft.Date);
+    }
+
+    [Fact]
+    public void StagingAnEmptyDate_IsIgnored()
+    {
+        var draft = new ContentEditDraft();
+        draft.StageDate("   ");
+        Assert.True(draft.IsEmpty);
+        Assert.Null(draft.Date);
+    }
+
+    /// <summary>The date travels with the rest: one save writes both.</summary>
+    [Fact]
+    public void AStagedDate_ReachesTheFile()
+    {
+        var document = ContentEditor.Load(RepoDocument());
+        Assert.True(document.IsSuccess);
+
+        var draft = new ContentEditDraft();
+        draft.StageDate("2030-01-02");
+
+        Assert.True(draft.ApplyTo(document.Value).IsSuccess);
+        var path = NewTarget();
+        Assert.True(document.Value.Save(path).IsSuccess);
+
+        Assert.Contains("2030-01-02", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Clear_ForgetsEverything()
     {
         var draft = new ContentEditDraft();

@@ -210,6 +210,65 @@ public partial class ContentEditorPanel
         Log($"éditeur : élément créé, {id}");
     }
 
+    /// <summary>
+    /// Copies the entry on screen: same parameters, same era, same references,
+    /// a new identifier and a name that says it is a copy. Faster than a form
+    /// when the new element looks like an existing one.
+    /// </summary>
+    private void OnDuplicatePressed()
+    {
+        if (_editor is null || _contents is null || _selectedId is null)
+            return;
+
+        var source = _contents
+            .OfType<JsonObject>()
+            .FirstOrDefault(entry => entry["id"]?.GetValue<string>() == _selectedId);
+        if (source is null)
+            return;
+
+        var category = source["category"]?.GetValue<string>() ?? "item";
+        var era = source["era"]?.GetValue<string>();
+        var lastSegment = _selectedId[( _selectedId.LastIndexOf('.') + 1)..];
+        var id = ContentEntryDefaults.SuggestId(lastSegment, category, ExistingIds());
+        if (id.Length == 0)
+        {
+            Say(Bad, "Impossible de trouver un identifiant libre pour la copie.");
+            return;
+        }
+
+        var copiedName = (_entryTitle.Text.Trim() + " 2").Trim();
+        var parameters = ContentEntryDefaults.CopiedParameters(
+            source["parameters"] as JsonObject, copiedName);
+
+        var applied = _draft.ApplyTo(_editor);
+        if (applied.IsFailure)
+        {
+            Explain(applied.Error);
+            return;
+        }
+
+        var added = _editor.AddEntry(id, category, era, parameters,
+            source["references"]?.DeepClone() as JsonArray);
+        if (added.IsFailure)
+        {
+            Explain(added.Error);
+            return;
+        }
+
+        var saved = _editor.Save(_documentPath);
+        if (saved.IsFailure)
+        {
+            Explain(saved.Error);
+            return;
+        }
+
+        _draft.Clear();
+        Refresh();
+        RevealSelection(id);
+        Say(Good, $"« {copiedName} » dupliqué et enregistré.");
+        Log($"éditeur : élément dupliqué, {id}");
+    }
+
     private void OnDeletePressed()
     {
         if (_editor is null || _selectedId is null)

@@ -78,6 +78,21 @@ public static class ContentEntryDefaults
         return parameters;
     }
 
+    /// <summary>
+    /// Parameters of a copy: everything the original had, with a name that says
+    /// it is a copy, so the two are told apart in every list. The bounds travel
+    /// with the values, which is what keeps the copy legal.
+    /// </summary>
+    public static JsonObject CopiedParameters(JsonObject? source, string? copiedName)
+    {
+        var copy = source is null
+            ? []
+            : (JsonObject)source.DeepClone();
+
+        copy["label"] = new JsonObject { ["value"] = Paragraph(copiedName) };
+        return copy;
+    }
+
     /// <summary>The document prefix, read from its identifiers: "prehistoire" here.</summary>
     public static string PrefixOf(IEnumerable<string> existingIds)
     {

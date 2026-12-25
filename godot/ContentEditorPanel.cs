@@ -33,6 +33,9 @@ public partial class ContentEditorPanel : PanelContainer
     private readonly VBoxContainer _detail = new();
     private readonly VBoxContainer _entryView = new();
     private readonly Button _delete = new();
+    private readonly Button _duplicate = new();
+    private readonly LineEdit _dateField = new();
+    private readonly Button _repair = new();
     private readonly Label _entryTitle = new();
     private readonly Label _entryId = new();
     private readonly ColorRect _swatch = new();
@@ -116,6 +119,28 @@ public partial class ContentEditorPanel : PanelContainer
 
         Subtitle(column, _subtitle, 12);
 
+        // The date of the document, which says when its values were last touched.
+        var dateLine = new HBoxContainer();
+        dateLine.AddThemeConstantOverride("separation", 8);
+        var dateName = new Label
+        {
+            Text = "Date du fichier",
+            CustomMinimumSize = new Vector2(120, 0)
+        };
+        dateLine.AddChild(dateName);
+        _dateField.PlaceholderText = "AAAA-MM-JJ";
+        _dateField.CustomMinimumSize = new Vector2(120, 0);
+        _dateField.TextChanged += OnDateTyped;
+        dateLine.AddChild(_dateField);
+        var today = new Button { Text = "Aujourd'hui" };
+        today.Pressed += OnTodayPressed;
+        dateLine.AddChild(today);
+        _repair.Text = "Réparer ce fichier";
+        _repair.Visible = false;
+        _repair.Pressed += OnRepairPressed;
+        dateLine.AddChild(_repair);
+        column.AddChild(dateLine);
+
         // Finding an entry: by word, or by kind.
         var find = new HBoxContainer();
         find.AddThemeConstantOverride("separation", 8);
@@ -170,6 +195,9 @@ public partial class ContentEditorPanel : PanelContainer
         _entryTitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _entryTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         titleLine.AddChild(_entryTitle);
+        _duplicate.Text = "Dupliquer";
+        _duplicate.Pressed += OnDuplicatePressed;
+        titleLine.AddChild(_duplicate);
         _delete.Text = "Supprimer";
         _delete.Pressed += OnDeletePressed;
         titleLine.AddChild(_delete);
@@ -207,47 +235,6 @@ public partial class ContentEditorPanel : PanelContainer
 
     /// <summary>Entries currently listed, for the test hooks' logs.</summary>
     public int EntryCount => _contents?.Count ?? 0;
-
-    /// <summary>Re-reads the document and refills the list and the fields.</summary>
-    public bool Refresh()
-    {
-        string json;
-        try
-        {
-            json = File.ReadAllText(_documentPath);
-        }
-        catch (Exception exception)
-        {
-            Say(Bad, $"Fichier illisible : {exception.Message}");
-            return false;
-        }
-
-        var loaded = ContentEditor.Load(json);
-        if (loaded.IsFailure)
-        {
-            Explain(loaded.Error);
-            return false;
-        }
-
-        _editor = loaded.Value;
-        var display = JsonNode.Parse(_editor.Serialize()) as JsonObject;
-        _contents = display?["contents"] as JsonArray ?? [];
-
-        var version = display?["version"]?.ToJsonString() ?? "?";
-        _subtitle.Text = $"{Path.GetFileName(_documentPath)}"
-            + $" · version {version}"
-            + (ReadableDate(display?["date"]) is { } date ? $" · {date}" : string.Empty);
-
-        FillCategories();
-        RefreshCreator();
-        ApplyFilter();
-        Say(Calm, EntryCount == 1
-            ? "1 élément. Choisissez-le, changez ses valeurs, puis Enregistrez."
-            : $"{EntryCount} éléments. Choisissez-en un, changez ses valeurs,"
-                + " puis Enregistrez.");
-        UpdateButtons();
-        return true;
-    }
 
     /// <summary>
     /// Applies every staged change through the editor, which re-runs all the rules,
