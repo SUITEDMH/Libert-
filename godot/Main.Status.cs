@@ -169,7 +169,19 @@ public partial class Main
     /// enough to interact with.</summary>
     private string? InteractionHint()
     {
-        if (_store is null || _stone == default)
+        if (_store is null)
+            return null;
+
+        // What the hand finds first is what the key does: the ground before the stone.
+        if (_bush != default)
+        {
+            var bush = _store.Get<Location>(_bush);
+            if (bush.IsSuccess
+                && IsWithinReach(EffectivePlayerPosition(), bush.Value.Position))
+                return "E : récolter des fruits";
+        }
+
+        if (_stone == default)
             return null;
         if (_carried)
             return $"E : déposer {_stoneLabel}";

@@ -2,6 +2,7 @@ using Godot;
 using Libert.AI;
 using Libert.Characters;
 using Libert.Core.Entities;
+using Libert.Economy;
 using Libert.World;
 
 namespace Libert.Host;
@@ -60,6 +61,7 @@ public partial class Main
 
         DrawRestoredNpcs(store);
         DrawRestoredStone(store);
+        DrawRestoredBushes(store);
 
         Log($"reprise : {_npcs.Count} PNJ et la pierre retrouvés dans le store restauré");
     }
@@ -74,6 +76,30 @@ public partial class Main
             if (location.IsFailure)
                 continue;
             AddNpcVisual(id, location.Value.Position);
+        }
+    }
+
+    /// <summary>
+    /// Every node of the ground the save still holds, drawn where it stands. A bush is
+    /// only kept as an entity, so its square has to be rebuilt like the NPCs'.
+    /// </summary>
+    private void DrawRestoredBushes(EntityStore store)
+    {
+        foreach (var id in store.With<ResourceNode>())
+        {
+            var location = store.Get<Location>(id);
+            if (location.IsFailure)
+                continue;
+
+            if (_bush == default)
+            {
+                _bush = id;
+                AddBushVisual(location.Value.Position);
+            }
+
+            Log($"reprise : buisson retrouvé en ({location.Value.Position.X},"
+                + $" {location.Value.Position.Y}) avec"
+                + $" {Harvesting.Remaining(store, id)} unité(s)");
         }
     }
 

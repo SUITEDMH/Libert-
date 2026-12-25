@@ -41,6 +41,7 @@ public static class SessionCodecs
         Register(codecs, new SkillsCodec());
         Register(codecs, new OccupationCodec());
         Register(codecs, new StockCodec());
+        Register(codecs, new ResourceNodeCodec());
         return codecs;
     }
 

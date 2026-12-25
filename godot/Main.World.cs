@@ -71,13 +71,106 @@ public partial class Main
             + $" v{stoneInfo.Value.DefinitionVersion})");
     }
     /// <summary>
+    /// A berry bush of the camp: a resource node the player can gather, three units
+    /// to start with, gone from the ground once it is picked clean. The item comes
+    /// from the content document, so the ground yields what the era says it yields.
+    /// </summary>
+    private void SpawnBush()
+    {
+        var store = RequireStore();
+        if (_catalog is null)
+            throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        if (FruitId is not { } fruit)
+        {
+            Log("buisson : aucun fruit dans le catalogue, rien à récolter");
+            return;
+        }
+
+
+        var created = store.Create(fruit, _catalog.Version);
+        if (!created.IsSuccess)
+            throw new InvalidOperationException(
+                $"Création du buisson impossible : {created.Error?.Code}");
+
+        _bush = created.Value;
+        var position = new WorldPosition(35, 12);
+        if (!store.Set(_bush, new Location(position)).IsSuccess
+            || !store.Set(_bush, new ResourceNode(fruit, BushUnits)).IsSuccess)
+            throw new InvalidOperationException("Équipement du buisson impossible");
+
+        AddBushVisual(position);
+        Log($"buisson posé à ({position.X}, {position.Y}) : {BushUnits} fruits");
+    }
+
+    private void AddBushVisual(WorldPosition position)
+    {
+        _bushVisual = new ColorRect
+        {
+            Size = new Vector2(12, 12),
+            Color = new Color(0.35f, 0.6f, 0.25f, 1f),
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = MapOrigin
+                + new Vector2(position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
+                - new Vector2(6, 6)
+        };
+        AddChild(_bushVisual);
+    }
+
+    /// <summary>
+    /// Gathering: the closest node within reach, one unit per press. The engine does
+    /// the two writes as one gesture, so the ground never empties for nothing.
+    /// </summary>
+    private bool TryHarvest()
+    {
+        if (_store is null || _bush == default)
+            return false;
+
+        var position = EffectivePlayerPosition();
+        var bush = _store.Get<Location>(_bush);
+        if (bush.IsFailure || !IsWithinReach(position, bush.Value.Position))
+            return false;
+
+        var gathered = Harvesting.Take(_store, _habitant, _bush);
+        if (gathered.IsFailure)
+        {
+            SetNotice($"Rien à récolter : {gathered.Error?.Code}");
+            Log($"récolte refusée : {gathered.Error?.Code} - {gathered.Error?.Message}");
+            return true;
+        }
+
+        var left = Harvesting.Remaining(_store, _bush);
+        var stock = Stocks.Quantity(_store, _habitant, gathered.Value);
+        Log($"récolte : {gathered.Value.Value}, {left} restant(s) sur le buisson,"
+            + $" réserve {stock.Value}");
+        SetNotice(left == 0
+            ? "Buisson vide : il disparaît."
+            : $"Récolté. Il reste {left} sur le buisson.");
+
+        if (left == 0 && _bushVisual is not null)
+        {
+            _bushVisual.QueueFree();
+            _bushVisual = null;
+            _bush = default;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// E: pick the stone up when it is close, or drop it where the player
     /// stands. Every attempt writes the Location component, so both views
     /// and any capture follow the same store.
     /// </summary>
     private void TryInteract()
     {
-        if (_store is null || _stone == default)
+        if (_store is null)
+            return;
+
+        // A node within reach is gathered first: the ground is what the hand finds.
+        if (TryHarvest())
+            return;
+
+        if (_stone == default)
             return;
 
         var playerPosition = EffectivePlayerPosition();

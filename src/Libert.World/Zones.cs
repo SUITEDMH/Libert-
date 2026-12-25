@@ -28,7 +28,8 @@ public static class Zones
         string name,
         ZoneBounds bounds,
         EntityId? parent = null,
-        bool blocksMovement = false)
+        bool blocksMovement = false,
+        TerrainKind terrain = TerrainKind.Plain)
     {
         ArgumentNullException.ThrowIfNull(store);
 
@@ -102,7 +103,7 @@ public static class Zones
 
         var id = created.Value;
         var added = store.Add(id,
-            new Zone(name.Trim(), bounds, parent, blocksMovement));
+            new Zone(name.Trim(), bounds, parent, blocksMovement, terrain));
         if (added.IsFailure)
         {
             _ = store.Remove(id);
