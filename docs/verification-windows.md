@@ -1,0 +1,76 @@
+# Vérification sous Windows
+
+À faire une fois sur la branche `feature/char001-sprites-committed`, dans l'ordre. Ce
+qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
+chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
+
+## 1. Récupérer et compiler
+
+- [ ] `git pull` sur `feature/char001-sprites-committed`
+- [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (992 tests au dernier passage)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi
+
+## 2. Le jeu démarre et sauvegarde
+
+- [ ] F5 dans Godot, le statut affiche `Origine : partie neuve`
+- [ ] jouer quelques secondes, bouger le personnage, puis **fermer la fenêtre**
+- [ ] le journal dit `sauvegardes : fermeture enregistrée`
+- [ ] le fichier existe : `%APPDATA%\Godot\app_userdata\<projet>\saves\session.db`
+
+## 3. La reprise
+
+- [ ] relancer, sans argument : le journal dit `reprise : sauvegarde du ...`
+- [ ] l'avis `Partie reprise, sauvegarde du ...` s'affiche puis s'efface
+- [ ] le statut affiche `Origine : partie reprise`
+- [ ] le personnage est **là où tu l'avais laissé**, avec les mêmes besoins
+- [ ] les PNJ errent, la pierre est là où tu l'avais laissée
+- [ ] bouger : le personnage répond, la colline et le camp se comportent comme avant
+
+## 4. Les cas de refus, sans casser le jeu
+
+- [ ] relancer avec `--new-game` : `reprise : sauvegarde du ... ignorée (--new-game)`,
+      le monde repart de zéro et le fichier de sauvegarde n'est pas effacé
+- [ ] relancer avec `--no-saves` : `sauvegardes : désactivées par --no-saves`, le jeu
+      tourne normalement et rien n'est écrit
+
+## 5. La preuve automatique de la reprise
+
+- [ ] lancer avec `--resume-test`
+- [ ] le journal affiche `reprise-test : avant, <nom> en (x, y), faim ..., énergie ...`
+- [ ] puis `reprise-test : après, ...` avec **exactement la même ligne**
+- [ ] puis `reprise-test : RÉUSSI, le personnage, le camp, l'horloge et les PNJ sont
+      ceux de la sauvegarde`
+- [ ] en cas d'échec, la ligne `reprise-test : ÉCHEC, ...` dit laquelle des
+      comparaisons a échoué : envoie-la telle quelle
+
+Attention : ce hook écrit une sauvegarde décisive dans ta base de joueur. Elle est
+gardée (les décisives ne sont jamais élaguées), donc supprime `saves\session.db` si tu
+veux repartir propre.
+
+## 6. L'éditeur de contenu
+
+- [ ] `C` dans le jeu : le panneau s'ouvre, la liste est triée par catégorie puis par
+      nom, chaque ligne porte son nombre de réglages
+- [ ] choisir un objet : ses couleurs sont des curseurs avec un aperçu, ses nombres
+      des champs bornés avec leur unité, chaque réglage a une phrase qui l'explique
+- [ ] taper `meteo` dans la recherche trouve `Météo` (sans accent)
+- [ ] changer une valeur, `Enregistrer` : `Enregistré. Le jeu utilisera ces valeurs au
+      prochain démarrage.`
+- [ ] `Nouvel élément`, taper `Bois`, catégorie `Objet` : la ligne
+      `identifiant : prehistoire.item.bois` s'affiche avant tout clic, puis `Créer`
+- [ ] `Dupliquer` sur cet objet : il apparaît en `bois_2`, nommé `Bois 2`
+- [ ] `Supprimer` deux fois sur un objet utilisé ailleurs : la phrase dit qu'il est
+      encore utilisé, et rien n'est supprimé
+- [ ] la ligne `Utilisé par : ...` sous le nom de l'élément affiché
+
+## 7. La capture du panneau, pour que je voie le rendu
+
+- [ ] lancer avec `--editor-shot`
+- [ ] le journal affiche `éditeur : capture écrite dans <chemin complet>`
+- [ ] déposer ce PNG dans l'espace de travail, il sera relu et corrigé
+
+## Ce qu'il faut me rapporter
+
+Le journal complet en cas d'échec (les lignes `reprise-test :`), et le PNG du panneau.
+Le reste, tu peux le résumer en une phrase par étape.

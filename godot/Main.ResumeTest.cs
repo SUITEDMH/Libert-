@@ -1,0 +1,154 @@
+using Godot;
+using Libert.AI;
+using Libert.Characters;
+using Libert.Composition;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Snapshots;
+using Libert.Simulation.Entities;
+using Libert.Simulation.Randomness;
+using Libert.Simulation.Sessions;
+using Libert.World;
+
+namespace Libert.Host;
+
+/// <summary>
+/// The resume hook: save the running session, then open a second session on the
+/// capture, on a fresh store, with the same composition. What is compared is what
+/// the player would notice: where the character stands, what it needs, and when the
+/// world was.
+/// </summary>
+/// <remarks>
+/// The second session uses a brand new store, because a restore refuses to fill a
+/// store that is not empty. That is also what makes the check honest: nothing of
+/// the running world is reused except the save.
+/// </remarks>
+public partial class Main
+{
+    private bool _resumeTest;
+    private bool _resumeTestDone;
+    private bool _resumeTestFailed;
+
+    /// <summary>
+    /// Saves, reads the capture back the way the startup does, restores it into a
+    /// fresh world, and compares. Every step is logged, pass or fail.
+    /// </summary>
+    private async Task RunResumeTestAsync()
+    {
+        _resumeTestDone = true;
+        var store = RequireStore();
+        var session = RequireSession();
+
+        var before = Describe(store, _habitant);
+        Log($"reprise-test : avant, {before}");
+
+        var saved = await session.SaveAsync(SnapshotKind.Decisive);
+        if (saved.IsFailure)
+        {
+            Fail($"sauvegarde refusée : {saved.Error?.Code} - {saved.Error?.Message}");
+            return;
+        }
+
+        if (_saves is null)
+        {
+            Fail("aucune base ouverte : le test ne peut pas relire la capture");
+            return;
+        }
+
+        var decision = await SessionResume.DecideAsync(_saves);
+        if (decision.Outcome != ResumeOutcome.Resumable || decision.Capture is null)
+        {
+            Fail($"décision de reprise : {decision.Outcome}"
+                + $" ({decision.Reason?.Code} - {decision.Reason?.Message})");
+            return;
+        }
+
+        var capture = decision.Capture;
+        var restoredStore = new EntityStore();
+        var codecs = SessionCodecs.Build();
+        var randomness = new SimulationRandomness();
+        var scheduler = BuildScheduler(restoredStore, codecs, randomness, _habitant);
+        var restoredSession = new SessionCoordinator(
+            capture.SessionId, scheduler, randomness: randomness, saveOptions: null);
+
+        var opened = await restoredSession.InitializeRestoredAsync(capture);
+        if (opened.IsFailure)
+        {
+            Fail($"restauration refusée : {opened.Error?.Code} - {opened.Error?.Message}");
+            await restoredSession.StopAsync();
+            return;
+        }
+
+        var player = CharacterLookup.Named(restoredStore, PlayerName);
+        if (player.IsFailure)
+        {
+            Fail($"joueur introuvable après restauration : {player.Error?.Code}");
+            await restoredSession.StopAsync();
+            return;
+        }
+
+        var after = Describe(restoredStore, player.Value);
+        Log($"reprise-test : après, {after}");
+
+        var problems = new List<string>();
+        if (before != after)
+            problems.Add("l'état du personnage diffère");
+
+        var camp = Zones.Named(restoredStore, "camp");
+        if (camp.IsFailure)
+            problems.Add($"camp introuvable ({camp.Error?.Code})");
+
+        if (restoredSession.Clock.CurrentInstant.Ticks != capture.Instant.Ticks)
+            problems.Add($"instant restauré {restoredSession.Clock.CurrentInstant.Ticks}"
+                + $" au lieu de {capture.Instant.Ticks}");
+
+        if (restoredSession.Clock.Step != capture.Step)
+            problems.Add("le pas de simulation a changé");
+
+        if (restoredSession.LastCompletedTickIndex != capture.LastCompletedTickIndex)
+            problems.Add($"tick {restoredSession.LastCompletedTickIndex?.ToString() ?? "-"}"
+                + $" au lieu de {capture.LastCompletedTickIndex?.ToString() ?? "-"}");
+
+        var npcs = restoredStore.With<Walker>().Length;
+        if (npcs != store.With<Walker>().Length)
+            problems.Add($"{npcs} PNJ restaurés au lieu de {store.With<Walker>().Length}");
+
+        await restoredSession.StopAsync();
+
+        if (problems.Count == 0)
+        {
+            Log("reprise-test : RÉUSSI, le personnage, le camp, l'horloge et les PNJ"
+                + " sont ceux de la sauvegarde");
+            SetNotice("Reprise vérifiée : état identique après restauration.");
+            return;
+        }
+
+        _resumeTestFailed = true;
+        foreach (var problem in problems)
+            Log($"reprise-test : ÉCHEC, {problem}");
+        SetNotice($"Reprise en échec : {problems[0]}");
+    }
+
+    private void Fail(string reason)
+    {
+        _resumeTestFailed = true;
+        Log($"reprise-test : ÉCHEC, {reason}");
+        SetNotice($"Reprise en échec : {reason}");
+    }
+
+    /// <summary>What a player would notice about the character, as one comparable line.</summary>
+    private static string Describe(EntityStore store, EntityId id)
+    {
+        var location = store.Get<Location>(id);
+        var needs = store.Get<Needs>(id);
+        var identity = store.Get<CharacterIdentity>(id);
+        var position = location.IsSuccess
+            ? $"({location.Value.Position.X}, {location.Value.Position.Y})"
+            : $"position illisible ({location.Error?.Code})";
+        var hunger = needs.IsSuccess
+            ? $"faim {needs.Value.Hunger}, énergie {needs.Value.Energy}"
+            : $"besoins illisibles ({needs.Error?.Code})";
+        var name = identity.IsSuccess ? identity.Value.Name : "sans nom";
+        return $"{name} en {position}, {hunger}";
+    }
+}

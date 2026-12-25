@@ -87,6 +87,11 @@ public partial class Main
     /// </summary>
     private void RunEditorHooks()
     {
+        // --resume-test: once the world is up, save it and open a second session
+        // on the capture, on a fresh store, then compare what a player would see.
+        if (_resumeTest && !_resumeTestDone && _frameCount == 90 && _session is not null)
+            _ = RunResumeTestAsync();
+
         // --editor-shot: the panel opened on a copy, then the engine
         // photographs its own window, so the rendering can be looked at
         // without describing it.
