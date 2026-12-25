@@ -127,3 +127,34 @@ public sealed class WorldCodecTests
             codec.Read("[1,2]").Error?.Code);
     }
 }
+
+public sealed class ClimateCodecTests
+{
+    [Fact]
+    public void RoundTrip_PreservesSeasonAndWeather()
+    {
+        var codec = new ClimateCodec();
+        Assert.Equal("world.climate", codec.Key.Value.ToString());
+
+        var json = codec.Write(new Climate(Season.Winter, WeatherKind.Storm));
+        var back = codec.Read(json);
+
+        Assert.True(back.IsSuccess, back.Error?.Message);
+        Assert.Equal(Season.Winter, back.Value.Season);
+        Assert.Equal(WeatherKind.Storm, back.Value.Weather);
+    }
+
+    [Fact]
+    public void Read_RefusesUndefinedValues()
+    {
+        var codec = new ClimateCodec();
+
+        Assert.True(codec.Read("{\"season\":9,\"weather\":0}").IsFailure);
+        Assert.True(codec.Read("{\"season\":0,\"weather\":9}").IsFailure);
+        Assert.True(codec.Read("{\"season\":0}").IsFailure);
+        Assert.True(codec.Read("[]").IsFailure);
+        Assert.True(codec.Read("{oops").IsFailure);
+        Assert.Throws<InvalidOperationException>(() => codec.Write(
+            new Climate((Season)9, WeatherKind.Clear)));
+    }
+}

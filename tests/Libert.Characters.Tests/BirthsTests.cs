@@ -95,3 +95,30 @@ public sealed class BirthsTests
         Assert.Empty(Lineage.Parents(store, mother).Value);
     }
 }
+
+/// <summary>The birth fact also travels on the domain dispatcher.</summary>
+public sealed class BirthEventTests
+{
+    [Fact]
+    public void Register_WithADispatcher_QueuesTheBirthForTheSubscribers()
+    {
+        var store = new EntityStore();
+        var dispatcher = new Libert.Core.Messaging.DomainEventDispatcher();
+        CharacterBorn? heard = null;
+        using var subscription = dispatcher.Subscribe<CharacterBorn>(
+            "test", 0, born => heard = born);
+
+        var child = Births.Register(store, "Abel",
+            new SimulationInstant(TimeSpan.TicksPerDay),
+            events: dispatcher);
+
+        Assert.True(child.IsSuccess, child.Error?.Message);
+        Assert.Null(heard);
+        Assert.Empty(dispatcher.DispatchPending());
+        Assert.NotNull(heard);
+        Assert.Equal("Abel", heard!.Name);
+        Assert.Equal(child.Value, heard.Character);
+        Assert.Equal(new SimulationInstant(TimeSpan.TicksPerDay),
+            heard.OccurredAt);
+    }
+}
