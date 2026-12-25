@@ -1,0 +1,195 @@
+using Libert.Core.Results;
+
+namespace Libert.Content;
+
+/// <summary>
+/// The words the editor shows to someone who does not read code: category and
+/// parameter names in French, their unit, one line of help, and a plain sentence
+/// for every refusal the catalog can produce.
+/// </summary>
+/// <remarks>
+/// This lives in the content library rather than in the Godot panel for two
+/// reasons: the CLI can show the same words, and a pure table of strings can be
+/// tested without a running engine. Nothing here reads or writes a document; the
+/// editor keeps deciding what is legal, this only says it in French.
+/// </remarks>
+public static class ContentVocabulary
+{
+    private static readonly Dictionary<string, string> Categories = new(StringComparer.Ordinal)
+    {
+        ["era"] = "Époque",
+        ["item"] = "Objet",
+        ["appearance"] = "Apparence",
+        ["simulation"] = "Simulation",
+        ["job"] = "Métier"
+    };
+
+    // The entries the shipped document holds without a label of their own. An
+    // entry that carries a "label" parameter shows that label instead: someone
+    // who renames "la pierre" in the editor must see the new name in the list.
+    private static readonly Dictionary<string, string> Entries = new(StringComparer.Ordinal)
+    {
+        ["prehistoire.era.base"] = "Époque de base",
+        ["prehistoire.appearance.outfit"] = "Tenue d'origine",
+        ["prehistoire.simulation.needs"] = "Besoins des habitants",
+        ["prehistoire.simulation.wander"] = "Déplacements des habitants",
+        ["prehistoire.simulation.aging"] = "Vieillissement",
+        ["prehistoire.simulation.weather"] = "Météo",
+        ["prehistoire.simulation.incidents"] = "Incidents"
+    };
+
+    private static readonly Dictionary<string, string> Parameters = new(StringComparer.Ordinal)
+    {
+        ["label"] = "Nom affiché",
+        ["color_r"] = "Couleur, rouge",
+        ["color_g"] = "Couleur, vert",
+        ["color_b"] = "Couleur, bleu",
+        ["system_id"] = "Système",
+        ["order"] = "Ordre",
+        ["produces"] = "Produit",
+        ["interaction_reach_cells"] = "Distance d'interaction",
+        ["wander_speed_per_second"] = "Vitesse de déplacement",
+        ["lifespan_years"] = "Espérance de vie",
+        ["days_per_season"] = "Durée d'une saison",
+        ["storm_incident_chance"] = "Risque de tempête",
+        ["simulation_radius_cells"] = "Rayon de simulation"
+    };
+
+    private static readonly Dictionary<string, string> Units = new(StringComparer.Ordinal)
+    {
+        ["color_r"] = "entre 0 et 1",
+        ["color_g"] = "entre 0 et 1",
+        ["color_b"] = "entre 0 et 1",
+        ["storm_incident_chance"] = "entre 0 et 1",
+        ["interaction_reach_cells"] = "cellules",
+        ["wander_speed_per_second"] = "cellules par seconde",
+        ["lifespan_years"] = "années",
+        ["days_per_season"] = "jours",
+        ["simulation_radius_cells"] = "cellules"
+    };
+
+    private static readonly Dictionary<string, string> Helps = new(StringComparer.Ordinal)
+    {
+        ["label"] = "Le nom que le jeu affiche pour cet élément.",
+        ["color_r"] = "Part de rouge de la tenue. 0 pour aucune, 1 pour le maximum.",
+        ["color_g"] = "Part de vert de la tenue. 0 pour aucune, 1 pour le maximum.",
+        ["color_b"] = "Part de bleu de la tenue. 0 pour aucune, 1 pour le maximum.",
+        ["system_id"] = "La partie du monde que ce réglage fait tourner.",
+        ["order"] = "Le rang de cette tenue dans la liste de choix.",
+        ["produces"] = "L'objet que ce métier rapporte à chaque récolte.",
+        ["interaction_reach_cells"] = "À quelle distance on peut ramasser ou toucher.",
+        ["wander_speed_per_second"] = "De combien un habitant se déplace en une seconde.",
+        ["lifespan_years"] = "L'âge atteint par un habitant avant de disparaître.",
+        ["days_per_season"] = "Combien de jours durent le printemps, l'été, et les autres.",
+        ["storm_incident_chance"] = "La chance qu'une tempête arrive à chaque saison.",
+        ["simulation_radius_cells"] = "La zone autour du joueur qui vit en détail."
+    };
+
+    private static readonly Dictionary<string, string> Refusals = new(StringComparer.Ordinal)
+    {
+        ["content.cycle"] = "Des éléments se renvoient l'un à l'autre sans fin.",
+        ["content.duplicate_id"] = "Deux éléments portent le même identifiant.",
+        ["content.entry_exists"] = "Un élément porte déjà cet identifiant.",
+        ["content.era_on_era"] = "Une époque ne peut pas dépendre d'une autre époque.",
+        ["content.invalid_document"] = "Ce fichier n'a pas la forme d'un document de contenu.",
+        ["content.invalid_id"] = "Cet identifiant n'est pas valide : minuscules, chiffres et points seulement.",
+        ["content.invalid_parameter"] = "Ce réglage n'a pas la forme attendue.",
+        ["content.missing_parameter"] = "Un réglage obligatoire manque.",
+        ["content.missing_reference"] = "Cet élément renvoie à un autre qui n'existe pas.",
+        ["content.not_found"] = "Cet élément n'est pas dans le fichier.",
+        ["content.out_of_range"] = "La valeur sort des bornes autorisées.",
+        ["content.parse_error"] = "Le fichier n'est pas lisible : sa forme est abîmée.",
+        ["content.repair_required"] = "Le fichier doit être réparé avant de pouvoir servir.",
+        ["content.save_failed"] = "L'enregistrement a échoué : le fichier n'a pas été modifié.",
+        ["content.unknown_category"] = "Cette catégorie n'existe pas.",
+        ["content.unknown_era"] = "Cette époque n'existe pas.",
+        ["content.version_too_high"] = "Ce fichier vient d'une version plus récente du jeu.",
+        ["content.editor_closed"] = "Aucun fichier n'est ouvert."
+    };
+
+    /// <summary>French name of a category, or the raw name made readable.</summary>
+    public static string CategoryName(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category))
+            return "Sans catégorie";
+        return Categories.TryGetValue(category, out var name) ? name : Humanize(category);
+    }
+
+    /// <summary>
+    /// Name of an entry as the list shows it: its own label when it has one,
+    /// otherwise the French name of a known entry, otherwise its last segment.
+    /// </summary>
+    public static string EntryName(string? id, string? label = null)
+    {
+        if (!string.IsNullOrWhiteSpace(label))
+        {
+            var trimmed = label.Trim();
+            return char.ToUpperInvariant(trimmed[0]) + trimmed[1..];
+        }
+
+        if (!string.IsNullOrWhiteSpace(id) && Entries.TryGetValue(id, out var known))
+            return known;
+
+        return Humanize(id);
+    }
+
+    /// <summary>French name of a parameter, or the raw key made readable.</summary>
+    public static string ParameterName(string key)
+        => Parameters.TryGetValue(key, out var name) ? name : Humanize(key);
+
+    /// <summary>Unit or bounds to show next to the field, empty when there is none.</summary>
+    public static string ParameterUnit(string key)
+        => Units.TryGetValue(key, out var unit) ? unit : string.Empty;
+
+    /// <summary>One line saying what the parameter does, empty when unknown.</summary>
+    public static string ParameterHelp(string key)
+        => Helps.TryGetValue(key, out var help) ? help : string.Empty;
+
+    /// <summary>True for the three colour components, which the panel shows as sliders.</summary>
+    public static bool IsColourComponent(string key)
+        => key is "color_r" or "color_g" or "color_b";
+
+    /// <summary>
+    /// Turns an identifier into something readable: the last segment, underscores
+    /// turned into spaces, first letter in capitals. "wander_speed_per_second"
+    /// gives "Wander speed per second", "prehistoire.item.stone" gives "Stone".
+    /// </summary>
+    public static string Humanize(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
+
+        var text = raw.Trim();
+        var lastDot = text.LastIndexOf('.');
+        // An identifier that ends with a dot has no last segment, so there is
+        // nothing readable to show: better an empty name than a stray dot.
+        if (lastDot == text.Length - 1)
+            return string.Empty;
+        if (lastDot >= 0)
+            text = text[(lastDot + 1)..];
+
+        var words = text.Replace('_', ' ').Replace('-', ' ').Trim();
+        if (words.Length == 0)
+            return string.Empty;
+
+        return char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
+    /// <summary>
+    /// A refusal in plain French, with the technical line kept apart so that the
+    /// person editing reads the sentence and whoever debugs reads the code.
+    /// </summary>
+    public static Explanation Explain(Error? error)
+    {
+        if (error is null)
+            return new Explanation("Le fichier a été refusé.", null);
+
+        var sentence = Refusals.TryGetValue(error.Code, out var known)
+            ? known
+            : "Le fichier a été refusé.";
+        return new Explanation(sentence, $"{error.Code} - {error.Message}");
+    }
+
+    /// <summary>What the panel shows for a refusal: a sentence, and the raw line under it.</summary>
+    public readonly record struct Explanation(string Sentence, string? Detail);
+}
