@@ -8,7 +8,7 @@ chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (1037 tests au dernier passage)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (1045 tests au dernier passage)
 - [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi
 
 ## 2. Le jeu démarre et sauvegarde
@@ -59,6 +59,19 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--resume-test` | personnage, besoins, apparence, camp, horloge, tick et PNJ identiques après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
+
+## 4 ter. La campagne sans fenêtre, en une commande
+
+- [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
+- [ ] elle lance la collision, la transition, l'apparence, l'économie, les événements,
+      l'éditeur et la reprise, un par un, en mode sans fenêtre
+- [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
+      `campagne : 7 hook(s), tous verts`
+- [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
+      lignes de son journal
+- [ ] `--only resume` ne lance que ce hook, pour un essai rapide
+
+Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
 ## 5. La preuve automatique de la reprise
 

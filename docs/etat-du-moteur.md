@@ -18,10 +18,11 @@ chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -
 | `Libert.Composition` | 722 lignes, 5 fichiers | Le lien entre simulation et disque : codecs, payload de capture, écrivain, lecteur, décision de reprise |
 | `godot/` (hôte) | 2 900 lignes, 18 fichiers | Scène, HUD, carte, salle 3D, déplacement, apparence, éditeur de contenu, sauvegardes, reprise, hooks de test |
 | `tools/ContentEditor.Cli` | CLI | `validate`, `list`, `show`, `set-param`, `add-entry`, `remove-entry`, `set-date`, `repair` |
+| `tools/HookCampaign` | outil | lance les sept hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
 
 ## 2. Ce qui est prouvé, et comment
 
-1037 tests, tous verts en Release et en Debug, répartis ainsi :
+1045 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
@@ -35,6 +36,7 @@ chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -
 | `Libert.AI.Tests` | 49 |
 | `Libert.World.Tests` | 64 |
 | `Libert.Economy.Tests` | 16 |
+| `Libert.HookCampaign.Tests` | 8 |
 
 Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
 sauvegarde et de restauration (une restauration refusée ne laisse rien à moitié),
@@ -142,3 +144,10 @@ Cinquième passe faite sur la reprise réelle :
 9. **L'apparence par défaut était réappliquée après une reprise.** L'avatar restauré est
    maintenant construit depuis les caractéristiques de la sauvegarde. Le hook
    `--resume-test` compare aussi toutes ces caractéristiques avant et après la reprise.
+
+Sixième passe faite sur la campagne de hooks :
+
+10. **Sept preuves, aucune commande qui les lance ensemble.** `tools/HookCampaign` les
+    enchaîne sans fenêtre, refuse un nom de hook inconnu, montre les dernières lignes de
+    celui qui cède, et rend un seul code de sortie. Il est testé par un faux lanceur :
+    un échec, un dépassement de délai et un nom inconnu ont chacun leur test.
