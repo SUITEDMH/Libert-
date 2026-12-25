@@ -215,22 +215,25 @@ public sealed class ContentEditor
     /// <see cref="UpsertEntry"/>, which says so in its name.</summary>
     public Result AddEntry(
         string id, string category, string? era = null,
-        JsonObject? parameters = null, JsonArray? references = null)
+        JsonObject? parameters = null, JsonArray? references = null,
+        JsonObject? metadata = null)
     {
         if (ContentId.TryParse(id, out var entryId) && Contains(entryId.Value))
             return Failure("content.entry_exists",
                 $"'{entryId}' is already in the document.");
 
-        return UpsertEntry(id, category, era, parameters, references);
+        return UpsertEntry(id, category, era, parameters, references, metadata);
     }
 
     /// <summary>Adds an entry or replaces the one with the same id, keeping the
-    /// document order for a replacement. A replacement is a replacement: what
-    /// the caller does not pass is not kept, parameters and references
-    /// included. Neither the name nor the behaviour guesses.</summary>
+    /// document order for a replacement. Parameters, references and other
+    /// unpassed fields are replaced, but declared publication metadata is kept
+    /// unless the caller supplies a new metadata object. Use SetMetadata to
+    /// change or remove it explicitly.</summary>
     public Result UpsertEntry(
         string id, string category, string? era = null,
-        JsonObject? parameters = null, JsonArray? references = null)
+        JsonObject? parameters = null, JsonArray? references = null,
+        JsonObject? metadata = null)
     {
         if (!ContentId.TryParse(id, out var entryId))
             return Failure("content.invalid_id", $"'{id}' is not a content id.");
@@ -257,18 +260,40 @@ public sealed class ContentEditor
             replacement["parameters"] = parameters.DeepClone();
         if (references is not null)
             replacement["references"] = references.DeepClone();
+        if (metadata is not null)
+            replacement["metadata"] = metadata.DeepClone();
 
         for (var index = 0; index < contents.Count; index++)
         {
             if (contents[index] is JsonObject existing
                 && IdOf(existing) == entryId.Value)
             {
+                // Replacing gameplay fields must not silently erase the
+                // provenance and labels that make the definition traceable.
+                if (metadata is null && existing["metadata"] is { } existingMetadata)
+                    replacement["metadata"] = existingMetadata.DeepClone();
                 contents[index] = replacement;
                 return Result.Success();
             }
         }
 
         contents.Add(replacement);
+        return Result.Success();
+    }
+
+    /// <summary>Sets or explicitly removes the metadata of an entry. The next
+    /// validation decides whether the new object is acceptable, just like a
+    /// parameter edit; an invalid save still leaves the file untouched.</summary>
+    public Result SetMetadata(string id, JsonObject? metadata)
+    {
+        var entry = Entry(id);
+        if (entry.IsFailure)
+            return Result.Failure(entry.Error!);
+
+        if (metadata is null)
+            entry.Value.Remove("metadata");
+        else
+            entry.Value["metadata"] = metadata.DeepClone();
         return Result.Success();
     }
 

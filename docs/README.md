@@ -47,3 +47,39 @@
 - Un lecteur refuse une version plus haute que celle qu'il connaît — jamais d'interprétation silencieuse, jamais de réécriture automatique d'un fichier versionné.
 - Toute migration de contenu est explicite, testée sur une fixture de la version précédente, et laisse le fichier source intact (copie ou journal avant écriture).
 - La version du **stockage** (`PRAGMA user_version`, ARCH-004) et la version des **contenus** sont indépendantes : elles évoluent séparément.
+
+### Métadonnées d’une définition de contenu
+
+Pendant la migration, une entrée peut porter un objet `metadata` optionnel. Les
+anciens documents sans cet objet restent lisibles, mais leur provenance et leurs
+textes localisés ne sont pas déclarés : ils ne doivent pas être présentés comme
+validés ou sourcés. Une entrée avec `metadata` doit fournir :
+
+```json
+{
+  "version": 1,
+  "status": "validated",
+  "provenance": {
+    "kind": "primary_source",
+    "source": "référence exacte à fournir par l’auteur"
+  },
+  "labels": {
+    "fr": "La pierre",
+    "en-US": "The stone"
+  }
+}
+```
+
+- `version` est un entier strictement positif, indépendant du `version` du
+  document JSON ;
+- `status` accepte `draft`, `proposed`, `validated` ou `obsolete` ;
+- `provenance.kind` accepte `primary_source`, `scientific_synthesis`, `debate`
+  ou `fiction`, et `source` doit être non vide ;
+- `labels` associe des clés de locale ASCII (`fr`, `en-US`, …) à des textes non
+  vides. Les identifiants techniques et les références ne changent pas de langue.
+
+Le chargeur refuse les métadonnées mal formées, les statuts ou types de source
+inconnus, les versions invalides et les localisations invalides. L’éditeur
+conserve les métadonnées lors d’un remplacement de champs de jeu et permet de
+les modifier ou de les retirer explicitement avec `SetMetadata`. La validation
+d’une source et d’un texte reste une responsabilité humaine de l’auteur du contenu.
