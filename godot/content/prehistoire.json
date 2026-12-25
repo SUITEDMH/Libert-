@@ -8,7 +8,8 @@
       "parameters": {
         "interaction_reach_cells": { "value": 2, "min": 0, "max": 10 },
         "wander_speed_per_second": { "value": 8, "min": 1, "max": 100 },
-        "lifespan_years": { "value": 40, "min": 1, "max": 200 }
+        "lifespan_years": { "value": 40, "min": 1, "max": 200 },
+        "days_per_season": { "value": 3, "min": 1, "max": 365 }
       },
       "references": [
         "prehistoire.item.stone",
@@ -23,7 +24,8 @@
         "prehistoire.item.fruit",
         "prehistoire.item.meat",
         "prehistoire.job.gatherer",
-        "prehistoire.job.hunter"
+        "prehistoire.job.hunter",
+        "prehistoire.simulation.weather"
       ]
     },
     {
@@ -153,6 +155,12 @@
         "label": { "value": "chasseur" },
         "produces": { "value": "prehistoire.item.meat" }
       }
+    },
+    {
+      "id": "prehistoire.simulation.weather",
+      "category": "simulation",
+      "era": "prehistoire.era.base",
+      "parameters": { "system_id": { "value": "ai.weather" } }
     }
   ]
 }

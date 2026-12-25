@@ -1,5 +1,6 @@
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
 
@@ -25,7 +26,9 @@ public static class Births
         SimulationInstant bornAt,
         EntityId? mother = null,
         EntityId? father = null,
-        int health = VitalAttributes.MaxHealth)
+        int health = VitalAttributes.MaxHealth,
+        DomainEventDispatcher? events = null,
+        SessionId? sessionId = null)
     {
         ArgumentNullException.ThrowIfNull(store);
 
@@ -65,6 +68,9 @@ public static class Births
             _ = store.Remove(child.Value);
             return Result<EntityId>.Failure(fact.Error!);
         }
+
+        events?.Publish(CharacterEvents.Born(
+            child.Value, name.Trim(), bornAt, sessionId ?? SessionId.New()));
 
         return child;
     }

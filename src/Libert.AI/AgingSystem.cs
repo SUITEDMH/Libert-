@@ -1,6 +1,7 @@
 using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
 using Libert.Simulation.Systems;
@@ -25,8 +26,11 @@ public sealed class AgingSystem : ISimulationSystem
 
     private readonly EntityStore _store;
     private readonly int _lifespanYears;
+    private readonly DomainEventDispatcher? _events;
 
-    public AgingSystem(EntityStore store, int lifespanYears)
+    public AgingSystem(
+        EntityStore store, int lifespanYears,
+        DomainEventDispatcher? events = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         if (lifespanYears < 1)
@@ -34,6 +38,7 @@ public sealed class AgingSystem : ISimulationSystem
                 "A lifespan needs at least one year.");
         _store = store;
         _lifespanYears = lifespanYears;
+        _events = events;
     }
 
     public SystemDescriptor Descriptor { get; } = new(
@@ -98,6 +103,10 @@ public sealed class AgingSystem : ISimulationSystem
                 if (pinned.IsFailure)
                     return SystemExecutionResult.Failed(pinned.Error!);
             }
+
+            _events?.Publish(CharacterEvents.Died(
+                id, identity.Value.Name, age.Value, context.Instant,
+                context.SessionId));
 
             // The first crossing to zero pauses, later runs stay silent.
             pauseRequested = true;
