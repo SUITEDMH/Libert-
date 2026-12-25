@@ -259,6 +259,12 @@ public partial class Main : Control
                 throw new InvalidOperationException("Initialisation du climat impossible");
             Log($"saison initiale : {SeasonLabel(Season.Spring)}");
 
+            // Every component the session can write must have its codec here:
+            // the store refuses to capture a component it cannot encode, and
+            // the whole save is refused with it. Deaths, births and job
+            // assignments write LifeHistory, and a birth writes Parentage, so
+            // forgetting one of those makes a session unsaveable as soon as it
+            // lives. The list is the union of every codec the modules ship.
             var codecs = new ComponentCodecRegistry();
             if (!codecs.Register(new NeedsCodec()).IsSuccess
                 || !codecs.Register(new LocationCodec()).IsSuccess
@@ -269,7 +275,14 @@ public partial class Main : Control
                 || !codecs.Register(new VitalAttributesCodec()).IsSuccess
                 || !codecs.Register(new StockCodec()).IsSuccess
                 || !codecs.Register(new OccupationCodec()).IsSuccess
-                || !codecs.Register(new ClimateCodec()).IsSuccess)
+                || !codecs.Register(new ClimateCodec()).IsSuccess
+                || !codecs.Register(new HistoryCodec()).IsSuccess
+                || !codecs.Register(new ParentageCodec()).IsSuccess
+                || !codecs.Register(new FamilyCodec()).IsSuccess
+                || !codecs.Register(new FamilyMembershipCodec()).IsSuccess
+                || !codecs.Register(new SocialRelationsCodec()).IsSuccess
+                || !codecs.Register(new PersonalityCodec()).IsSuccess
+                || !codecs.Register(new SkillsCodec()).IsSuccess)
                 throw new InvalidOperationException("Enregistrement des codecs impossible");
 
             var scheduler = new SimulationScheduler();
