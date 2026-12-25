@@ -97,6 +97,7 @@ public partial class Main : Control
     private long _eventsLastTick = -1;
     private bool _screenshotTest;
     private bool _editorTest;
+    private bool _editorShot;
     private ContentEditorPanel? _contentPanel;
     private bool _contentToggleWasDown;
     private int _activityStep;
@@ -366,6 +367,15 @@ public partial class Main : Control
                 Log($"événements : {failures.Count} abonnement(s) en échec"
                     + $" sur {failures[0].EventType.Name}"
                     + $" ({failures[0].SubscriberId})");
+
+            // --editor-shot: the panel opened on a copy, then the engine
+            // photographs its own window, so the rendering can be looked at
+            // without describing it.
+            if (_editorShot && _frameCount == 30)
+                OpenEditorForShot();
+
+            if (_editorShot && _frameCount == 60)
+                SaveEditorShot();
 
             // --editor-test: a copy of the document, one staged value,
             // one save through the real rules: the proof runs on the

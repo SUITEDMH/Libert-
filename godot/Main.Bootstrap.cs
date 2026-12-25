@@ -86,6 +86,11 @@ public partial class Main
                     _editorTest = true;
                     Log("hook de test : éditeur de contenu");
                 }
+                else if (argument == "--editor-shot")
+                {
+                    _editorShot = true;
+                    Log("hook de test : capture du panneau de contenu");
+                }
             }
 
             LoadContentCatalog();

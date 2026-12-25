@@ -31,6 +31,8 @@ public partial class ContentEditorPanel : PanelContainer
     private readonly OptionButton _categories = new();
     private readonly ItemList _entries = new();
     private readonly VBoxContainer _detail = new();
+    private readonly VBoxContainer _entryView = new();
+    private readonly Button _delete = new();
     private readonly Label _entryTitle = new();
     private readonly Label _entryId = new();
     private readonly ColorRect _swatch = new();
@@ -134,10 +136,17 @@ public partial class ContentEditorPanel : PanelContainer
         body.AddThemeConstantOverride("separation", 12);
         column.AddChild(body);
 
+        var listColumn = new VBoxContainer();
+        listColumn.AddThemeConstantOverride("separation", 6);
+        var add = new Button { Text = "Nouvel élément" };
+        add.Pressed += OpenCreator;
+        listColumn.AddChild(add);
+
         _entries.CustomMinimumSize = new Vector2(230, 320);
         _entries.SizeFlagsVertical = SizeFlags.ExpandFill;
         _entries.ItemSelected += OnEntrySelected;
-        body.AddChild(_entries);
+        listColumn.AddChild(_entries);
+        body.AddChild(listColumn);
 
         var detailScroll = new ScrollContainer
         {
@@ -151,19 +160,33 @@ public partial class ContentEditorPanel : PanelContainer
         _detail.AddThemeConstantOverride("separation", 6);
         detailScroll.AddChild(_detail);
 
+        _entryView.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _entryView.AddThemeConstantOverride("separation", 6);
+        _detail.AddChild(_entryView);
+
+        var titleLine = new HBoxContainer();
+        titleLine.AddThemeConstantOverride("separation", 8);
         _entryTitle.AddThemeFontSizeOverride("font_size", 17);
         _entryTitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _detail.AddChild(_entryTitle);
-        Subtitle(_detail, _entryId, 11);
+        _entryTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        titleLine.AddChild(_entryTitle);
+        _delete.Text = "Supprimer";
+        _delete.Pressed += OnDeletePressed;
+        titleLine.AddChild(_delete);
+        _entryView.AddChild(titleLine);
+
+        Subtitle(_entryView, _entryId, 11);
 
         _swatch.CustomMinimumSize = new Vector2(0, 22);
         _swatch.Visible = false;
-        _detail.AddChild(_swatch);
+        _entryView.AddChild(_swatch);
 
-        _detail.AddChild(new HSeparator());
+        _entryView.AddChild(new HSeparator());
         _rows.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _rows.AddThemeConstantOverride("separation", 10);
-        _detail.AddChild(_rows);
+        _entryView.AddChild(_rows);
+
+        BuildCreator(_detail);
 
         // Saving: only possible when something changed, and always reversible.
         var buttons = new HBoxContainer();
@@ -216,6 +239,7 @@ public partial class ContentEditorPanel : PanelContainer
             + (ReadableDate(display?["date"]) is { } date ? $" · {date}" : string.Empty);
 
         FillCategories();
+        RefreshCreator();
         ApplyFilter();
         Say(Calm, EntryCount == 1
             ? "1 élément. Choisissez-le, changez ses valeurs, puis Enregistrez."
@@ -247,6 +271,7 @@ public partial class ContentEditorPanel : PanelContainer
             return;
 
         _selectedId = entry["id"]?.GetValue<string>();
+        ForgetPendingRemoval();
         var category = entry["category"]?.GetValue<string>() ?? string.Empty;
         var label = entry["parameters"] is JsonObject parameters
             ? parameters["label"] is JsonObject labelObject
@@ -334,32 +359,25 @@ public partial class ContentEditorPanel : PanelContainer
         SelectEntry(_visible[(int)index].Index);
     }
 
-    private void OnSavePressed()
+    /// <summary>
+    /// Selects an entry by identifier and puts the list on it. The test hooks use
+    /// it, and so does anything in the host that wants a particular entry shown.
+    /// </summary>
+    public bool ShowEntry(string entryId)
     {
-        var saved = ApplyChanges();
-        if (saved.IsSuccess)
+        if (_contents is null)
+            return false;
+        for (var index = 0; index < _contents.Count; index++)
         {
-            _draft.Clear();
-            Say(Good, "Enregistré. Le jeu utilisera ces valeurs au prochain démarrage.");
-            _statusDetail.Text = string.Empty;
-            Log("éditeur : écriture acceptée (règles du catalogue)");
-            var selected = _selectedId;
-            Refresh();
-            RevealSelection(selected);
-            return;
+            if (_contents[index] is not JsonObject entry
+                || entry["id"]?.GetValue<string>() != entryId)
+                continue;
+            SelectEntry(index);
+            RevealSelection(entryId);
+            return true;
         }
 
-        Explain(saved.Error);
-        Log($"éditeur refusé : {saved.Error?.Code}");
-    }
-
-    private void OnRevertPressed()
-    {
-        _draft.Clear();
-        var selected = _selectedId;
-        Refresh();
-        RevealSelection(selected);
-        Say(Calm, "Changements annulés. Le fichier n'a pas été touché.");
+        return false;
     }
 
     /// <summary>Puts the list back on the entry that was being edited.</summary>
@@ -404,30 +422,6 @@ public partial class ContentEditorPanel : PanelContainer
         }
 
         return null;
-    }
-
-    private void UpdateButtons()
-    {
-        var dirty = _draft.Count;
-        _save.Disabled = dirty == 0;
-        _revert.Disabled = dirty == 0;
-        _save.Text = dirty > 0
-            ? $"Enregistrer ({dirty} changement{(dirty > 1 ? "s" : string.Empty)})"
-            : "Enregistrer";
-    }
-
-    private void Explain(CoreError? error)
-    {
-        var explanation = ContentVocabulary.Explain(error);
-        Say(Bad, explanation.Sentence);
-        _statusDetail.Text = explanation.Detail ?? string.Empty;
-    }
-
-    private void Say(Color colour, string sentence)
-    {
-        _status.Text = sentence;
-        _status.AddThemeColorOverride("font_color", colour);
-        _statusDetail.Text = string.Empty;
     }
 
     private static void Subtitle(Node parent, Label label, int size)

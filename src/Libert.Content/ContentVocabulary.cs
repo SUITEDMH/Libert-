@@ -21,7 +21,13 @@ public static class ContentVocabulary
         ["item"] = "Objet",
         ["appearance"] = "Apparence",
         ["simulation"] = "Simulation",
-        ["job"] = "Métier"
+        ["job"] = "Métier",
+        ["skill"] = "Compétence",
+        ["trait"] = "Trait",
+        ["disease"] = "Maladie",
+        ["event"] = "Événement",
+        ["building"] = "Bâtiment",
+        ["activity"] = "Activité"
     };
 
     // The entries the shipped document holds without a label of their own. An
@@ -187,6 +193,21 @@ public static class ContentVocabulary
             ? known
             : "Le fichier a été refusé.";
         return new Explanation(sentence, $"{error.Code} - {error.Message}");
+    }
+
+    /// <summary>
+    /// A refusal seen from the delete button. Same words as <see cref="Explain"/>,
+    /// except when the catalog says a reference is missing: after a removal that
+    /// almost always means the entry is still used somewhere.
+    /// </summary>
+    public static Explanation ExplainRemoval(Error? error)
+    {
+        if (error?.Code == "content.missing_reference")
+            return new Explanation(
+                "Cet élément est encore utilisé ailleurs : supprimez d'abord celui qui le référence.",
+                $"{error.Code} - {error.Message}");
+
+        return Explain(error);
     }
 
     /// <summary>What the panel shows for a refusal: a sentence, and the raw line under it.</summary>

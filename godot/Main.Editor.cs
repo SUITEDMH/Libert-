@@ -32,6 +32,45 @@ public partial class Main
         }
     }
 
+    /// <summary>
+    /// Opens the editor on a copy of the document and picks the richest entry, so
+    /// the screenshot shows the colours, their sliders and the swatch.
+    /// </summary>
+    private void OpenEditorForShot()
+    {
+        var source = ProjectSettings.GlobalizePath("res://content/prehistoire.json");
+        var copy = ProjectSettings.GlobalizePath("user://editor-shot.json");
+        try
+        {
+            File.Copy(source, copy, overwrite: true);
+        }
+        catch (Exception exception)
+        {
+            Log($"éditeur : copie impossible : {exception.Message}");
+        }
+
+        _contentPanel = new ContentEditorPanel(copy);
+        AddChild(_contentPanel);
+        if (!_contentPanel.Refresh())
+        {
+            Log("éditeur : ouverture impossible");
+            return;
+        }
+
+        _contentPanel.Show();
+        var shown = _contentPanel.ShowEntry("prehistoire.appearance.outfit_red");
+        Log($"éditeur : ouvert pour la capture, tenue rouge affichée = {shown}");
+    }
+
+    /// <summary>Saves the window as it is, from inside the engine.</summary>
+    private void SaveEditorShot()
+    {
+        var image = GetViewport().GetTexture().GetImage();
+        var path = ProjectSettings.GlobalizePath("user://editor-panel.png");
+        image.SavePng(path);
+        Log($"éditeur : capture écrite dans {path}");
+    }
+
     private ContentEditorPanel? EnsureContentPanel()
     {
         if (_contentPanel is not null)

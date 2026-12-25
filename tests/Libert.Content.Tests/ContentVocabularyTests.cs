@@ -20,6 +20,23 @@ public sealed class ContentVocabularyTests
     public void CategoryNames_AreTheOnesTheEditorShows(string category, string expected)
         => Assert.Equal(expected, ContentVocabulary.CategoryName(category));
 
+    /// <summary>
+    /// The catalogue knows eleven categories, not the five the document uses
+    /// today: the creator lets someone pick any of them, so every one of them
+    /// must have a French name ready.
+    /// </summary>
+    [Fact]
+    public void EveryCategoryOfTheCatalogue_HasAFrenchName()
+    {
+        foreach (var category in Enum.GetValues<ContentCategory>())
+        {
+            var name = ContentVocabulary.CategoryName(
+                category.ToString().ToLowerInvariant());
+            Assert.False(string.IsNullOrWhiteSpace(name));
+            Assert.DoesNotContain('_', name);
+        }
+    }
+
     [Fact]
     public void UnknownCategory_IsMadeReadableInsteadOfShownRaw()
     {
@@ -194,6 +211,25 @@ public sealed class ContentVocabularyTests
         Assert.NotNull(explanation.Detail);
         Assert.Contains("content.out_of_range", explanation.Detail);
         Assert.Contains("1..365", explanation.Detail);
+    }
+
+    [Fact]
+    public void ExplainRemoval_SaysTheEntryIsStillUsed()
+    {
+        var explanation = ContentVocabulary.ExplainRemoval(new Error(
+            "content.missing_reference", "'prehistoire.item.stone' is missing.",
+            ErrorSeverity.Error));
+
+        Assert.Contains("encore utilisé", explanation.Sentence);
+        Assert.Contains("content.missing_reference", explanation.Detail);
+    }
+
+    [Fact]
+    public void ExplainRemoval_KeepsTheWordsOfTheOtherRefusals()
+    {
+        var explanation = ContentVocabulary.ExplainRemoval(
+            new Error("content.not_found", "gone.", ErrorSeverity.Error));
+        Assert.Equal("Cet élément n'est pas dans le fichier.", explanation.Sentence);
     }
 
     [Fact]
