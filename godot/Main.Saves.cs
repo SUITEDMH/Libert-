@@ -99,6 +99,31 @@ public partial class Main
                 + $"session {source.SessionId.Value:D}, tick {source.SimulationInstant.Ticks}"
             : "une sauvegarde sans métadonnées";
 
+    /// <summary>
+    /// The capture the session should be opened on, or null when this run starts a
+    /// new world: no save, a refused save, or --new-game all end here.
+    /// </summary>
+    private SessionCapture? RestorableCapture()
+        => _newGame || _resume?.Outcome != ResumeOutcome.Resumable
+            ? null
+            : _resume.Capture;
+
+    /// <summary>
+    /// Says on screen what was resumed, and for how long it will be shown: the
+    /// notice fades, the log keeps the detail.
+    /// </summary>
+    private void AnnounceResume()
+    {
+        if (!_restored || _resume?.Source is not { } source)
+            return;
+
+        SetNotice($"Partie reprise, sauvegarde du "
+            + $"{source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
+        Log($"reprise : session {source.SessionId.Value:D}, "
+            + $"tick {source.SimulationInstant.Ticks}, "
+            + $"sauvegarde du {source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
+    }
+
     /// <summary>What the session needs to save by itself, or null when it cannot.</summary>
     private SessionSaveOptions? SaveOptions()
         => _writer is null

@@ -37,6 +37,7 @@ public partial class Main
                 + $" (visibles : {_visibleNpcs})"
             + $"\n{JobLine()} - {StockLineText()}"
             + $"\n{ClimateLine()}"
+            + $"\nOrigine : {ResumeSummary}"
             + "\nDéplacement : ZQSD / WASD / flèches"
             + " - P : changer la tenue"
             + " - C : contenu"

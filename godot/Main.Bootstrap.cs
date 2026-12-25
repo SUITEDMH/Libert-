@@ -34,10 +34,15 @@ public partial class Main
             await OpenSavesAsync();
             await DecideResumeAsync();
             await BuildSessionAsync();
-            CreateInhabitant();
-            BuildWorldZones();
-            PlaceAndDress();
+            if (!_restored)
+            {
+                CreateInhabitant();
+                BuildWorldZones();
+                PlaceAndDress();
+            }
+
             PresentWorld();
+            AnnounceResume();
             Log($"session {RequireSession().Id} initialisée - tick 0");
         }
         catch (Exception exception)
@@ -235,13 +240,27 @@ public partial class Main
                     + registered.Error?.Code);
         }
 
-        _session = new SessionCoordinator(SessionId.New(), scheduler,
+        var capture = RestorableCapture();
+        _session = new SessionCoordinator(capture?.SessionId ?? SessionId.New(), scheduler,
             randomness: randomness, saveOptions: SaveOptions());
-        Log("initialisation de la session…");
-        var initialized = await _session.InitializeAsync();
-        if (!initialized.IsSuccess)
+
+        if (capture is null)
+        {
+            Log("initialisation de la session…");
+            var initialized = await _session.InitializeAsync();
+            if (!initialized.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Initialisation impossible : {initialized.Error?.Code} - {initialized.Error?.Message}");
+            return;
+        }
+
+        Log($"reprise de la session {capture.SessionId}…");
+        var restored = await _session.InitializeRestoredAsync(capture);
+        if (!restored.IsSuccess)
             throw new InvalidOperationException(
-                $"Initialisation impossible : {initialized.Error?.Code} - {initialized.Error?.Message}");
+                $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
+        _restored = true;
+        _resumeSummary = "partie reprise";
     }
     /// <summary>The player character: created and given needs, before it is placed.</summary>
     private void CreateInhabitant()
@@ -336,8 +355,15 @@ public partial class Main
     private void PresentWorld()
     {
         DrawMap();
-        SpawnNpcs();
-        SpawnStone();
+        if (_restored)
+        {
+            AdoptRestoredWorld();
+        }
+        else
+        {
+            SpawnNpcs();
+            SpawnStone();
+        }
 
         // Zone overlays and NPC squares were added after the player:
         // keep the player on top of them.
