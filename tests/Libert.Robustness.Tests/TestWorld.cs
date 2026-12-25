@@ -1,5 +1,6 @@
 using Libert.AI;
 using Libert.Characters;
+using Libert.Composition;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
@@ -87,18 +88,11 @@ internal sealed class TestWorld
             new SimulationRandomness(seed))).IsSuccess);
     }
 
-    private static ComponentCodecRegistry FullCodecs()
-    {
-        var codecs = new ComponentCodecRegistry();
-        Assert.True(codecs.Register(new NeedsCodec()).IsSuccess);
-        Assert.True(codecs.Register(new LocationCodec()).IsSuccess);
-        Assert.True(codecs.Register(new ZoneCodec()).IsSuccess);
-        Assert.True(codecs.Register(new WalkerCodec()).IsSuccess);
-        Assert.True(codecs.Register(new CharacterIdentityCodec()).IsSuccess);
-        Assert.True(codecs.Register(new AppearanceCodec()).IsSuccess);
-        Assert.True(codecs.Register(new VitalAttributesCodec()).IsSuccess);
-        return codecs;
-    }
+    /// <summary>
+    /// The very list the host runs with, so the campaign exercises the codecs a
+    /// real session has, not a convenient subset.
+    /// </summary>
+    private static ComponentCodecRegistry FullCodecs() => SessionCodecs.Build();
 
     internal sealed class RecordingWriter : ISessionCaptureWriter
     {

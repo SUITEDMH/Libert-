@@ -40,7 +40,8 @@ Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 1
 
 - **Export et Android :** les sprites vivent hors du projet Godot, donc hors de `res://`. Un APK construit aujourd'hui afficherait le carré de remplacement. Il faudra une étape d'export qui copie `donnees.json` et `sprites/` dans le projet, et une lecture par `FileAccess` plutôt que par les chemins du système.
 - **Tenue du catalogue :** la touche `P` change la couleur du cube 3D, mais pas l'avatar 2D, parce que les couches de l'atelier ne portent pas la tenue du catalogue. Le journal le dit explicitement depuis le 2026-12-22.
-- **Sauvegardes :** l'hôte ne restaure pas encore de session. Le jour où il le fera, l'apparence par défaut ne devra pas être réappliquée par-dessus celle restaurée.
+- **Sauvegardes :** l'hôte ne restaure pas encore de session. Le jour où il le fera, deux règles s'appliquent. L'apparence par défaut ne devra pas être réappliquée par-dessus celle restaurée. Et le magasin d'entités doit être vide avant la restauration : `EntityStoreSystem.RestoreState` refuse un magasin déjà peuplé (`entity.restore_invalid_state`), donc le personnage du joueur ne doit pas être créé avant le chargement de la partie.
+- **Codecs :** la liste des codecs vient de `SessionCodecs.Build()` (`Libert.Composition`), pas de l'hôte. Un module qui ajoute un composant ajoute son codec là, sinon la première sauvegarde après l'apparition de ce composant est refusée pour toute la session.
 - **Marche sur place :** pousser contre un mur joue le cycle de marche sans avancer. C'est le comportement habituel d'un jeu, mais rien ne l'a décidé explicitement.
 
 ## Architecture
