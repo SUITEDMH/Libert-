@@ -170,6 +170,9 @@ public sealed class ContentEditor
         // intact instead of a truncated document the game cannot load. The
         // path itself is resolved inside the guard: an impossible path is a
         // refusal like any other, not an exception leaving the editor.
+        // This protects against a process dying, not against a power cut: no
+        // write is flushed to the disk here, so the rename and the data can
+        // still be lost together in the seconds that follow.
         string? temporary = null;
         try
         {
@@ -215,11 +218,21 @@ public sealed class ContentEditor
         if (!ContentId.TryParse(id, out var entryId))
             return Failure("content.invalid_id", $"'{id}' is not a content id.");
 
+        // The catalog reads the category without case, but a document that
+        // says "Job" one day and "job" the next is a document whose diffs lie.
+        // A known category is written the way the file already writes it; an
+        // unknown one is written as typed, and the catalog refuses it.
+        var canonical = Enum.GetNames<ContentCategory>()
+            .FirstOrDefault(name => string.Equals(name, category,
+                StringComparison.OrdinalIgnoreCase));
+
         var contents = Contents();
         var replacement = new JsonObject
         {
-            ["id"] = entryId.Value.ToString(),
-            ["category"] = category
+            ["id"] = entryId.Value,
+            ["category"] = canonical is null
+                ? category
+                : canonical.ToLowerInvariant()
         };
         if (era is not null)
             replacement["era"] = era;

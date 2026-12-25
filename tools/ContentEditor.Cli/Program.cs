@@ -1,5 +1,4 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
+using System.Globalization;
 using Libert.Content;
 using Libert.Core.Identity;
 
@@ -113,8 +112,34 @@ switch (command)
             return 1;
         }
 
-        Console.WriteLine(JsonSerializer.Serialize(fetched.Value,
-            new JsonSerializerOptions { WriteIndented = true }));
+        var entry = fetched.Value;
+        var category = entry.Category.ToString().ToLowerInvariant();
+        var era = entry.Era is { } eraId ? eraId.ToString() : "(aucune)";
+        var references = entry.References.IsEmpty
+            ? "(aucune)"
+            : string.Join(", ", entry.References);
+        Console.WriteLine($"{entry.Id}  {category}");
+        Console.WriteLine($"  ere : {era}");
+        Console.WriteLine($"  references : {references}");
+
+        // Sorted by name: a document is read by a human, not by the order the
+        // parameters happened to be built in.
+        foreach (var pair in entry.Parameters
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            var parameter = pair.Value;
+            var printed = parameter.Number is { } number
+                ? number.ToString(CultureInfo.InvariantCulture)
+                : "\"" + parameter.Text + "\"";
+            if (parameter.Min is { } min && parameter.Max is { } max)
+            {
+                printed += " (" + min.ToString(CultureInfo.InvariantCulture)
+                    + ".." + max.ToString(CultureInfo.InvariantCulture) + ")";
+            }
+
+            Console.WriteLine($"  {pair.Key} = {printed}");
+        }
+
         return 0;
     }
 

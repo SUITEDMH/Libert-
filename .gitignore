@@ -18,6 +18,10 @@ obj/
 coverage/
 artifacts/
 
+# Temporary file of an atomic save (ContentEditor): a crash can leave one
+# behind, it must never be committed.
+*.tmp
+
 # Local saves and runtime data
 user_data/
 saves/
