@@ -61,3 +61,23 @@ public sealed class InterestTests
             new WorldPosition(11, 10), radiusCells: -3));
     }
 }
+
+public sealed class InterestExtremeTests
+{
+    [Fact]
+    public void IsNear_WithExtremeLongValues_DoesNotOverflow()
+    {
+        var store = new EntityStore();
+        var focus = store.Create().Value;
+        Assert.True(store.Set(focus, new Location(new WorldPosition(
+            long.MinValue, long.MaxValue))).IsSuccess);
+
+        // Far outside any radius, and measured without an exception.
+        Assert.False(Interest.IsNear(store, focus,
+            new WorldPosition(long.MaxValue, long.MinValue),
+            radiusCells: 10));
+        Assert.True(Interest.IsNear(store, focus,
+            new WorldPosition(long.MinValue, long.MaxValue),
+            radiusCells: 0));
+    }
+}

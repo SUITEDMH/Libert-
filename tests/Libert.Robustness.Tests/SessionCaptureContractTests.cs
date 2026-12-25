@@ -32,7 +32,9 @@ public sealed class SessionCaptureContractTests
 
     private static async Task<Result> RestoreIntoAFreshSessionAsync(SessionCapture capture)
     {
-        var target = new TestWorld(seed: 5ul);
+        // A fresh world restored under the capture's own identity: the
+        // session-id guard must not mask the check each test is about.
+        var target = new TestWorld(seed: 5ul, sessionId: capture.SessionId);
         return await target.Session.InitializeRestoredAsync(capture);
     }
 
@@ -44,7 +46,10 @@ public sealed class SessionCaptureContractTests
         var source = await SavedWorldAsync(41ul);
         var capture = source.Writer.Last!;
 
-        var refused = await RestoreIntoAFreshSessionAsync(
+        // This one restores under an unrelated, independently created
+        // identity: the session-id guard is exactly what it measures.
+        var target = new TestWorld(seed: 5ul);
+        var refused = await target.Session.InitializeRestoredAsync(
             capture with { SessionId = SessionId.New() });
 
         Assert.True(refused.IsFailure);

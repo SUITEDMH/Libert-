@@ -109,3 +109,22 @@ public sealed class StocksTests
             Stocks.Remove(store, holder, Fruit, 0).Error?.Code);
     }
 }
+
+public sealed class StocksOverflowTests
+{
+    [Fact]
+    public void Add_PastTheLongMaxValue_IsRefusedInsteadOfThrowing()
+    {
+        var store = new EntityStore();
+        var holder = store.Create().Value;
+        var fruit = ContentId.Parse("prehistoire.item.fruit");
+        Assert.True(Stocks.Add(store, holder, fruit, long.MaxValue).IsSuccess);
+
+        var refused = Stocks.Add(store, holder, fruit, 1);
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal("economy.quantity_overflow", refused.Error?.Code);
+        Assert.Equal(long.MaxValue,
+            Stocks.Quantity(store, holder, fruit).Value);
+    }
+}

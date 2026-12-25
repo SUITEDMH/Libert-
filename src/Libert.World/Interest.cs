@@ -28,10 +28,12 @@ public static class Interest
         if (focusLocation.IsFailure)
             return true;
 
+        // Decimal distances: a tampered capture with extreme long
+        // values must not overflow the filter into a crash.
         var focusPoint = focusLocation.Value.Position;
-        var deltaX = Math.Abs(point.X - focusPoint.X);
-        var deltaY = Math.Abs(point.Y - focusPoint.Y);
+        var deltaX = Math.Abs((decimal)point.X - (decimal)focusPoint.X);
+        var deltaY = Math.Abs((decimal)point.Y - (decimal)focusPoint.Y);
         return Math.Max(deltaX, deltaY)
-            <= Math.Max(0, radiusCells);
+            <= Math.Max(0m, (decimal)radiusCells);
     }
 }

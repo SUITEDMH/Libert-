@@ -75,13 +75,28 @@ public sealed class ContentEditor
         if (validation.IsFailure)
             return validation;
 
+        // Write aside, then swap: a crash mid-write can never leave a
+        // half document where the rules once held.
+        var temporary = path + ".tmp";
         try
         {
-            File.WriteAllText(path, Serialize());
+            File.WriteAllText(temporary, Serialize());
+            File.Move(temporary, path, overwrite: true);
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException)
         {
+            try
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+            }
+            catch (IOException)
+            {
+                // The refusal already says what matters; a leftover
+                // temporary file is the lesser evil.
+            }
+
             return Failure("content.save_failed", exception.Message);
         }
 
