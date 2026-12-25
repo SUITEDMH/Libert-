@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Godot;
 using Libert.Content;
+using Libert.Core.Identity;
 using Libert.Core.Results;
 using CoreError = Libert.Core.Results.Error;
 
@@ -23,6 +24,7 @@ public partial class ContentEditorPanel : PanelContainer
 {
     private readonly string _documentPath;
     private ContentEditor? _editor;
+    private ContentCatalog? _catalog;
     private JsonArray? _contents;
 
     private readonly Label _title = new();
@@ -37,6 +39,7 @@ public partial class ContentEditorPanel : PanelContainer
     private readonly LineEdit _dateField = new();
     private readonly Button _repair = new();
     private readonly Label _entryTitle = new();
+    private readonly Label _usedBy = new();
     private readonly Label _entryId = new();
     private readonly ColorRect _swatch = new();
     private readonly VBoxContainer _rows = new();
@@ -65,7 +68,8 @@ public partial class ContentEditorPanel : PanelContainer
     private static readonly Color Calm = new(0.80f, 0.85f, 0.92f);
     private static readonly Color Quiet = new(0.62f, 0.68f, 0.76f);
 
-    private readonly record struct EntryRef(int Index, string Id, string Category, string Name);
+    private readonly record struct EntryRef(
+        int Index, string Id, string Category, string Name, int Settings);
 
     private sealed class Row
     {
@@ -205,6 +209,11 @@ public partial class ContentEditorPanel : PanelContainer
 
         Subtitle(_entryView, _entryId, 11);
 
+        _usedBy.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _usedBy.AddThemeFontSizeOverride("font_size", 11);
+        _usedBy.AddThemeColorOverride("font_color", Quiet);
+        _entryView.AddChild(_usedBy);
+
         _swatch.CustomMinimumSize = new Vector2(0, 22);
         _swatch.Visible = false;
         _entryView.AddChild(_swatch);
@@ -267,6 +276,7 @@ public partial class ContentEditorPanel : PanelContainer
             : null;
 
         _entryTitle.Text = ContentVocabulary.EntryName(_selectedId, label);
+        _usedBy.Text = UsedByLine(_selectedId);
         _entryId.Text = $"{ContentVocabulary.CategoryName(category)}"
             + (string.IsNullOrWhiteSpace(_selectedId)
                 ? string.Empty
@@ -344,6 +354,27 @@ public partial class ContentEditorPanel : PanelContainer
         if (index < 0 || index >= _visible.Count)
             return;
         SelectEntry(_visible[(int)index].Index);
+    }
+
+    /// <summary>
+    /// Who points at the entry on screen. Shown before a removal, because the
+    /// catalog refuses to delete a content something still points at and the
+    /// refusal alone does not say who.
+    /// </summary>
+    private string UsedByLine(string? entryId)
+    {
+        if (_catalog is null || entryId is null
+            || !ContentId.TryParse(entryId, out var id))
+            return string.Empty;
+
+        var users = _catalog.UsedBy(id);
+        if (users.IsEmpty)
+            return "Personne ne l'utilise : il peut être supprimé sans rien casser.";
+
+        var names = users.Select(entry => ContentVocabulary.EntryName(
+            entry.Id.ToString(),
+            entry.Parameters.TryGetValue("label", out var label) ? label.Text : null));
+        return "Utilisé par : " + string.Join(", ", names);
     }
 
     /// <summary>

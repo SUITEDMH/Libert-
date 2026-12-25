@@ -149,6 +149,26 @@ public sealed class ContentCatalog
             ErrorSeverity.Error));
     }
 
+    /// <summary>
+    /// Entries that point at this one: those whose references contain it, and the
+    /// ones that belong to it as their era. This is what the editor shows before
+    /// a removal, because the catalog refuses to delete a content something still
+    /// points at and a dry refusal explains nothing.
+    /// </summary>
+    public ImmutableArray<ContentEntry> UsedBy(ContentId id)
+    {
+        var users = ImmutableArray.CreateBuilder<ContentEntry>();
+        foreach (var other in _order)
+        {
+            if (other == id || !_entries.TryGetValue(other, out var entry))
+                continue;
+            if (entry.Era == id || entry.References.Contains(id))
+                users.Add(entry);
+        }
+
+        return users.ToImmutable();
+    }
+
     /// <summary>All entries of one category, in document order.</summary>
     public ImmutableArray<ContentEntry> OfCategory(ContentCategory category)
         => [.. _order

@@ -47,6 +47,12 @@ public partial class ContentEditorPanel
     private void ShowLoaded(ContentEditor editor)
     {
         _editor = editor;
+
+        // Read once per opening: it answers "who uses this entry", and a document
+        // opened to be repaired has no catalogue to ask, so it stays null.
+        var catalog = ContentCatalog.Load(_editor.Serialize());
+        _catalog = catalog.IsSuccess ? catalog.Value : null;
+
         var display = JsonNode.Parse(_editor.Serialize()) as JsonObject;
         _contents = display?["contents"] as JsonArray ?? [];
 

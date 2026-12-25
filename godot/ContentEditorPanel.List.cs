@@ -83,11 +83,29 @@ public partial class ContentEditorPanel
             if (!string.IsNullOrEmpty(wanted) && !Matches(name, id, kind, wanted))
                 continue;
 
-            _visible.Add(new EntryRef(index, id, kind, name));
+            var settings = entry["parameters"] is JsonObject fields ? fields.Count : 0;
+            _visible.Add(new EntryRef(index, id, kind, name, settings));
         }
 
+        // Category first, in the order the catalogue lists them, then the name:
+        // that is the order in which someone looks for something.
+        _visible.Sort((left, right) =>
+        {
+            var byCategory = CategoryRank(left.Category).CompareTo(CategoryRank(right.Category));
+            return byCategory != 0
+                ? byCategory
+                : string.Compare(left.Name, right.Name, StringComparison.CurrentCultureIgnoreCase);
+        });
+
         foreach (var entry in _visible)
-            _entries.AddItem($"{entry.Name}  ·  {ContentVocabulary.CategoryName(entry.Category)}");
+        {
+            var at = _entries.AddItem($"{entry.Name}  ·  "
+                + $"{ContentVocabulary.CategoryName(entry.Category)}"
+                + (entry.Settings == 0 ? string.Empty : $"  ·  {entry.Settings}"));
+            _entries.SetItemTooltip(at, entry.Settings == 1
+                ? "1 réglage"
+                : $"{entry.Settings} réglages");
+        }
 
         if (_selectedId is not null)
             RevealSelection(_selectedId);
@@ -105,6 +123,12 @@ public partial class ContentEditorPanel
             _currentRows.Clear();
         }
     }
+    /// <summary>Grouping order of the categories: the order of the catalogue.</summary>
+    private static int CategoryRank(string category)
+        => Enum.TryParse<ContentCategory>(category, ignoreCase: true, out var parsed)
+            ? (int)parsed
+            : int.MaxValue;
+
     private static bool Matches(string name, string id, string category, string wanted)
     {
         var compare = CultureInfo.InvariantCulture.CompareInfo;
