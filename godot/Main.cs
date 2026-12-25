@@ -277,6 +277,38 @@ public partial class Main : Control
                 throw new InvalidOperationException(
                     $"Création de la zone d'eau impossible : {water.Error?.Code} - {water.Error?.Message}");
 
+            // World border: four blocking strips just inside the world
+            // bounds. Without them the inhabitant walked to the outermost
+            // cells and the avatar was drawn above and beside the map, as
+            // if it had left the play area. Two units thick, and the strips
+            // never overlap each other, so the zone rules accept all four as
+            // children of the plain.
+            const long borderThickness = 2;
+            var borders = new (string Name, ZoneBounds Bounds)[]
+            {
+                ("bord_nord", new ZoneBounds(
+                    WorldMin, WorldMin,
+                    WorldMax, WorldMin + borderThickness - 1)),
+                ("bord_sud", new ZoneBounds(
+                    WorldMin, WorldMax - borderThickness + 1,
+                    WorldMax, WorldMax)),
+                ("bord_ouest", new ZoneBounds(
+                    WorldMin, WorldMin + borderThickness,
+                    WorldMin + borderThickness - 1, WorldMax - borderThickness)),
+                ("bord_est", new ZoneBounds(
+                    WorldMax - borderThickness + 1, WorldMin + borderThickness,
+                    WorldMax, WorldMax - borderThickness)),
+            };
+            foreach (var (name, bounds) in borders)
+            {
+                var border = Zones.Create(_store, name, bounds, plain.Value,
+                    blocksMovement: true);
+                if (!border.IsSuccess)
+                    throw new InvalidOperationException(
+                        $"Création de la bordure impossible ({name}) : "
+                        + $"{border.Error?.Code} - {border.Error?.Message}");
+            }
+
             var placed = _store.Set(_habitant, new Location(new WorldPosition(20, 20)));
             if (!placed.IsSuccess)
                 throw new InvalidOperationException(
@@ -721,11 +753,18 @@ public partial class Main : Control
         if (_room is null || _store is null)
             return;
 
+        // Only the wanderers standing in the camp belong to the room.
+        // Passing every wanderer put green boxes outside the walls, since
+        // the plain is far larger than the camp it is shown as.
         var positions = new List<WorldPosition>(_npcs.Count);
         foreach (var (id, _) in _npcs)
         {
             var location = _store.Get<Location>(id);
-            if (location.IsSuccess)
+            if (!location.IsSuccess)
+                continue;
+
+            var zone = Zones.At(_store, location.Value.Position);
+            if (zone.IsSuccess && zone.Value == _campZone)
                 positions.Add(location.Value.Position);
         }
 

@@ -10,9 +10,17 @@ Projet Godot **4.8 .NET** qui héberge le moteur Libert : une session démarre a
 
 ## Première carte 2D
 
-La fenêtre affiche les zones créées par `Libert.World` (plaine 0..100, camp 10..40) et un habitant jouable. Déplacement au clavier : **ZQSD, WASD ou flèches**. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
+La fenêtre affiche les zones créées par `Libert.World` : la plaine 0..100, le camp 10..40 imbriqué, la rivière 90..96 sur 20..80, et les quatre bordures du monde. Déplacement au clavier : **ZQSD, WASD ou flèches**. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
 
 Première ouverture : l'éditeur construit la solution C# automatiquement (ou `Build → Build Solution`).
+
+### Bordures du monde
+
+Quatre zones de collision de deux unités d'épaisseur, enfants de la plaine, ferment la carte : `bord_nord`, `bord_sud`, `bord_ouest`, `bord_est`. Elles sont créées par le moteur (`Zones.Create` avec `blocksMovement`), pas par la vue : le déplacement du joueur comme l'errance des PNJ passent par `Zones.IsBlocked` et s'arrêtent donc sur les mêmes règles. Une zone est refusée avant l'entrée, jamais après, et le personnage n'occupe aucune partie d'une case interdite.
+
+Le contour bleu visible sur la carte est la couleur que l'hôte donne à toute zone de collision : la rivière et les bordures se lisent de la même façon. Deux unités suffisent pour que l'avatar, dessiné autour de son propre centre, reste à l'intérieur de la carte.
+
+Dans la salle 3D, seuls les PNJ dont la position relève du camp y sont projetés : les errants de la plaine restent invisibles plutôt que d'apparaître en boîtes vertes derrière les murs. Le cube du joueur, lui, est borné aux limites du camp par `RoomView`.
 
 ## Habillage 2D par les sprites CHAR-001
 

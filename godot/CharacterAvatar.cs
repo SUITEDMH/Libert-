@@ -32,10 +32,12 @@ public sealed class CharacterAvatar
     public const int WalkFrameCount = WorkshopSpriteSet.Columns - 1;
 
     // The figure inside a cell is not the whole cell: the workshop shows it
-    // through the window (24, 21, 144, 162). These anchors put the feet of
-    // the figure on the world point the engine stores, whatever the scale.
+    // through the window (24, 21, 144, 162), so its centre is at (96, 102).
+    // The avatar is anchored there rather than on the feet: with the world
+    // border two units thick, a centred figure stays inside the drawn map
+    // instead of poking above the top wall.
     private const float FigureCenterX = 96f;
-    private const float FigureFeetY = 183f;
+    private const float FigureCenterY = 102f;
     private const float FigureHeightCells = 162f;
     private const float ShadowAlpha = 0.34f;
     private const float TargetHeightPixels = 23f;
@@ -160,10 +162,10 @@ public sealed class CharacterAvatar
         SetCell(direction, 1 + frame);
     }
 
-    /// <summary>Places the feet of the figure on a point of the 2D map.</summary>
-    public void PlaceAt(Vector2 feetPoint)
-        => Root.Position = feetPoint
-            - new Vector2(FigureCenterX, FigureFeetY) * Root.Scale;
+    /// <summary>Centres the figure on a point of the 2D map.</summary>
+    public void PlaceAt(Vector2 mapPoint)
+        => Root.Position = mapPoint
+            - new Vector2(FigureCenterX, FigureCenterY) * Root.Scale;
 
     /// <summary>
     /// Maps a movement step to the workshop row order. World X grows east
