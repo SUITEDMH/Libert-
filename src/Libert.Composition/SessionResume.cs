@@ -60,17 +60,12 @@ public static class SessionResume
         // save a player would expect to find.
         var newest = listed.Value[0];
 
-        var loaded = await store.LoadAsync(newest.Id, cancellationToken)
+        // Reading a snapshot as a capture is the loader's job (SES-015), including
+        // its refusals: version, payload, mismatch. Asking it here means one place
+        // decides what a readable save is, instead of two that could drift.
+        var loader = new SqliteSessionLoader(store);
+        var capture = await loader.LoadLatestAsync(newest.SessionId, cancellationToken)
             .ConfigureAwait(false);
-        if (loaded.IsFailure)
-            return Refused(loaded.Error, newest);
-
-        if (loaded.Value is not { } snapshot)
-            return Refused(new Error("persistence.snapshot_vanished",
-                "The save was listed and then could not be read.", ErrorSeverity.Error),
-                newest);
-
-        var capture = SqliteSessionCaptureWriter.ReadCapture(snapshot);
         if (capture.IsFailure)
             return Refused(capture.Error, newest);
 

@@ -188,6 +188,16 @@ public partial class Main : Control
         AddChild(_player);
         _player.Hide();
 
+        // Before the first await: every continuation of the startup and of the
+        // saves must come back to this thread.
+        InstallMainThreadContext();
+
+        // The window closing asks us to save before leaving. Left on its default,
+        // the engine quits on the close request and the closing save would race an
+        // exiting process: the save gives up by itself in about five seconds, so
+        // the window can always be closed.
+        GetTree().AutoAcceptQuit = false;
+
         Log("hôte démarré");
         _ = InitializeAsync();
     }
@@ -255,6 +265,10 @@ public partial class Main : Control
 
     public override void _Process(double delta)
     {
+        // Continuations come first: a save that finished on a pool thread waits
+        // here to touch the scene.
+        PumpMainThreadContext();
+
         if (_session is null || _status is null || _store is null)
             return;
 

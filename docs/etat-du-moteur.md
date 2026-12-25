@@ -1,0 +1,100 @@
+# Où en est le moteur
+
+État relevé sur `feature/char001-sprites-committed`, au commit de ce document. Les
+chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
+
+## 1. Ce qui tourne, module par module
+
+| Module | Taille | Ce qu'il porte |
+|---|---|---|
+| `Libert.Core` | 800 lignes, 19 fichiers | Identifiants de contenu, entités et composants, résultats et erreurs, événements de domaine, temps simulé, contexte de thread principal |
+| `Libert.Simulation` | 3 104 lignes, 40 fichiers | Horloge, boucle, ordonnanceur, sessions (ouverture, arrêt, ticks, sauvegardes), aléatoire reproductible, store d'entités et sa capture |
+| `Libert.AI` | 1 003 lignes, 10 fichiers | Besoins, santé, errance, vieillissement, météo, incidents, intérêt et chargement à la demande |
+| `Libert.Characters` | 2 546 lignes, 41 fichiers | Identité, attributs vitaux, apparence, compétences, personnalité, lignée, familles, histoires de vie, métiers, recherche par nom |
+| `Libert.World` | 800 lignes, 13 fichiers | Positions abstraites, zones hiérarchisées, collisions, recherche par nom |
+| `Libert.Economy` | 313 lignes, 4 fichiers | Stocks et échanges |
+| `Libert.Content` | 1 373 lignes, 8 fichiers | Document de contenu versionné, catalogue et ses refus, éditeur, brouillon, vocabulaire français |
+| `Libert.Persistence` | 564 lignes, 4 fichiers | SQLite : schéma et migrations, sauvegardes, rétention |
+| `Libert.Composition` | 722 lignes, 5 fichiers | Le lien entre simulation et disque : codecs, payload de capture, écrivain, lecteur, décision de reprise |
+| `godot/` (hôte) | 2 900 lignes, 18 fichiers | Scène, HUD, carte, salle 3D, déplacement, apparence, éditeur de contenu, sauvegardes, reprise, hooks de test |
+| `tools/ContentEditor.Cli` | CLI | `validate`, `list`, `show`, `set-param`, `add-entry`, `remove-entry`, `set-date`, `repair` |
+
+## 2. Ce qui est prouvé, et comment
+
+1000 tests, tous verts en Release et en Debug, répartis ainsi :
+
+| Suite | Tests |
+|---|---|
+| `Libert.Simulation.Tests` | 249 |
+| `Libert.Content.Tests` | 169 |
+| `Libert.Robustness.Tests` | 140 |
+| `Libert.Characters.Tests` | 128 |
+| `Libert.Persistence.Tests` | 73 |
+| `Libert.Core.Tests` | 71 |
+| `Libert.Composition.Tests` | 60 |
+| `Libert.AI.Tests` | 49 |
+| `Libert.World.Tests` | 45 |
+| `Libert.Economy.Tests` | 16 |
+
+Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
+sauvegarde et de restauration (une restauration refusée ne laisse rien à moitié),
+arrêt brutal (base coupée, supprimée, remplacée par un dossier), rétention (une
+décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
+
+## 3. Ce qui n'est pas prouvé, et pourquoi
+
+- **Tout ce qui demande une fenêtre** : rendu de la carte, de la salle 3D, du panneau
+  de contenu, placement du personnage et de la pierre après une reprise. Il n'y a pas
+  de Godot dans le bac à sable. Ces chemins ne sont vérifiés que par le compilateur et
+  par les tests moteur ; c'est exactement ce que couvre
+  `docs/verification-windows.md`.
+- **La reprise sur une vraie partie** : décidée, branchée, et prouvable par
+  `--resume-test`, mais jamais exécutée contre un vrai moteur ici.
+- **Les performances** : mesurées dans ARCH-007 sur ce bac à sable uniquement.
+
+## 4. Dettes et limites connues, dites au lieu d'être cachées
+
+| Sujet | État |
+|---|---|
+| Fichiers au-dessus de 300 lignes | `Main.Bootstrap.cs` 498, `ContentEditorPanel.cs` 474, `SqliteSessionSnapshotStore.cs` 460, `Main.cs` 441, `ContentEditor.cs` 437, `WorkshopAppearance.cs` 385, `ContentEditorPanel.Create.cs` 374, `ContentCatalog.cs` 361, `SessionCapturePayload.cs` 345, `BackgroundTaskProbe.cs` 344. Aucun au-dessus de 500, ce qui reste la règle. |
+| La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
+| Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
+| `--resume-test` écrit dans la base du joueur | Une sauvegarde décisive par essai, jamais élaguée. La bonne correction est une base séparée pour le hook ; elle demande de pouvoir capturer une session sans passer par son écrivain. |
+| Plusieurs emplacements de sauvegarde | Hors périmètre, ARCH-004 §8. |
+| La touche de sauvegarde manuelle et l'état de la dernière sauvegarde dans le HUD | Décidés, pas encore faits. |
+
+## 5. Où en est la feuille de route
+
+- Phases 0 à 4 : faites.
+- Phase 5 : l'éditeur de contenu est fait (bibliothèque, CLI, panneau en jeu) ; les
+  sauvegardes ont gagné la cadence, la fermeture et la reprise ; restent les systèmes
+  sociaux avancés, les univers supplémentaires, et la restauration partielle par
+  zones.
+- Avant la fusion vers `main` : la validation Windows (`build`, `test`, jeu, panneau
+  photographié) et la fusion elle-même, que tu valides.
+
+## 6. La chasse aux bugs, première passe
+
+Trois choses trouvées en relisant ce qui vient d'être écrit, toutes corrigées :
+
+1. **Continuations hors du thread du moteur.** Le jeu attend des tâches terminées par
+   des threads du pool (une sauvegarde écrite en arrière-plan, l'ouverture de la
+   session). Sous Godot, sans contexte de synchronisation installé, ces continuations
+   reprennent sur le thread du pool, et le premier appel qui touche la scène est une
+   violation que le moteur signale par « caller thread can't call this function in
+   this node ». Corrigé : `MainThreadContext` (dans `Libert.Core`, testé) est installé
+   avant le premier `await` et pompé à chaque image.
+2. **La fermeture de fenêtre n'attendait pas la sauvegarde.** Godot accepte la
+   demande de fermeture par défaut et quitte : la sauvegarde de fermeture courait
+   contre la fin du processus. Corrigé : `AutoAcceptQuit = false`, la sauvegarde
+   donneuse d'ordre au bout de quelques secondes, donc la fenêtre se ferme toujours.
+3. **Duplication du chemin de lecture.** `SqliteSessionLoader` (SES-015) savait déjà
+   transformer une sauvegarde en capture, avec ses refus. La décision de reprise
+   refaisait ce chemin ; elle passe maintenant par le loader, un seul endroit décide
+   ce qu'une sauvegarde lisible est.
+
+Ce qui reste à fouiller, dans cet ordre : les transitions de la session sous
+charge (pause demandée pendant un tick, arrêt pendant une sauvegarde), les
+frontières du déplacement (bord de carte, case bloquante atteinte en diagonale), et
+les hooks de test eux-mêmes, qui manipulent un vrai monde et pourraient le laisser
+dans un état faux sans le dire.

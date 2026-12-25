@@ -50,7 +50,10 @@ public partial class Main
             Log($"échec du démarrage : {exception}");
             GD.PrintErr($"[Libert] échec du démarrage : {exception}");
             _session = null;
-            _status!.Text = $"Échec du démarrage :\n{exception.Message}";
+            if (_status is not null)
+                _status.Text = $"Échec du démarrage :\n{exception.Message}";
+            else
+                GD.PrintErr($"[Libert] échec du démarrage avant le statut : {exception.Message}");
         }
     }
 
