@@ -124,8 +124,6 @@ public partial class Main
                 Log("hook de test : capture du panneau de contenu");
             }
         }
-
-        LoadContentCatalog();
     }
     /// <summary>The log subscriptions and the climate entity the world starts with.</summary>
     /// <summary>

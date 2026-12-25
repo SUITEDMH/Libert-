@@ -126,8 +126,8 @@ public sealed partial class SessionCoordinator
         }
 
         // ARCH-005 §6: a system may ask for a pause during a tick, for example
-        // on a grave event. The request is honoured here — once the tick has
-        // ended and only on its success path — so no later tick starts and the
+        // on a grave event. The request is honoured here, once the tick has
+        // ended and only on its success path, so no later tick starts and the
         // pending time stays. A system that already paused through PauseAsync
         // leaves the state alone: the transition would be refused.
         if (_state == SessionState.Running
