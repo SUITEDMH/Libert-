@@ -80,4 +80,75 @@ public partial class Main
         AddChild(_contentPanel);
         return _contentPanel;
     }
+
+    /// <summary>
+    /// The two editor hooks, run from _Process. They live here with the rest
+    /// of the panel wiring rather than in the middle of the frame logic.
+    /// </summary>
+    private void RunEditorHooks()
+    {
+        // --editor-shot: the panel opened on a copy, then the engine
+        // photographs its own window, so the rendering can be looked at
+        // without describing it.
+        if (_editorShot && _frameCount == 30)
+            OpenEditorForShot();
+
+        if (_editorShot && _frameCount == 60)
+            SaveEditorShot();
+
+        // --editor-test: a copy of the document, one staged value,
+        // one save through the real rules: the proof runs on the
+        // same path a click on Enregistrer takes, minus the repo.
+        if (_editorTest && _frameCount == 30)
+        {
+            var source = ProjectSettings.GlobalizePath(
+                "res://content/prehistoire.json");
+            var copy = ProjectSettings.GlobalizePath(
+                "user://editor-test.json");
+            try
+            {
+                File.Copy(source, copy, overwrite: true);
+            }
+            catch (Exception exception)
+            {
+                Log($"éditeur : copie impossible : {exception.Message}");
+            }
+
+            _contentPanel = new ContentEditorPanel(copy);
+            AddChild(_contentPanel);
+            if (_contentPanel.Refresh())
+            {
+                _contentPanel.Show();
+                Log($"éditeur : ouvert sur la copie,"
+                    + $" {_contentPanel.EntryCount} entrées");
+            }
+            else
+            {
+                Log("éditeur : ouverture impossible");
+            }
+        }
+
+        if (_editorTest && _frameCount == 45
+            && _contentPanel is not null)
+        {
+            var staged = _contentPanel.StageValue(
+                "prehistoire.era.base", "wander_speed_per_second", "9");
+            Log($"éditeur : valeur9 épinglée = {staged}");
+        }
+
+        if (_editorTest && _frameCount == 60
+            && _contentPanel is not null)
+        {
+            var saved = _contentPanel.ApplyChanges();
+            Log(saved.IsSuccess
+                ? "éditeur : copie écrite avec les règles"
+                : $"éditeur : refus {saved.Error?.Code}"
+                    + $" - {saved.Error?.Message}");
+            var copy = ProjectSettings.GlobalizePath(
+                "user://editor-test.json");
+            var onDisk = File.Exists(copy)
+                && File.ReadAllText(copy).Contains("\"value\": 9");
+            Log($"éditeur : valeur9 sur le disque = {onDisk}");
+        }
+    }
 }
