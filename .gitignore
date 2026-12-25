@@ -25,8 +25,12 @@ saves/
 *.sqlite-shm
 *.sqlite-wal
 
-# CHAR-001 generated sprites (regenerate with tools/extract_char001.py)
-assets/characters/CHAR-001/sprites/
+# CHAR-001 sprites are committed on purpose: a clone must run without any
+# generation step. Regenerate them, never hand-edit them:
+#   python3 tools/extract_char001.py --html <atelier>.html \
+#       --out assets/characters/CHAR-001
+# The manifest (donnees.json) carries the SHA-256 of every file, and
+# tests/Libert.Characters.Tests/Char001AssetsTests.cs checks the pair.
 
 # IDE and OS
 .idea/

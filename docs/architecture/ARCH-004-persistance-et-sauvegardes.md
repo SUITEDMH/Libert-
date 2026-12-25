@@ -28,7 +28,7 @@ Libert.Persistence  -> Microsoft.Data.Sqlite
     ↑
 Libert.Simulation   (codecs de capture, sans dépendance SQLite)
     ↑
-Libert.Composition -> Simulation, Persistence
+Libert.Composition -> Simulation, Persistence, AI, Characters, World, Economy
     ↑
 Libert.Composition.Tests
 ```
@@ -37,6 +37,7 @@ Libert.Composition.Tests
 - `Libert.Persistence` référence Core et implémenté l'adaptateur SQLite ; aucune règle métier n'y vit.
 - `Libert.Simulation` ne dépend pas de Persistence.
 - Le point de composition (`Libert.Composition`, repris plus tard par Godot) implémente `ISessionCaptureWriter` de Simulation et transmet les instantanés au store. C'est le premier projet à connaître les deux bibliothèques ; il ne doit pas devenir un emplacement pour les règles métier.
+- `Libert.Composition` référence aussi les modules de contenu, et seulement pour `SessionCodecs` : le registre de codecs est la clôture du format de sauvegarde, il doit nommer tous les composants que les modules savent écrire. Aucune règle de jeu ne remonte par ces références ; un module qui ajoute un composant ajoute son codec dans `SessionCodecs`, et le test de couverture échoue tant que ce n'est pas fait.
 
 ## 3. Modèle d'instantané
 
@@ -54,6 +55,8 @@ Un `SessionSnapshot` contient au minimum :
 | GameVersion | texte non vide (refus vide : `persistence.invalid_game_version`) ; version du jeu qui a écrit la sauvegarde ; valeur par défaut documentée `unknown` pour les prototypes |
 | UniverseContext | texte ou null ; contexte d'univers et d'époque, null tant qu'il n'est pas défini (Phase 4) |
 | IntegrityStatus | `complete` (écriture), `legacy` (lignes migrées par les schémas 1 → 3 et 2 → 3) ou `unknown` ; une valeur inconnue est refusée à la lecture (`persistence.unknown_integrity_status`) |
+
+Le payload porte aussi, pour chaque système capturé, son cycle de vie (`active`, `disabled` ou `faulted`) : une session sauvegardée pendant qu'un module était en panne se restaure avec ce module hors service, au lieu de le faire revivre sans que le joueur l'ait demandé. Le champ est optionnel en lecture, donc une sauvegarde écrite avant lui reste lisible et vaut « rien à dire sur le cycle de vie ». Un cycle de vie qu'une session en cours ne peut pas avoir entre deux ticks (`stopped`, `initializing`, etc.) est refusé (`composition.invalid_capture_payload`).
 
 Le payload est produit par la chaîne de capture (§5) ; il ne contient ni type SQLite ni référence Godot. Le format initial vaut 1 ; une version inconnue est refusée, aucune conversion implicite. Un contenu qui n'est pas un objet JSON valide est refusé à l'écriture et à la lecture.
 

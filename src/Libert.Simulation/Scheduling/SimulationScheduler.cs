@@ -88,7 +88,12 @@ public sealed class SimulationScheduler
                 system.Descriptor.ContractVersion,
                 State: null,
                 _nextDue.TryGetValue(id, out var due) ? due : null,
-                _handledUntil.TryGetValue(id, out var handled) ? handled : null);
+                _handledUntil.TryGetValue(id, out var handled) ? handled : null)
+            {
+                // The lifecycle is part of the save: a system that was out of
+                // service must not restart alive.
+                Lifecycle = _states[id]
+            };
 
             if (system is IDeferredStatefulSimulationSystem deferred)
             {
@@ -179,6 +184,14 @@ public sealed class SimulationScheduler
                 return Result.Failure(new Error("scheduler.restore_invalid_capture",
                     $"The captured state of '{entry.SystemId}' is invalid.",
                     ErrorSeverity.Error));
+            if (entry.Lifecycle is { } lifecycle
+                && lifecycle is not (SystemLifecycleState.Active
+                    or SystemLifecycleState.Disabled
+                    or SystemLifecycleState.Faulted))
+                return Result.Failure(new Error("scheduler.restore_invalid_capture",
+                    $"System '{entry.SystemId}' was saved in the lifecycle " +
+                    $"'{lifecycle}', which a running session cannot be in between two ticks.",
+                    ErrorSeverity.Error));
             if (!_systems.ContainsKey(entry.SystemId))
                 return Result.Failure(new Error("scheduler.restore_unknown_system",
                     $"The capture contains system '{entry.SystemId}', which is not registered.",
@@ -227,8 +240,48 @@ public sealed class SimulationScheduler
                         ErrorSeverity.Error));
         }
 
+        // A system that was out of service when the save was written stays out
+        // of service: the player must not find a module alive again after
+        // reopening the game, and the tick must not call it.
+        foreach (var system in _started)
+        {
+            var id = system.Descriptor.Id;
+            if (capturedById[id].Lifecycle is not { } lifecycle
+                || lifecycle == SystemLifecycleState.Active)
+                continue;
+
+            RestoreOutOfService(system, lifecycle);
+        }
+
         _restored = true;
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Puts a restored system back in the state the save described, keeping the
+    /// reason recorded on this run when its initialization already failed here:
+    /// that reason is more accurate than the one from the save.
+    /// </summary>
+    private void RestoreOutOfService(
+        ISimulationSystem system, SystemLifecycleState lifecycle)
+    {
+        var id = system.Descriptor.Id;
+        var reason = lifecycle == SystemLifecycleState.Faulted
+            ? new Error("scheduler.restored_faulted",
+                $"System '{id}' was faulted when the session was saved and stays out of service.",
+                system.Descriptor.IsCritical ? ErrorSeverity.Critical : ErrorSeverity.Error)
+            : new Error("scheduler.restored_disabled",
+                $"System '{id}' was disabled when the session was saved and stays out of service.",
+                ErrorSeverity.Error);
+
+        if (_states[id] == SystemLifecycleState.Active)
+        {
+            PutOutOfService(id, lifecycle, reason);
+            return;
+        }
+
+        if (!_failures.ContainsKey(id))
+            _failures = _failures.Add(id, reason);
     }
 
     public Result Register(ISimulationSystem system)

@@ -7,5 +7,11 @@
     <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
     <ProjectReference Include="../Libert.Simulation/Libert.Simulation.csproj" />
     <ProjectReference Include="../Libert.Persistence/Libert.Persistence.csproj" />
+    <!-- The composition root is the only project allowed to know every module:
+         it is where the save format is closed (see SessionCodecs). -->
+    <ProjectReference Include="../Libert.AI/Libert.AI.csproj" />
+    <ProjectReference Include="../Libert.Characters/Libert.Characters.csproj" />
+    <ProjectReference Include="../Libert.Economy/Libert.Economy.csproj" />
+    <ProjectReference Include="../Libert.World/Libert.World.csproj" />
   </ItemGroup>
 </Project>
