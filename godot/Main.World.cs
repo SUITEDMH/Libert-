@@ -27,6 +27,24 @@ public partial class Main
     /// at (30, 30) in the camp, drawn as a square on the map. Creation
     /// failures stop the startup like every other world fixture.
     /// </summary>
+    /// <summary>
+    /// The stone's square, at the place the store says. Split from the creation so
+    /// a resumed world draws the object it restored, wherever it was left.
+    /// </summary>
+    private void AddStoneVisual(WorldPosition position)
+    {
+        _stoneVisual = new ColorRect
+        {
+            Size = new Vector2(12, 12),
+            Color = _stoneColor,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = MapOrigin
+                + new Vector2(position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
+                - new Vector2(6, 6)
+        };
+        AddChild(_stoneVisual);
+    }
+
     private void SpawnStone()
     {
         if (_store is null)
@@ -47,20 +65,136 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Placement de la pierre impossible : {placed.Error?.Code} - {placed.Error?.Message}");
 
-        _stoneVisual = new ColorRect
-        {
-            Size = new Vector2(12, 12),
-            Color = _stoneColor,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Position = MapOrigin
-                + new Vector2(30 * PixelsPerUnit, 30 * PixelsPerUnit)
-                - new Vector2(6, 6)
-        };
-        AddChild(_stoneVisual);
+        AddStoneVisual(new WorldPosition(30, 30));
         Log($"objet du camp posé : {_stoneLabel} à (30, 30)"
             + $" (définition {stoneInfo.Value.DefinitionId}"
             + $" v{stoneInfo.Value.DefinitionVersion})");
     }
+    /// <summary>
+    /// A berry bush of the camp: a resource node the player can gather, three units
+    /// to start with, gone from the ground once it is picked clean. The item comes
+    /// from the content document, so the ground yields what the era says it yields.
+    /// </summary>
+    private void SpawnBush()
+    {
+        var store = RequireStore();
+        if (_catalog is null)
+            throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        if (FruitId is not { } fruit)
+        {
+            Log("buisson : aucun fruit dans le catalogue, rien à récolter");
+            return;
+        }
+
+
+        var created = store.Create(fruit, _catalog.Version);
+        if (!created.IsSuccess)
+            throw new InvalidOperationException(
+                $"Création du buisson impossible : {created.Error?.Code}");
+
+        // Three nodes, not one: two in the camp and one out on the plain, so the
+        // ground has more than a single thing to find.
+        var spots = new (long X, long Y, int Units)[]
+        {
+            (35, 12, BushUnits), (16, 33, BushUnits), (70, 45, BushUnits)
+        };
+        foreach (var (x, y, units) in spots)
+        {
+            var node = store.Create(fruit, _catalog.Version);
+            if (!node.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création d'un buisson impossible : {node.Error?.Code}");
+
+            var position = new WorldPosition(x, y);
+            if (!store.Set(node.Value, new Location(position)).IsSuccess
+                || !store.Set(node.Value,
+                    new ResourceNode(fruit, units, BushUnits)).IsSuccess)
+                throw new InvalidOperationException("Équipement d'un buisson impossible");
+
+            _bushes.Add(node.Value);
+            AddBushVisual(node.Value, position);
+            Log($"buisson posé à ({x}, {y}) : {units} fruits, capacité {BushUnits}");
+        }
+    }
+
+    private void AddBushVisual(EntityId id, WorldPosition position)
+    {
+        var visual = new ColorRect
+        {
+            Size = new Vector2(12, 12),
+            Color = new Color(0.35f, 0.6f, 0.25f, 1f),
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = MapOrigin
+                + new Vector2(position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
+                - new Vector2(6, 6)
+        };
+        AddChild(visual);
+        _bushVisuals[id] = visual;
+    }
+
+    /// <summary>The closest node a hand can reach, or null when the ground is empty there.</summary>
+    private EntityId? NearestNode()
+    {
+        if (_store is null)
+            return null;
+
+        var position = EffectivePlayerPosition();
+        EntityId? best = null;
+        var bestDistance = long.MaxValue;
+        foreach (var id in _store.With<ResourceNode>())
+        {
+            var location = _store.Get<Location>(id);
+            if (location.IsFailure || !IsWithinReach(position, location.Value.Position))
+                continue;
+            var distance = Math.Max(
+                Math.Abs(position.X - location.Value.Position.X),
+                Math.Abs(position.Y - location.Value.Position.Y));
+            if (distance < bestDistance)
+            {
+                best = id;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Gathering: the closest node within reach, one unit per press. The engine does
+    /// the two writes as one gesture, so the ground never empties for nothing.
+    /// </summary>
+    private bool TryHarvest()
+    {
+        if (_store is null || NearestNode() is not { } handler)
+            return false;
+
+        var _bush = handler;
+        var gathered = Harvesting.Take(_store, _habitant, _bush);
+        if (gathered.IsFailure)
+        {
+            SetNotice($"Rien à récolter : {gathered.Error?.Code}");
+            Log($"récolte refusée : {gathered.Error?.Code} - {gathered.Error?.Message}");
+            return true;
+        }
+
+        var left = Harvesting.Remaining(_store, _bush);
+        var stock = Stocks.Quantity(_store, _habitant, gathered.Value);
+        Log($"récolte : {gathered.Value.Value}, {left} restant(s) sur le buisson,"
+            + $" réserve {stock.Value}");
+        SetNotice(left == 0
+            ? "Buisson vide : il disparaît."
+            : $"Récolté. Il reste {left} sur le buisson.");
+
+        if (left == 0)
+        {
+            if (_bushVisuals.Remove(_bush, out var visual))
+                visual.QueueFree();
+            _bushes.Remove(_bush);
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// E: pick the stone up when it is close, or drop it where the player
     /// stands. Every attempt writes the Location component, so both views
@@ -68,7 +202,14 @@ public partial class Main
     /// </summary>
     private void TryInteract()
     {
-        if (_store is null || _stone == default)
+        if (_store is null)
+            return;
+
+        // A node within reach is gathered first: the ground is what the hand finds.
+        if (TryHarvest())
+            return;
+
+        if (_stone == default)
             return;
 
         var playerPosition = EffectivePlayerPosition();
@@ -128,6 +269,25 @@ public partial class Main
     /// other session; the player never carries a Walker, so the system leaves
     /// the keyboard-controlled inhabitant alone.
     /// </summary>
+    /// <summary>
+    /// One green square for one wandering entity. Split from the creation so the
+    /// resume can draw the inhabitants it restored without creating any.
+    /// </summary>
+    private void AddNpcVisual(EntityId id, WorldPosition position)
+    {
+        var visual = new ColorRect
+        {
+            Size = new Vector2(12, 12),
+            Color = new Color(0.45f, 0.85f, 0.55f, 1f),
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = MapOrigin + new Vector2(
+                position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
+                - new Vector2(6, 6)
+        };
+        AddChild(visual);
+        _npcs.Add((id, visual));
+    }
+
     private void SpawnNpcs()
     {
         if (_store is null)
@@ -154,16 +314,7 @@ public partial class Main
                     CarryUnitTicks: 0)).IsSuccess)
                 throw new InvalidOperationException("Équipement d'un PNJ impossible");
 
-            var visual = new ColorRect
-            {
-                Size = new Vector2(12, 12),
-                Color = new Color(0.45f, 0.85f, 0.55f, 1f),
-                MouseFilter = MouseFilterEnum.Ignore,
-                Position = MapOrigin + new Vector2(
-                    x * PixelsPerUnit, y * PixelsPerUnit) - new Vector2(6, 6)
-            };
-            AddChild(visual);
-            _npcs.Add((id, visual));
+            AddNpcVisual(id, position);
         }
 
         Log($"{spots.Length} PNJ en errance ajoutés");
@@ -227,6 +378,31 @@ public partial class Main
             return;
 
         var reconciled = _room.GetWorldPosition();
+
+        // The room hands back a position taken while it ran. It must pass the same
+        // rule as a step: the camp is free today, so this never fires, and that is
+        // exactly why it has to be here, where a wider room would not break it
+        // silently.
+        var free = Steps.IsCellFree(_store, reconciled);
+        var stoneHere = _store.Get<Location>(_stone);
+        var takenByStone = !_carried && _stone != default && stoneHere.IsSuccess
+            && stoneHere.Value.Position == reconciled;
+        if (free.IsFailure || !free.Value || takenByStone)
+        {
+            var why = free.IsFailure ? free.Error?.Code
+                : takenByStone ? "pierre au sol"
+                : "collision";
+            SetNotice("Sortie de la salle refusée : impossible de reprendre cette position.");
+            Log($"retour vers 2D : position réconciliée ({reconciled.X}, {reconciled.Y})"
+                + $" refusée ({why}), la position 2D est conservée");
+            _room.QueueFree();
+            _room = null;
+            Show2D();
+            _moveFraction = Vector2.Zero;
+            UpdatePlayerVisual();
+            return;
+        }
+
         var stored = _store.Set(_habitant, new Location(reconciled));
         if (stored.IsSuccess)
         {
@@ -271,12 +447,17 @@ public partial class Main
         {
             _testEntered = true;
             TryEnterRoom();
+            _hooks.Check(_room is not null, "la salle 3D doit s'ouvrir au tick demandé");
+            Log($"transition : entrée tentée au tick {tick}, salle ouverte = {_room is not null}");
         }
 
         if (_testExitAtTick is { } exitAt && !_testExited && tick >= exitAt)
         {
             _testExited = true;
             ExitRoom();
+            _hooks.Check(_room is null, "la salle doit se fermer au tick demandé");
+            Log($"transition : {_hooks.Summary()}");
+            GetTree().Quit(_hooks.Passed ? 0 : 1);
         }
 
         // --activity-test: walk the whole loop through the same methods the
@@ -298,7 +479,18 @@ public partial class Main
             else
                 TryInteract();
             _activityStep++;
+
+            // The sequence is: pick up, enter the room, drop, pick up again. Each
+            // step is checked for the carrying state it must leave behind.
+            var expectedCarried = _activityStep is 1 or 2 or 4;
+            _hooks.Check(_carried == expectedCarried,
+                $"activité étape {_activityStep} : portée = {_carried},"
+                + $" attendu {expectedCarried}");
+            if (_activityStep == 4)
+                Log($"activité : {_hooks.Summary()}");
             DumpStone($"activité étape {_activityStep}");
+            if (_activityStep == 4)
+                GetTree().Quit(_hooks.Passed ? 0 : 1);
         }
 
         // --collision-test: the step into the water and the step onto the
@@ -316,5 +508,25 @@ public partial class Main
         // to the host's own subscriber.
         if (_eventsTest)
             RunEventsTest(tick);
+
+        // --world-test: the terrain of each zone, a node gathered dry, and a node
+        // left alone that fills up again.
+        if (_worldTest)
+            RunWorldTest(tick);
+    }
+
+    /// <summary>Creates the climate only for a new world.</summary>
+    private void CreateInitialClimate()
+    {
+        var store = RequireStore();
+        var climate = store.Create();
+        if (!climate.IsSuccess)
+            throw new InvalidOperationException(
+                $"Création du climat impossible : {climate.Error?.Code}");
+        _climate = climate.Value;
+        if (!store.Set(_climate,
+                new Climate(Season.Spring, WeatherKind.Clear)).IsSuccess)
+            throw new InvalidOperationException("Initialisation du climat impossible");
+        Log($"saison initiale : {SeasonLabel(Season.Spring)}");
     }
 }

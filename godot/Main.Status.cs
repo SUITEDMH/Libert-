@@ -37,9 +37,12 @@ public partial class Main
                 + $" (visibles : {_visibleNpcs})"
             + $"\n{JobLine()} - {StockLineText()}"
             + $"\n{ClimateLine()}"
+            + $"\nOrigine : {ResumeSummary}"
+            + $"\n{SaveLine()}"
             + "\nDéplacement : ZQSD / WASD / flèches"
             + " - P : changer la tenue"
             + " - C : contenu"
+            + " - F5 : sauvegarder"
             + (InteractionHint() is { } interaction
                 ? $" - {interaction}"
                 : string.Empty)
@@ -166,7 +169,14 @@ public partial class Main
     /// enough to interact with.</summary>
     private string? InteractionHint()
     {
-        if (_store is null || _stone == default)
+        if (_store is null)
+            return null;
+
+        // What the hand finds first is what the key does: the ground before the stone.
+        if (NearestNode() is not null)
+            return "E : récolter des fruits";
+
+        if (_stone == default)
             return null;
         if (_carried)
             return $"E : déposer {_stoneLabel}";

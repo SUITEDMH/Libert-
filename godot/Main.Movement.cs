@@ -84,11 +84,23 @@ public partial class Main
             * (PlayerSpeedUnitsPerSecond * (float)delta);
 
         var position = location.Value.Position;
-        var next = new WorldPosition(
-            ClampWorld(position.X + (long)Math.Truncate(_moveFraction.X)),
-            ClampWorld(position.Y + (long)Math.Truncate(_moveFraction.Y)));
-        _moveFraction.X -= (float)Math.Truncate(_moveFraction.X);
-        _moveFraction.Y -= (float)Math.Truncate(_moveFraction.Y);
+        var wantedX = position.X + (long)Math.Truncate(_moveFraction.X);
+        var wantedY = position.Y + (long)Math.Truncate(_moveFraction.Y);
+
+        // One cell at most, whatever the frame took: a slow frame used to compute an
+        // arrival several cells away and skip the cells in between, walls included.
+        var next = Steps.OneStepTowards(position, wantedX, wantedY);
+        next = new WorldPosition(ClampWorld(next.X), ClampWorld(next.Y));
+        if (next == position)
+        {
+            _moveFraction = Vector2.Zero;
+            UpdatePlayerVisual();
+            return;
+        }
+
+        // The fraction is spent one cell at a time, so the pace stays the same.
+        _moveFraction.X -= Math.Sign(next.X - position.X);
+        _moveFraction.Y -= Math.Sign(next.Y - position.Y);
         if (next == position)
         {
             UpdatePlayerVisual();
@@ -106,33 +118,31 @@ public partial class Main
         if (_store is null)
             return false;
 
-        var blocked = Zones.IsBlocked(_store, next);
-        if (blocked.IsFailure || blocked.Value)
+        var step = PlayerSteps.TryStep(
+            _store, _habitant, _stone == default ? (EntityId?)null : _stone, _carried, next);
+        if (step.IsFailure)
         {
-            SetNotice("Impossible d'y entrer.");
-            LogRefusal(next, "déplacement refusé : collision sur");
+            LogRefusal(next, $"déplacement refusé ({step.Error?.Code}) sur");
             return false;
         }
 
-        if (!_carried && _stone != default)
+        switch (step.Value)
         {
-            var stone = _store.Get<Location>(_stone);
-            if (stone.IsSuccess && stone.Value.Position == next)
-            {
+            case PlayerStepStatus.Moved:
+                _lastRefusedCell = NoCell;
+                UpdatePlayerVisual();
+                return true;
+            case PlayerStepStatus.Collision:
+                SetNotice("Impossible d'y entrer.");
+                LogRefusal(next, "déplacement refusé : collision sur");
+                return false;
+            case PlayerStepStatus.StoneBlocked:
                 SetNotice("La pierre bloque le passage.");
                 LogRefusal(next, "déplacement refusé : obstacle sur");
                 return false;
-            }
+            default:
+                return false;
         }
-
-        if (_store.Set(_habitant, new Location(next)).IsSuccess)
-        {
-            _lastRefusedCell = NoCell;
-            UpdatePlayerVisual();
-            return true;
-        }
-
-        return false;
     }
     /// <summary>
     /// Records one refusal line per refused cell, not one per frame. Holding

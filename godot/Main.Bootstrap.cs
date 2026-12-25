@@ -30,13 +30,21 @@ public partial class Main
             ReadTestHooks();
             LoadContentCatalog();
             BuildStore();
-            BuildEventLog();
             await OpenSavesAsync();
+            await DecideResumeAsync();
+            BuildEventLog();
+            if (RestorableCapture() is null)
+                CreateInitialClimate();
             await BuildSessionAsync();
-            CreateInhabitant();
-            BuildWorldZones();
-            PlaceAndDress();
+            if (!_restored)
+            {
+                CreateInhabitant();
+                BuildWorldZones();
+                PlaceAndDress();
+            }
+
             PresentWorld();
+            AnnounceResume();
             Log($"session {RequireSession().Id} initialisée - tick 0");
         }
         catch (Exception exception)
@@ -44,7 +52,10 @@ public partial class Main
             Log($"échec du démarrage : {exception}");
             GD.PrintErr($"[Libert] échec du démarrage : {exception}");
             _session = null;
-            _status!.Text = $"Échec du démarrage :\n{exception.Message}";
+            if (_status is not null)
+                _status.Text = $"Échec du démarrage :\n{exception.Message}";
+            else
+                GD.PrintErr($"[Libert] échec du démarrage avant le statut : {exception.Message}");
         }
     }
 
@@ -107,6 +118,21 @@ public partial class Main
                 _editorTest = true;
                 Log("hook de test : éditeur de contenu");
             }
+            else if (argument == "--resume-test")
+            {
+                _resumeTest = true;
+                Log("hook de test : reprise après sauvegarde");
+            }
+            else if (argument == "--world-test")
+            {
+                _worldTest = true;
+                Log("hook de test : terrain et gisements");
+            }
+            else if (argument == "--new-game")
+            {
+                _newGame = true;
+                Log("hook de test : partie neuve, sauvegarde ignorée");
+            }
             else if (argument == "--no-saves")
             {
                 _noSaves = true;
@@ -119,7 +145,7 @@ public partial class Main
             }
         }
     }
-    /// <summary>The log subscriptions and the climate entity the world starts with.</summary>
+    /// <summary>Subscribes the host log to the domain events.</summary>
     /// <summary>
     /// The store, once the startup has built it. Each step asks for it instead of
     /// reading the field, so the compiler sees what the order of the calls
@@ -142,11 +168,14 @@ public partial class Main
 
     private void BuildEventLog()
     {
-        var store = RequireStore();
         _events = new DomainEventDispatcher();
         _eventSubscriptions.Add(_events.Subscribe<CharacterBorn>(
             "host.log", 0,
-            born => Log($"naissance : {born.Name}")));
+                born =>
+                {
+                    Log($"naissance : {born.Name}");
+                    _heardBirth = true;
+                }));
         _eventSubscriptions.Add(_events.Subscribe<CharacterDied>(
             "host.log", 0,
             died => Log($"décès : {died.Name} à {died.AgeYears} ans")));
@@ -163,28 +192,18 @@ public partial class Main
                     + $" {struck.Magnitude} points");
                 SetNotice("Une tempête vous frappe !");
             }));
-
-        var climate = store.Create();
-        if (!climate.IsSuccess)
-            throw new InvalidOperationException(
-                $"Création du climat impossible : {climate.Error?.Code}");
-        _climate = climate.Value;
-        if (!store.Set(_climate,
-                new Climate(Season.Spring, WeatherKind.Clear)).IsSuccess)
-            throw new InvalidOperationException("Initialisation du climat impossible");
-        Log($"saison initiale : {SeasonLabel(Season.Spring)}");
     }
     /// <summary>The scheduler, the systems the era declares, and the session they run in.</summary>
-    private async Task BuildSessionAsync()
+    /// <summary>
+    /// One scheduler with the systems the era declares, on the given store. The
+    /// startup builds one, and the resume hook builds a second one on a fresh
+    /// store, so the hook proves the real composition and not a copy of it.
+    /// </summary>
+    private SimulationScheduler BuildScheduler(
+        EntityStore store, ComponentCodecRegistry codecs,
+        SimulationRandomness randomness, EntityId? inhabitant)
     {
-        var store = RequireStore();
-        // One list, owned by the composition root: it holds every codec the
-        // modules ship, because the store refuses to capture a component it
-        // cannot encode and takes the whole save with it.
-        var codecs = SessionCodecs.Build();
-
         var scheduler = new SimulationScheduler();
-        var randomness = new SimulationRandomness();
         if (!scheduler.Register(new EntityStoreSystem(store, codecs)).IsSuccess)
             throw new InvalidOperationException(
                 "Enregistrement du système de capture impossible");
@@ -202,7 +221,7 @@ public partial class Main
                 case "ai.wander":
                     registered = scheduler.Register(
                         new WanderSystem(store, randomness,
-                            _habitant, _simulationRadius));
+                            inhabitant ?? default, _simulationRadius));
                     break;
                 case "ai.aging":
                     registered = scheduler.Register(
@@ -218,6 +237,9 @@ public partial class Main
                         new IncidentSystem(store, randomness, _events,
                             _stormIncidentChance));
                     break;
+                case "world.regrowth":
+                    registered = scheduler.Register(new RegrowthSystem(store));
+                    break;
                 default:
                     throw new InvalidOperationException(
                         $"Système inconnu dans l'ère préhistoire : {systemId}");
@@ -229,13 +251,40 @@ public partial class Main
                     + registered.Error?.Code);
         }
 
-        _session = new SessionCoordinator(SessionId.New(), scheduler,
+        return scheduler;
+    }
+
+    private async Task BuildSessionAsync()
+    {
+        var store = RequireStore();
+        // One list, owned by the composition root: it holds every codec the
+        // modules ship, because the store refuses to capture a component it
+        // cannot encode and takes the whole save with it.
+        var codecs = SessionCodecs.Build();
+        var randomness = new SimulationRandomness();
+        var scheduler = BuildScheduler(store, codecs, randomness, _habitant);
+
+        var capture = RestorableCapture();
+        _session = new SessionCoordinator(capture?.SessionId ?? SessionId.New(), scheduler,
             randomness: randomness, saveOptions: SaveOptions());
-        Log("initialisation de la session…");
-        var initialized = await _session.InitializeAsync();
-        if (!initialized.IsSuccess)
+
+        if (capture is null)
+        {
+            Log("initialisation de la session…");
+            var initialized = await _session.InitializeAsync();
+            if (!initialized.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Initialisation impossible : {initialized.Error?.Code} - {initialized.Error?.Message}");
+            return;
+        }
+
+        Log($"reprise de la session {capture.SessionId}…");
+        var restored = await _session.InitializeRestoredAsync(capture);
+        if (!restored.IsSuccess)
             throw new InvalidOperationException(
-                $"Initialisation impossible : {initialized.Error?.Code} - {initialized.Error?.Message}");
+                $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
+        _restored = true;
+        _resumeSummary = "partie reprise";
     }
     /// <summary>The player character: created and given needs, before it is placed.</summary>
     private void CreateInhabitant()
@@ -259,12 +308,15 @@ public partial class Main
         // First map: one plain and a camp nested inside it. Zones are
         // engine entities, created through Libert.World, not hard-coded
         // rectangles in the view.
-        var plain = Zones.Create(store, "plaine", new ZoneBounds(WorldMin, WorldMin, WorldMax, WorldMax));
+        var plain = Zones.Create(store, "plaine",
+            new ZoneBounds(WorldMin, WorldMin, WorldMax, WorldMax),
+            terrain: TerrainKind.Plain);
         if (!plain.IsSuccess)
             throw new InvalidOperationException(
                 $"Création de la zone impossible : {plain.Error?.Code} - {plain.Error?.Message}");
         _campBounds = new ZoneBounds(10, 10, 40, 40);
-        var camp = Zones.Create(store, "camp", _campBounds, plain.Value);
+        var camp = Zones.Create(store, "camp", _campBounds, plain.Value,
+            terrain: TerrainKind.Camp);
         if (!camp.IsSuccess)
             throw new InvalidOperationException(
                 $"Création du camp impossible : {camp.Error?.Code} - {camp.Error?.Message}");
@@ -274,7 +326,7 @@ public partial class Main
         // steps into it, neither the player nor the wandering NPCs.
         var water = Zones.Create(store, "eau",
             new ZoneBounds(90, 20, 96, 80), plain.Value,
-            blocksMovement: true);
+            blocksMovement: true, terrain: TerrainKind.Water);
         if (!water.IsSuccess)
             throw new InvalidOperationException(
                 $"Création de la zone d'eau impossible : {water.Error?.Code} - {water.Error?.Message}");
@@ -304,7 +356,7 @@ public partial class Main
         foreach (var (name, bounds) in borders)
         {
             var border = Zones.Create(store, name, bounds, plain.Value,
-                blocksMovement: true);
+                blocksMovement: true, terrain: TerrainKind.Rock);
             if (!border.IsSuccess)
                 throw new InvalidOperationException(
                     $"Création de la bordure impossible ({name}) : "
@@ -330,8 +382,16 @@ public partial class Main
     private void PresentWorld()
     {
         DrawMap();
-        SpawnNpcs();
-        SpawnStone();
+        if (_restored)
+        {
+            AdoptRestoredWorld();
+        }
+        else
+        {
+            SpawnNpcs();
+            SpawnStone();
+            SpawnBush();
+        }
 
         // Zone overlays and NPC squares were added after the player:
         // keep the player on top of them.
@@ -343,7 +403,10 @@ public partial class Main
 
         ShowPlayer();
         ApplyPlayerAppearance();
-        LoadWorkshopAppearance();
+        if (_restored)
+            BuildAvatar();
+        else
+            LoadWorkshopAppearance();
         KeepStatusOnTop();
         if (_spriteTest)
             RunSpriteTest();
@@ -382,6 +445,12 @@ public partial class Main
             _outfits.Add(RequireEntry(reference));
         _outfits.Sort((left, right) => RequireNumber(left, "order")
             .CompareTo(RequireNumber(right, "order")));
+
+        // The bush yields what the era says it yields: the first item of the document
+        // that is not the stone, or nothing if there is none.
+        _fruitId = _catalog!.OfCategory(ContentCategory.Item)
+            .Select(entry => entry.Id)
+            .FirstOrDefault(id => id.Value != StoneId);
 
         var stone = RequireEntry(StoneId);
         _stoneLabel = RequireText(stone, "label");

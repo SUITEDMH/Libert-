@@ -28,7 +28,8 @@ public static class Zones
         string name,
         ZoneBounds bounds,
         EntityId? parent = null,
-        bool blocksMovement = false)
+        bool blocksMovement = false,
+        TerrainKind terrain = TerrainKind.Plain)
     {
         ArgumentNullException.ThrowIfNull(store);
 
@@ -102,7 +103,7 @@ public static class Zones
 
         var id = created.Value;
         var added = store.Add(id,
-            new Zone(name.Trim(), bounds, parent, blocksMovement));
+            new Zone(name.Trim(), bounds, parent, blocksMovement, terrain));
         if (added.IsFailure)
         {
             _ = store.Remove(id);
@@ -189,6 +190,38 @@ public static class Zones
             ? Result<EntityId>.Success(found)
             : Failure<EntityId>("world.no_zone",
                 $"No zone contains ({position.X}, {position.Y}).");
+    }
+
+    /// <summary>
+    /// The single zone carrying this exact name, for a resume that rebuilds the
+    /// view from the store instead of creating zones again. Refused when nobody
+    /// carries it (<c>world.zone_not_found</c>) or when several do
+    /// (<c>world.zone_name_ambiguous</c>): a name is a label, not an identity.
+    /// </summary>
+    public static Result<EntityId> Named(EntityStore store, string name)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(name);
+
+        EntityId? found = null;
+        foreach (var id in store.With<Zone>())
+        {
+            var zone = store.Get<Zone>(id);
+            if (zone.IsFailure)
+                return Failure<EntityId>(zone.Error!.Code, zone.Error.Message);
+            if (!string.Equals(zone.Value.Name, name, StringComparison.Ordinal))
+                continue;
+
+            if (found is not null)
+                return Failure<EntityId>("world.zone_name_ambiguous",
+                    $"Several zones are named '{name}'.");
+            found = id;
+        }
+
+        return found is { } unique
+            ? Result<EntityId>.Success(unique)
+            : Failure<EntityId>("world.zone_not_found",
+                $"No zone is named '{name}'.");
     }
 
     /// <summary>

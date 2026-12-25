@@ -191,9 +191,22 @@ pour que les hooks sans fenêtre n'écrivent rien.
 | La cadence est de vingt secondes de temps de jeu | Assez court pour qu'une reprise perde peu, assez long pour ne pas écrire en boucle ; la rétention en garde cinq, donc environ cent secondes d'historique. |
 | La capture d'une fermeture dit `Paused` | La sauvegarde précède l'arrêt, par construction : la reprise part donc d'une session en pause, pas d'une session arrêtée. |
 
-**Ce qui reste à faire pour la reprise**, et qui n'est pas dans ce câblage : lire la
-dernière sauvegarde au démarrage, appeler `InitializeRestoredAsync` avec sa capture,
-et reconstruire la vue (position, tenue, carte, PNJ, météo, HUD) au lieu de la créer.
+**La reprise, telle qu'elle est branchée** : au démarrage, `SessionResume.DecideAsync`
+lit la plus récente sauvegarde et rend `Fresh`, `Resumable` ou `Refused`. Une sauvegarde
+inutilisable ne fait jamais retomber sur une plus ancienne. Quand la décision est
+`Resumable` et que `--new-game` n'est pas passé, la session est créée avec
+l'identifiant de la capture et ouverte par `InitializeRestoredAsync` ; les étapes de
+création du monde sont sautées, et la vue est reconstruite à partir du store restauré
+(`AdoptRestoredWorld`), sans créer une seule entité.
+
+| Décision de reprise | Raison |
+|---|---|
+| Le climat n'est créé que pour une partie neuve | La restauration exige un store vide. La reprise retrouve l'unique climat de la capture au lieu d'en créer un avant le chargement. |
+| L'apparence par défaut n'est pas réappliquée à un personnage restauré | L'avatar est construit depuis les caractéristiques restaurées, pour conserver la tenue et les couleurs de la sauvegarde. |
+| Le joueur est retrouvé par son nom (`CharacterLookup.Named`) | Le format de sauvegarde ne dit pas quelle entité est le joueur, et le changer pour le dire toucherait au payload. Un nom porté par deux personnages est un refus (`character.name_ambiguous`), jamais un choix. Limite connue, écrite ici : la reprise refuse donc ce cas plutôt que de deviner. |
+| Le camp est retrouvé par son nom (`Zones.Named`) | Même règle pour les zones, pour la même raison. |
+| Une reprise qui ne trouve pas le joueur ou le camp arrête le démarrage avec un message qui dit de relancer avec `--new-game` | Reconstruire une partie neuve après une restauration à moitié adoptée demanderait de remplacer le store et les systèmes en cours de démarrage : trop de chemins pour un cas qui suppose une sauvegarde complète mais sans joueur. Refuser nettement vaut mieux que deviner. |
+| L'avis « Partie reprise, sauvegarde du ... » s'efface, le statut garde `Origine : partie reprise` | Le joueur voit d'où il repart sans qu'on lui prenne l'écran. |
 
 ## 9. Critères d'acceptation
 

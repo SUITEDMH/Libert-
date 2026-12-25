@@ -11,10 +11,12 @@ namespace Libert.World;
 /// are enforced when zones are created, not re-derived from the data.
 /// The collision flag marks a zone nothing may step into: water, walls,
 /// any forbidden ground. It defaults to false, so zones saved before the
-/// flag existed stay walkable.
+/// flag existed stay walkable. The terrain says what the ground is made of,
+/// and defaults to plain for the same reason.
 /// </summary>
 public sealed record Zone(
     string Name,
     ZoneBounds Bounds,
     EntityId? Parent,
-    bool BlocksMovement = false) : IEntityComponent;
+    bool BlocksMovement = false,
+    TerrainKind Terrain = TerrainKind.Plain) : IEntityComponent;

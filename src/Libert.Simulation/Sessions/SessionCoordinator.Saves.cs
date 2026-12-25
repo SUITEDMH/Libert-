@@ -38,6 +38,57 @@ public sealed partial class SessionCoordinator
         return new(started.Task.Unwrap());
     }
     /// <summary>
+    /// A capture of the session as it stands, written nowhere. Between two ticks
+    /// only, like a save: inside a tick it would mix two states.
+    /// </summary>
+    /// <remarks>
+    /// The materialization runs here rather than on the save queue, so this is not
+    /// for every frame: a save keeps the tick lock for a copy only (SES-022), this
+    /// one holds it a little longer. It exists for the host's own checks, and for
+    /// anything that needs the session's state without a store to write it to.
+    /// </remarks>
+    public Result<SessionCapture> CaptureNow(SnapshotKind kind = SnapshotKind.Manual)
+    {
+        if (!Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        if (IsCalledDuringTick)
+            return Result<SessionCapture>.Failure(TickInProgress());
+
+        lock (_sync)
+        {
+            if (_state is not (SessionState.Running or SessionState.Paused))
+                return Result<SessionCapture>.Failure(
+                    InvalidState("Only a running or paused session can be captured.").Error!);
+
+            var systems = _scheduler.CaptureSystemStatesDeferred();
+            if (systems.IsFailure)
+                return Result<SessionCapture>.Failure(systems.Error!);
+
+            var materialized = PendingSystemStateCapture.MaterializeAll(systems.Value);
+            if (materialized.IsFailure)
+                return Result<SessionCapture>.Failure(materialized.Error!);
+
+            RandomnessCapture? randomness = null;
+            if (_randomness is not null)
+            {
+                var captured = _randomness.CaptureState();
+                if (captured.IsFailure)
+                    return Result<SessionCapture>.Failure(captured.Error!);
+                randomness = captured.Value;
+            }
+
+            return Result<SessionCapture>.Success(
+                new SessionCapture(Id, kind, _state, Clock.CurrentInstant,
+                    LastCompletedTickIndex, Clock.Step, Clock.Speed,
+                    Clock.PendingDuration, Clock.PendingFractionalTicks)
+                {
+                    Systems = materialized.Value,
+                    Randomness = randomness
+                });
+        }
+    }
+
+    /// <summary>
     /// Saves the session, then stops it. It is paused first, so that no progress is lost
     /// in between. If the save fails or is cancelled, the session is not stopped but
     /// stays paused: the host can try again, resume, or call StopAsync to give up saving.

@@ -27,11 +27,34 @@ public partial class Main
     /// follow the same component.</summary>
     private void RunAppearanceTest()
     {
+        var before = FeaturesLine();
         DumpFeatures("avant");
         CycleOutfit();
         CycleOutfit();
+        var after = FeaturesLine();
         DumpFeatures("après deux changements");
+
+        _hooks.Check(before.Length > 0 && after.Length > 0,
+            "la tenue du joueur doit avoir des caractéristiques lisibles");
+        _hooks.Check(before != after,
+            "deux changements de tenue doivent changer les caractéristiques");
+
         TryEnterRoom();
+        _hooks.Check(_room is not null, "la salle 3D doit s'ouvrir depuis le camp");
+        Log($"apparence : {_hooks.Summary()}");
+        GetTree().Quit(_hooks.Passed ? 0 : 1);
+    }
+
+    /// <summary>The appearance features as one comparable line, for the hook above.</summary>
+    private string FeaturesLine()
+    {
+        if (_store is null)
+            return string.Empty;
+        var features = Appearances.FeaturesOf(_store, _habitant);
+        if (features.IsFailure)
+            return string.Empty;
+        return string.Join(", ",
+            features.Value.Select(feature => $"{feature.Feature.Value}={feature.Value}"));
     }
     /// <summary>Logs every recorded appearance feature of the player.</summary>
     private void DumpFeatures(string moment)
@@ -79,6 +102,8 @@ public partial class Main
                 var stocked = Stocks.Add(_store, _habitant, fruit, 3);
                 Log($"économie : métier cueilleur assigné = {assigned},"
                     + $" stock fruit à3 = {stocked.IsSuccess}");
+                _hooks.Check(assigned, "le métier cueilleur doit être assigné");
+                _hooks.Check(stocked.IsSuccess, "le stock doit accepter trois fruits");
                 break;
             }
             case 3:
@@ -86,6 +111,7 @@ public partial class Main
                 if (_npcs.Count == 0)
                 {
                     Log("économie : aucun PNJ pour l'échange");
+                    _hooks.Check(false, "un PNJ doit être disponible pour l'échange");
                     break;
                 }
 
@@ -95,11 +121,14 @@ public partial class Main
                 var theirs = Stocks.Quantity(_store, npc, fruit).Value;
                 Log($"économie : échange accepté = {given.IsSuccess},"
                     + $" joueur {mine}, pnj {theirs}");
+                _hooks.Check(given.IsSuccess, "l'échange d'un fruit doit être accepté");
+                _hooks.Check(mine == 2 && theirs == 1,
+                    $"après l'échange, joueur 2 et pnj 1 (vu {mine} et {theirs})");
                 break;
             }
             case 4:
-                Log("économie : preuves terminées");
-                GetTree().Quit();
+                Log($"économie : {_hooks.Summary()}");
+                GetTree().Quit(_hooks.Passed ? 0 : 1);
                 break;
         }
     }
@@ -126,11 +155,14 @@ public partial class Main
                     events: _events,
                     sessionId: _session?.Id ?? SessionId.New());
                 Log($"événements : naissance déclarée = {born.IsSuccess}");
+                _hooks.Check(born.IsSuccess, "la naissance doit être enregistrée");
                 break;
             }
             case 3:
-                Log("événements : preuves terminées");
-                GetTree().Quit();
+                _hooks.Check(_heardBirth,
+                    "l'abonné du journal doit avoir entendu la naissance");
+                Log($"événements : {_hooks.Summary()}");
+                GetTree().Quit(_hooks.Passed ? 0 : 1);
                 break;
         }
     }
@@ -163,6 +195,7 @@ public partial class Main
                 var entered = TryStepPlayer(new WorldPosition(90, 50));
                 Log($"collision : étape dans l'eau acceptée = {entered},"
                     + $" position {PlayerPositionLine()}");
+                _hooks.Check(!entered, "l'étape dans l'eau doit être refusée");
                 break;
             }
             case 4:
@@ -179,6 +212,7 @@ public partial class Main
                 var onStone = TryStepPlayer(new WorldPosition(30, 30));
                 Log($"collision : étape sur la pierre acceptée = {onStone},"
                     + $" position {PlayerPositionLine()}");
+                _hooks.Check(!onStone, "l'étape sur la pierre doit être refusée");
                 break;
             }
             case 6:
@@ -186,11 +220,72 @@ public partial class Main
                 var open = TryStepPlayer(new WorldPosition(32, 30));
                 Log($"collision : étape libre acceptée = {open},"
                     + $" position {PlayerPositionLine()}");
+                _hooks.Check(open, "l'étape libre doit être acceptée");
                 break;
             }
             case 7:
-                Log("collision : preuves terminées");
-                GetTree().Quit();
+            {
+                // A diagonal between two blocked cells. The water strip is too wide
+                // for that: any diagonal into it also lands in it. A single rock cell
+                // is added for the proof, then removed.
+                var plain = Zones.Named(_store!, "plaine");
+                var rock = plain.IsSuccess
+                    ? Zones.Create(_store!, "rocher_test",
+                        new ZoneBounds(59, 60, 59, 60), plain.Value,
+                        blocksMovement: true)
+                    : default(Result<EntityId>);
+                var placed = _store!.Set(_habitant,
+                    new Location(new WorldPosition(58, 60)));
+                if (placed.IsSuccess)
+                    UpdatePlayerVisual();
+                var corner = TryStepPlayer(new WorldPosition(59, 61));
+                Log($"collision : diagonale entre deux cases bloquées acceptée = {corner}"
+                    + $" (attendu : faux), position {PlayerPositionLine()}");
+                _hooks.Check(!corner, "la diagonale entre deux cases bloquées doit être refusée");
+                if (rock.IsSuccess)
+                    _store.Remove(rock.Value);
+                Log($"collision : rocher de test retiré = {rock.IsSuccess}");
+                break;
+            }
+            case 8:
+            {
+                // A slow frame: the movement asked for several cells at once must
+                // take one, never jump over the water.
+                var placed = _store.Set(_habitant,
+                    new Location(new WorldPosition(88, 50)));
+                if (placed.IsSuccess)
+                    UpdatePlayerVisual();
+                var jumped = TryStepPlayer(new WorldPosition(92, 50));
+                Log($"collision : saut de quatre cases accepté = {jumped}"
+                    + $" (attendu : faux), position {PlayerPositionLine()}");
+                _hooks.Check(!jumped, "un pas de quatre cases doit être refusé");
+                break;
+            }
+            case 9:
+            {
+                // And the one-cell walk towards the water stops at its edge.
+                var walked = 0;
+                for (var step = 0; step < 5; step++)
+                {
+                    var here = _store.Get<Location>(_habitant);
+                    if (!here.IsSuccess)
+                        break;
+                    var next = Steps.OneStepTowards(
+                        here.Value.Position, 100, here.Value.Position.Y);
+                    if (TryStepPlayer(next))
+                        walked++;
+                    else
+                        break;
+                }
+
+                Log($"collision : pas avant l'eau = {walked} (attendu : 1),"
+                    + $" position {PlayerPositionLine()}");
+                _hooks.Check(walked == 1, $"la marche doit s'arrêter au bord de l'eau ({walked} pas)");
+                break;
+            }
+            case 10:
+                Log($"collision : {_hooks.Summary()}");
+                GetTree().Quit(_hooks.Passed ? 0 : 1);
                 break;
         }
     }
@@ -206,6 +301,9 @@ public partial class Main
         if (_avatar is null)
         {
             Log("test sprites : aucun avatar construit, voir la ligne précédente");
+            _hooks.Check(false, "l'avatar doit être construit depuis les sprites");
+            Log($"sprites : {_hooks.Summary()}");
+            GetTree().Quit(1);
             return;
         }
 
@@ -222,5 +320,11 @@ public partial class Main
 
         Log($"test sprites : {WorkshopSpriteSet.Rows} directions et"
             + $" {WorkshopSpriteSet.Columns} colonnes parcourues sans erreur");
+        _hooks.Check(_avatar.LayerCount > 0, "l'avatar doit avoir au moins une couche");
+        _hooks.Check(_sprites is not null, "le jeu de sprites doit être chargé");
+        _hooks.Check(WorkshopSpriteSet.Rows > 0 && WorkshopSpriteSet.Columns > 0,
+            "le jeu de sprites doit annoncer ses directions et ses colonnes");
+        Log($"sprites : {_hooks.Summary()}");
+        GetTree().Quit(_hooks.Passed ? 0 : 1);
     }
 }

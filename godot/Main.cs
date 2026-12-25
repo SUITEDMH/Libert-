@@ -5,6 +5,7 @@ using Libert.Composition;
 using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Diagnostics;
 using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
@@ -67,6 +68,17 @@ public partial class Main : Control
     private int _lifespanYears;
     private string _stoneLabel = "la pierre";
     private Color _stoneColor = new(0.55f, 0.52f, 0.48f, 1f);
+
+    /// <summary>Units a freshly grown bush carries, and how many are left.</summary>
+    private const int BushUnits = 3;
+
+    private readonly List<EntityId> _bushes = [];
+    private readonly Dictionary<EntityId, ColorRect> _bushVisuals = [];
+
+    /// <summary>The fruit of the document, read once at startup; null when it has none.</summary>
+    private ContentId? _fruitId;
+
+    private ContentId? FruitId => _fruitId;
     private bool _customizeWasDown;
     private bool _appearanceTest;
     private bool _appearanceTestRan;
@@ -99,6 +111,10 @@ public partial class Main : Control
     private bool _editorTest;
     private bool _editorShot;
     private bool _noSaves;
+    private bool _saveWasDown;
+    private readonly HookReport _hooks = new();
+    private bool _heardBirth;
+    private bool _newGame;
     private ContentEditorPanel? _contentPanel;
     private bool _contentToggleWasDown;
     private int _activityStep;
@@ -187,11 +203,38 @@ public partial class Main : Control
         AddChild(_player);
         _player.Hide();
 
+        // Before the first await: every continuation of the startup and of the
+        // saves must come back to this thread.
+        InstallMainThreadContext();
+
+        // The window closing asks us to save before leaving. Left on its default,
+        // the engine quits on the close request and the closing save would race an
+        // exiting process: the save gives up by itself in about five seconds, so
+        // the window can always be closed.
+        GetTree().AutoAcceptQuit = false;
+
         Log("hôte démarré");
         _ = InitializeAsync();
     }
 
     /// <summary>Draws one overlay per zone, deepest last, then the player.</summary>
+    /// <summary>
+    /// What the ground looks like. The terrain decides it now: water reads as water
+    /// even when a river is walkable, because "what is this made of" and "may I walk
+    /// on it" are two different questions.
+    /// </summary>
+    private static Color TerrainColour(Zone zone, int depth)
+        => zone.Terrain switch
+        {
+            TerrainKind.Water => new Color(0.2f, 0.35f, 0.62f, 0.55f),
+            TerrainKind.Forest => new Color(0.18f, 0.42f, 0.22f, 0.55f),
+            TerrainKind.Rock => new Color(0.45f, 0.45f, 0.47f, 0.65f),
+            TerrainKind.Camp => new Color(0.52f, 0.45f, 0.32f, 0.6f),
+            _ => depth == 0
+                ? new Color(0.25f, 0.35f, 0.45f, 0.35f)
+                : new Color(0.45f, 0.55f, 0.35f, 0.55f)
+        };
+
     private void DrawMap()
     {
         if (_store is null)
@@ -213,11 +256,7 @@ public partial class Main : Control
                 Size = new Vector2(
                     (bounds.MaxX - bounds.MinX + 1) * PixelsPerUnit,
                     (bounds.MaxY - bounds.MinY + 1) * PixelsPerUnit),
-                Color = zone.Value.BlocksMovement
-                    ? new Color(0.2f, 0.35f, 0.62f, 0.55f)
-                    : depth == 0
-                        ? new Color(0.25f, 0.35f, 0.45f, 0.35f)
-                        : new Color(0.45f, 0.55f, 0.35f, 0.55f),
+                Color = TerrainColour(zone.Value, depth),
                 MouseFilter = MouseFilterEnum.Ignore
             };
             _overlays.Add(overlay);
@@ -254,6 +293,10 @@ public partial class Main : Control
 
     public override void _Process(double delta)
     {
+        // Continuations come first: a save that finished on a pool thread waits
+        // here to touch the scene.
+        PumpMainThreadContext();
+
         if (_session is null || _status is null || _store is null)
             return;
 
@@ -304,6 +347,14 @@ public partial class Main : Control
                     if (interactDown && !_interactWasDown)
                         TryInteract();
                     _interactWasDown = interactDown;
+
+                    // Save key, edge-triggered: writing now is the one thing a
+                    // player should be able to ask for before a risky moment.
+                    // F5 and not S: S already walks the player down.
+                    var saveDown = Input.IsPhysicalKeyPressed(Key.F5);
+                    if (saveDown && !_saveWasDown)
+                        RequestManualSave();
+                    _saveWasDown = saveDown;
 
                     // Content editor key: only while typing is elsewhere,
                     // only in the 2D view, edge-triggered like the rest.
