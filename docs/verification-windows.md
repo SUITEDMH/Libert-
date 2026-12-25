@@ -1,8 +1,7 @@
 # Vérification sous Windows
 
-Commit à valider : **a5de019** (le parent de celui qui suit, puisque la doc fait partie
-de la poussée ; `git log --oneline -1` donne la tête réelle). À mettre à jour à chaque
-poussée.
+Commit à valider : **3875139**. C'est un point d'arrêt : la branche ne bouge plus tant
+que ton passage n'a pas eu lieu, sauf si tu demandes la suite.
 
 À faire une fois sur la branche `feature/char001-sprites-committed`, dans l'ordre. Ce
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
