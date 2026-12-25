@@ -6,6 +6,7 @@ using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Time;
+using Libert.Economy;
 using Libert.Simulation.Entities;
 using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
@@ -77,6 +78,8 @@ public partial class Main : Control
     private bool _activityMoved;
     private bool _collisionTest;
     private long _collisionLastTick = -1;
+    private bool _economyTest;
+    private long _economyLastTick = -1;
     private int _activityStep;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
@@ -178,6 +181,11 @@ public partial class Main : Control
                     _collisionTest = true;
                     Log("hook de test : zones de collision et objets");
                 }
+                else if (argument == "--economy-test")
+                {
+                    _economyTest = true;
+                    Log("hook de test : métiers et échanges");
+                }
             }
 
             LoadContentCatalog();
@@ -189,7 +197,9 @@ public partial class Main : Control
                 || !codecs.Register(new WalkerCodec()).IsSuccess
                 || !codecs.Register(new CharacterIdentityCodec()).IsSuccess
                 || !codecs.Register(new AppearanceCodec()).IsSuccess
-                || !codecs.Register(new VitalAttributesCodec()).IsSuccess)
+                || !codecs.Register(new VitalAttributesCodec()).IsSuccess
+                || !codecs.Register(new StockCodec()).IsSuccess
+                || !codecs.Register(new OccupationCodec()).IsSuccess)
                 throw new InvalidOperationException("Enregistrement des codecs impossible");
 
             var scheduler = new SimulationScheduler();
@@ -927,6 +937,114 @@ public partial class Main : Control
         // cell still takes the step.
         if (_collisionTest)
             RunCollisionTest(tick);
+
+        // --economy-test: a job from the catalog, a stocked resource and
+        // one exchange between the player and a wandering NPC.
+        if (_economyTest)
+            RunEconomyTest(tick);
+    }
+
+    /// <summary>Job of the player for the status line, from the catalog
+    /// label when the entry still exists.</summary>
+    private string JobLine()
+    {
+        if (_store is null || _habitant == default || _catalog is null)
+            return "Métier : sans métier";
+        var occupation = _store.Get<Occupation>(_habitant);
+        if (occupation.IsFailure)
+            return "Métier : sans métier";
+
+        var jobId = occupation.Value.Job;
+        var fetched = _catalog.Get(jobId);
+        if (fetched.IsFailure)
+            return $"Métier : {jobId.Value}";
+
+        var label = fetched.Value.Parameter("label");
+        return "Métier : " + (label.IsSuccess
+            ? label.Value.AsText("label").Value
+            : jobId.Value);
+    }
+
+    /// <summary>Resources of the player for the status line, with the
+    /// catalog labels when they exist.</summary>
+    private string StockLineText()
+    {
+        if (_store is null || _habitant == default || _catalog is null)
+            return "Réserve : vide";
+        var stock = _store.Get<Stock>(_habitant);
+        if (stock.IsFailure || stock.Value.Lines.IsEmpty)
+            return "Réserve : vide";
+
+        var parts = new List<string>();
+        foreach (var line in stock.Value.Lines)
+        {
+            var name = line.Resource.Value;
+            var fetched = _catalog.Get(line.Resource);
+            if (fetched.IsSuccess)
+            {
+                var label = fetched.Value.Parameter("label");
+                if (label.IsSuccess)
+                    name = label.Value.AsText("label").Value;
+            }
+
+            parts.Add($"{name} ×{line.Quantity}");
+        }
+
+        return "Réserve : " + string.Join(", ", parts);
+    }
+
+    /// <summary>Headless proof for --economy-test: assigns a catalog job,
+    /// stocks a resource and trades some with the first NPC.</summary>
+    private void RunEconomyTest(long tick)
+    {
+        if (_store is null || _habitant == default || _catalog is null)
+            return;
+        if (tick == _economyLastTick)
+            return;
+        _economyLastTick = tick;
+
+        var fruit = ContentId.Parse("prehistoire.item.fruit");
+        switch (tick)
+        {
+            case 1:
+                Log("économie : début de la vérification");
+                break;
+            case 2:
+            {
+                var job = ContentId.Parse("prehistoire.job.gatherer");
+                var entry = _catalog.Get(job);
+                var assigned = entry.IsSuccess
+                    && entry.Value.Category == ContentCategory.Job
+                    && Jobs.Assign(_store, _habitant, job,
+                            new SimulationInstant(
+                                _session?.Clock.CurrentInstant.Ticks ?? 0))
+                        .IsSuccess;
+                var stocked = Stocks.Add(_store, _habitant, fruit, 3);
+                Log($"économie : métier cueilleur assigné = {assigned},"
+                    + $" stock fruit à3 = {stocked.IsSuccess}");
+                break;
+            }
+            case 3:
+            {
+                if (_npcs.Count == 0)
+                {
+                    Log("économie : aucun PNJ pour l'échange");
+                    break;
+                }
+
+                var npc = _npcs[0].Id;
+                var given = Trades.Give(_store, _habitant, npc, fruit, 1);
+                var mine = Stocks.Quantity(_store, _habitant, fruit).Value;
+                var theirs = Stocks.Quantity(_store, npc, fruit).Value;
+                Log($"économie : échange accepté = {given.IsSuccess},"
+                    + $" joueur {mine}, pnj {theirs}");
+                break;
+            }
+            case 4:
+                Log("économie : preuves terminées");
+                GetTree().Quit();
+                break;
+        }
     }
 
     /// <summary>Headless proof for --collision-test: logs each refused
@@ -1249,6 +1367,7 @@ public partial class Main : Control
                         + positionText
                         + $"\n{PlayerLine()}"
                         + $"\nPNJ en errance : {_npcs.Count}"
+                        + $"\n{JobLine()} - {StockLineText()}"
                         + "\nDéplacement : ZQSD / WASD / flèches"
                         + " - P : changer la tenue"
                         + (InteractionHint() is { } interaction
