@@ -1,0 +1,226 @@
+using Godot;
+using Libert.AI;
+using Libert.Characters;
+using Libert.Composition;
+using Libert.Content;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Messaging;
+using Libert.Core.Results;
+using Libert.Core.Time;
+using Libert.Economy;
+using Libert.Simulation.Entities;
+using Libert.Simulation.Randomness;
+using Libert.Simulation.Scheduling;
+using Libert.Simulation.Sessions;
+using Libert.Simulation.Systems;
+using Libert.World;
+
+namespace Libert.Host;
+
+// The self-tests the host runs on start-up and on key press. They assert on the
+// engine, not on the view, and write what they measured to the log.
+public partial class Main
+{
+    /// <summary>Headless proof for --appearance-test: dump the features,
+    /// cycle the outfit twice, then open the room so the cube color has to
+    /// follow the same component.</summary>
+    private void RunAppearanceTest()
+    {
+        DumpFeatures("avant");
+        CycleOutfit();
+        CycleOutfit();
+        DumpFeatures("après deux changements");
+        TryEnterRoom();
+    }
+    /// <summary>Logs every recorded appearance feature of the player.</summary>
+    private void DumpFeatures(string moment)
+    {
+        if (_store is null)
+            return;
+        var features = Appearances.FeaturesOf(_store, _habitant);
+        if (features.IsFailure)
+        {
+            Log($"tenue ({moment}) illisible : {features.Error?.Code}");
+            return;
+        }
+
+        var parts = new List<string>();
+        foreach (var feature in features.Value)
+            parts.Add($"{feature.Feature.Value}={feature.Value}");
+        Log($"tenue ({moment}) : {(parts.Count > 0 ? string.Join(", ", parts) : "aucune")}");
+    }
+    /// <summary>Headless proof for --economy-test: assigns a catalog job,
+    /// stocks a resource and trades some with the first NPC.</summary>
+    private void RunEconomyTest(long tick)
+    {
+        if (_store is null || _habitant == default || _catalog is null)
+            return;
+        if (tick == _economyLastTick)
+            return;
+        _economyLastTick = tick;
+
+        var fruit = ContentId.Parse("prehistoire.item.fruit");
+        switch (tick)
+        {
+            case 1:
+                Log("économie : début de la vérification");
+                break;
+            case 2:
+            {
+                var job = ContentId.Parse("prehistoire.job.gatherer");
+                var entry = _catalog.Get(job);
+                var assigned = entry.IsSuccess
+                    && entry.Value.Category == ContentCategory.Job
+                    && Jobs.Assign(_store, _habitant, job,
+                            new SimulationInstant(
+                                _session?.Clock.CurrentInstant.Ticks ?? 0))
+                        .IsSuccess;
+                var stocked = Stocks.Add(_store, _habitant, fruit, 3);
+                Log($"économie : métier cueilleur assigné = {assigned},"
+                    + $" stock fruit à3 = {stocked.IsSuccess}");
+                break;
+            }
+            case 3:
+            {
+                if (_npcs.Count == 0)
+                {
+                    Log("économie : aucun PNJ pour l'échange");
+                    break;
+                }
+
+                var npc = _npcs[0].Id;
+                var given = Trades.Give(_store, _habitant, npc, fruit, 1);
+                var mine = Stocks.Quantity(_store, _habitant, fruit).Value;
+                var theirs = Stocks.Quantity(_store, npc, fruit).Value;
+                Log($"économie : échange accepté = {given.IsSuccess},"
+                    + $" joueur {mine}, pnj {theirs}");
+                break;
+            }
+            case 4:
+                Log("économie : preuves terminées");
+                GetTree().Quit();
+                break;
+        }
+    }
+    /// <summary>Headless proof for --events-test: a real birth through
+    /// the dispatcher, heard by the host subscriber.</summary>
+    private void RunEventsTest(long tick)
+    {
+        if (_store is null || _habitant == default || _events is null)
+            return;
+        if (tick == _eventsLastTick)
+            return;
+        _eventsLastTick = tick;
+
+        switch (tick)
+        {
+            case 1:
+                Log("événements : début de la vérification");
+                break;
+            case 2:
+            {
+                var born = Births.Register(_store, "Pépite",
+                    new SimulationInstant(
+                        _session?.Clock.CurrentInstant.Ticks ?? 0),
+                    events: _events,
+                    sessionId: _session?.Id ?? SessionId.New());
+                Log($"événements : naissance déclarée = {born.IsSuccess}");
+                break;
+            }
+            case 3:
+                Log("événements : preuves terminées");
+                GetTree().Quit();
+                break;
+        }
+    }
+    /// <summary>Headless proof for --collision-test: logs each refused
+    /// and accepted step with the resulting position.</summary>
+    private void RunCollisionTest(long tick)
+    {
+        if (_store is null || _habitant == default)
+            return;
+        if (tick == _collisionLastTick)
+            return;
+        _collisionLastTick = tick;
+
+        switch (tick)
+        {
+            case 1:
+                Log("collision : début de la vérification");
+                break;
+            case 2:
+            {
+                var placed = _store.Set(_habitant,
+                    new Location(new WorldPosition(89, 50)));
+                if (placed.IsSuccess)
+                    UpdatePlayerVisual();
+                Log($"collision : départ (89, 50) posé = {placed.IsSuccess}");
+                break;
+            }
+            case 3:
+            {
+                var entered = TryStepPlayer(new WorldPosition(90, 50));
+                Log($"collision : étape dans l'eau acceptée = {entered},"
+                    + $" position {PlayerPositionLine()}");
+                break;
+            }
+            case 4:
+            {
+                var placed = _store.Set(_habitant,
+                    new Location(new WorldPosition(31, 30)));
+                if (placed.IsSuccess)
+                    UpdatePlayerVisual();
+                Log($"collision : départ (31, 30) posé = {placed.IsSuccess}");
+                break;
+            }
+            case 5:
+            {
+                var onStone = TryStepPlayer(new WorldPosition(30, 30));
+                Log($"collision : étape sur la pierre acceptée = {onStone},"
+                    + $" position {PlayerPositionLine()}");
+                break;
+            }
+            case 6:
+            {
+                var open = TryStepPlayer(new WorldPosition(32, 30));
+                Log($"collision : étape libre acceptée = {open},"
+                    + $" position {PlayerPositionLine()}");
+                break;
+            }
+            case 7:
+                Log("collision : preuves terminées");
+                GetTree().Quit();
+                break;
+        }
+    }
+    /// <summary>
+    /// Headless proof for --sprite-test: the manifest is read, the avatar is
+    /// built from the engine's appearance, then every direction and every
+    /// column of the sheet is selected once. Textures decode on the CPU, so
+    /// this runs without a GPU and without looking at the screen, which is
+    /// the only way the sprite path can be checked in CI.
+    /// </summary>
+    private void RunSpriteTest()
+    {
+        if (_avatar is null)
+        {
+            Log("test sprites : aucun avatar construit, voir la ligne précédente");
+            return;
+        }
+
+        var sprites = _sprites;
+        Log($"test sprites : corps {_avatar.Body}, {_avatar.LayerCount} couches,"
+            + $" {_avatar.ShadowCount} ombres,"
+            + $" sprites dans {sprites?.SpriteRoot ?? "(racine inconnue)"}");
+
+        for (var direction = 0; direction < WorkshopSpriteSet.Rows; direction++)
+            _avatar.SetCell(direction, 1);
+        for (var column = 0; column < WorkshopSpriteSet.Columns; column++)
+            _avatar.SetCell(_direction, column);
+        _avatar.Idle();
+
+        Log($"test sprites : {WorkshopSpriteSet.Rows} directions et"
+            + $" {WorkshopSpriteSet.Columns} colonnes parcourues sans erreur");
+    }
+}
