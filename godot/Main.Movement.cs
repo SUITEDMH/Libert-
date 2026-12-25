@@ -118,46 +118,31 @@ public partial class Main
         if (_store is null)
             return false;
 
-        // The engine decides: adjacency, arrival cell, and the two cells a diagonal
-        // brushes. A refusal says which of those it was.
-        var current = _store.Get<Location>(_habitant);
-        if (!current.IsSuccess)
-            return false;
-
-        var allowed = Steps.IsAllowed(_store, current.Value.Position, next);
-        if (allowed.IsFailure)
+        var step = PlayerSteps.TryStep(
+            _store, _habitant, _stone == default ? (EntityId?)null : _stone, _carried, next);
+        if (step.IsFailure)
         {
-            SetNotice("Impossible d'y entrer.");
-            LogRefusal(next, $"déplacement refusé ({allowed.Error?.Code}) sur");
+            LogRefusal(next, $"déplacement refusé ({step.Error?.Code}) sur");
             return false;
         }
 
-        if (!allowed.Value)
+        switch (step.Value)
         {
-            SetNotice("Impossible d'y entrer.");
-            LogRefusal(next, "déplacement refusé : collision sur");
-            return false;
-        }
-
-        if (!_carried && _stone != default)
-        {
-            var stone = _store.Get<Location>(_stone);
-            if (stone.IsSuccess && stone.Value.Position == next)
-            {
+            case PlayerStepStatus.Moved:
+                _lastRefusedCell = NoCell;
+                UpdatePlayerVisual();
+                return true;
+            case PlayerStepStatus.Collision:
+                SetNotice("Impossible d'y entrer.");
+                LogRefusal(next, "déplacement refusé : collision sur");
+                return false;
+            case PlayerStepStatus.StoneBlocked:
                 SetNotice("La pierre bloque le passage.");
                 LogRefusal(next, "déplacement refusé : obstacle sur");
                 return false;
-            }
+            default:
+                return false;
         }
-
-        if (_store.Set(_habitant, new Location(next)).IsSuccess)
-        {
-            _lastRefusedCell = NoCell;
-            UpdatePlayerVisual();
-            return true;
-        }
-
-        return false;
     }
     /// <summary>
     /// Records one refusal line per refused cell, not one per frame. Holding
