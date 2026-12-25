@@ -26,6 +26,7 @@ public partial class Main
     private const string SaveGameVersion = "0.1.0-prototype";
 
     private SqliteSessionSnapshotStore? _saves;
+    private ResumeDecision? _resume;
     private SqliteSessionCaptureWriter? _writer;
     private bool _closing;
 
@@ -62,6 +63,41 @@ public partial class Main
             ? $"sauvegardes : {SavesPath} ouvert, {existing.Value.Count} sauvegarde(s) déjà là"
             : $"sauvegardes : ouvert, liste illisible ({existing.Error?.Code})");
     }
+
+    /// <summary>
+    /// What the startup finds in the database, said out loud. The decision is
+    /// taken by <see cref="SessionResume"/>, which refuses a save it cannot read
+    /// rather than resuming an older one.
+    /// </summary>
+    private async Task DecideResumeAsync()
+    {
+        if (_saves is null)
+            return;
+
+        _resume = await SessionResume.DecideAsync(_saves);
+        switch (_resume.Outcome)
+        {
+            case ResumeOutcome.Fresh:
+                Log("reprise : aucune sauvegarde, le monde part de zéro");
+                break;
+            case ResumeOutcome.Resumable when _newGame:
+                Log($"reprise : sauvegarde du {Describe(_resume)} ignorée (--new-game)");
+                break;
+            case ResumeOutcome.Resumable:
+                Log($"reprise : sauvegarde du {Describe(_resume)} prête à être reprise");
+                break;
+            default:
+                Log($"reprise : sauvegarde refusée ({_resume.Reason?.Code} - "
+                    + $"{_resume.Reason?.Message}), le monde part de zéro");
+                break;
+        }
+    }
+
+    private static string Describe(ResumeDecision decision)
+        => decision.Source is { } source
+            ? $"{source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}, "
+                + $"session {source.SessionId.Value:D}, tick {source.SimulationInstant.Ticks}"
+            : "une sauvegarde sans métadonnées";
 
     /// <summary>What the session needs to save by itself, or null when it cannot.</summary>
     private SessionSaveOptions? SaveOptions()

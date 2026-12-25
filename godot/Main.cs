@@ -99,6 +99,7 @@ public partial class Main : Control
     private bool _editorTest;
     private bool _editorShot;
     private bool _noSaves;
+    private bool _newGame;
     private ContentEditorPanel? _contentPanel;
     private bool _contentToggleWasDown;
     private int _activityStep;

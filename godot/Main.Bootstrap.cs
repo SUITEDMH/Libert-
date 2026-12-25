@@ -32,6 +32,7 @@ public partial class Main
             BuildStore();
             BuildEventLog();
             await OpenSavesAsync();
+            await DecideResumeAsync();
             await BuildSessionAsync();
             CreateInhabitant();
             BuildWorldZones();
@@ -106,6 +107,11 @@ public partial class Main
             {
                 _editorTest = true;
                 Log("hook de test : éditeur de contenu");
+            }
+            else if (argument == "--new-game")
+            {
+                _newGame = true;
+                Log("hook de test : partie neuve, sauvegarde ignorée");
             }
             else if (argument == "--no-saves")
             {
