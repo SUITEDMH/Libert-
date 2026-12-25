@@ -1,0 +1,28 @@
+namespace Libert.Hooks;
+
+/// <summary>
+/// One headless proof of the Godot host: the argument that arms it, and what it is
+/// supposed to establish. The campaign runs them one by one and reports a verdict.
+/// </summary>
+public sealed record HookSpec(string Name, string Argument, string Proves)
+{
+    /// <summary>The hooks of the game, each with the promise it carries.</summary>
+    public static IReadOnlyList<HookSpec> All { get; } =
+    [
+        new("collision", "--collision-test",
+            "l'eau et la pierre refusent le pas, la case libre l'accepte, la diagonale "
+            + "et le saut sont refuses, la marche s'arrete au bord de l'eau"),
+        new("transition", "--transition-test",
+            "la salle 3D s'ouvre au tick demande puis se ferme"),
+        new("appearance", "--appearance-test",
+            "la tenue a des caracteristiques, deux changements les changent, la salle s'ouvre"),
+        new("economy", "--economy-test",
+            "metier assigne, stock, echange accepte et quantites justes"),
+        new("events", "--events-test",
+            "une naissance est enregistree et l'abonne du journal l'entend"),
+        new("editor", "--editor-test",
+            "une valeur epinglee, enregistree, se retrouve sur le disque"),
+        new("resume", "--resume-test",
+            "personnage, besoins, camp, horloge, tick et PNJ identiques apres restauration")
+    ];
+}

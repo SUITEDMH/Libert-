@@ -1,5 +1,9 @@
 # Vérification sous Windows
 
+Commit à valider : **a5de019** (le parent de celui qui suit, puisque la doc fait partie
+de la poussée ; `git log --oneline -1` donne la tête réelle). À mettre à jour à chaque
+poussée.
+
 À faire une fois sur la branche `feature/char001-sprites-committed`, dans l'ordre. Ce
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
@@ -59,7 +63,20 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | reporté au code de sortie commun |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
 
-## 5. La preuve automatique de la reprise
+## 4 ter. La campagne sans fenêtre, en une commande
+
+- [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
+- [ ] elle lance la collision, la transition, l'apparence, l'économie, les événements,
+      l'éditeur et la reprise, un par un, en mode sans fenêtre
+- [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
+      `campagne : 7 hook(s), tous verts`
+- [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
+      lignes de son journal
+- [ ] `--only resume` ne lance que ce hook, pour un essai rapide
+
+Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
+
+## 5. La preuve automatique de la reprise## 5. La preuve automatique de la reprise
 
 - [ ] lancer avec `--resume-test`
 - [ ] le journal affiche `reprise-test : avant, <nom> en (x, y), faim ..., énergie ...`
