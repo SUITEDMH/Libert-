@@ -46,10 +46,19 @@ chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
       (avec un rocher d'une case créé puis retiré), un saut de quatre cases refusé, et
       la marche qui s'arrête au bord de l'eau
 
-Les autres hooks (`--transition-test`, `--appearance-test`, `--economy-test`,
-`--events-test`, `--sprite-test`, `--task-test`, `--editor-test`) écrivent encore leurs
-preuves dans le journal sans les vérifier : les passer au même rapport est le prochain
-chantier de la chasse.
+Tous les hooks qui prouvent quelque chose passent maintenant par le même rapport :
+
+| Hook | Ce qu'il vérifie | Sortie |
+|---|---|---|
+| `--collision-test` | eau refusée, pierre refusée, case libre acceptée, diagonale entre deux bloquées refusée, saut de quatre cases refusé, marche arrêtée au bord de l'eau | code 0 ou 1 |
+| `--transition-test` | la salle s'ouvre au tick demandé, puis se ferme au tick demandé | code 0 ou 1 |
+| `--appearance-test` | la tenue a des caractéristiques, deux changements les changent, la salle s'ouvre | code 0 ou 1 |
+| `--economy-test` | métier assigné, stock de trois fruits, échange accepté, quantités 2 et 1 après l'échange | code 0 ou 1 |
+| `--events-test` | la naissance est enregistrée, et l'abonné du journal l'a entendue | code 0 ou 1 |
+| `--editor-test` | la valeur est épinglée, l'enregistrement passe les règles, la valeur est sur le disque | code 0 ou 1 |
+| `--resume-test` | personnage, besoins, apparence, camp, horloge, tick et PNJ identiques après restauration | code 0 ou 1 |
+| `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
+| `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
 
 ## 5. La preuve automatique de la reprise
 

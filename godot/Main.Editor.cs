@@ -113,23 +113,26 @@ public partial class Main
             try
             {
                 File.Copy(source, copy, overwrite: true);
+                _contentPanel = new ContentEditorPanel(copy);
+                AddChild(_contentPanel);
+                var opened = _contentPanel.Refresh();
+                _hooks.Check(opened, "le panneau doit s'ouvrir sur la copie");
+                if (opened)
+                {
+                    _contentPanel.Show();
+                    Log($"éditeur : ouvert sur la copie,"
+                        + $" {_contentPanel.EntryCount} entrées");
+                }
+                else
+                {
+                    Log("éditeur : ouverture impossible");
+                }
             }
             catch (Exception exception)
             {
-                Log($"éditeur : copie impossible : {exception.Message}");
-            }
-
-            _contentPanel = new ContentEditorPanel(copy);
-            AddChild(_contentPanel);
-            if (_contentPanel.Refresh())
-            {
-                _contentPanel.Show();
-                Log($"éditeur : ouvert sur la copie,"
-                    + $" {_contentPanel.EntryCount} entrées");
-            }
-            else
-            {
-                Log("éditeur : ouverture impossible");
+                _contentPanel = null;
+                Log($"éditeur : copie ou ouverture impossible : {exception.Message}");
+                _hooks.Check(false, "la copie et le panneau doivent être initialisés");
             }
         }
 
@@ -139,21 +142,40 @@ public partial class Main
             var staged = _contentPanel.StageValue(
                 "prehistoire.era.base", "wander_speed_per_second", "9");
             Log($"éditeur : valeur9 épinglée = {staged}");
+            _hooks.Check(staged, "la valeur doit être épinglée dans le panneau");
         }
 
-        if (_editorTest && _frameCount == 60
-            && _contentPanel is not null)
+        if (_editorTest && _frameCount == 60)
         {
-            var saved = _contentPanel.ApplyChanges();
-            Log(saved.IsSuccess
-                ? "éditeur : copie écrite avec les règles"
-                : $"éditeur : refus {saved.Error?.Code}"
-                    + $" - {saved.Error?.Message}");
-            var copy = ProjectSettings.GlobalizePath(
-                "user://editor-test.json");
-            var onDisk = File.Exists(copy)
-                && File.ReadAllText(copy).Contains("\"value\": 9");
-            Log($"éditeur : valeur9 sur le disque = {onDisk}");
+            if (_contentPanel is null)
+            {
+                _hooks.Check(false, "le panneau doit exister au moment de l'enregistrement");
+            }
+            else
+            {
+                var saved = _contentPanel.ApplyChanges();
+                Log(saved.IsSuccess
+                    ? "éditeur : copie écrite avec les règles"
+                    : $"éditeur : refus {saved.Error?.Code}"
+                        + $" - {saved.Error?.Message}");
+                var copy = ProjectSettings.GlobalizePath(
+                    "user://editor-test.json");
+                var onDisk = false;
+                try
+                {
+                    onDisk = File.Exists(copy)
+                        && File.ReadAllText(copy).Contains("\"value\": 9");
+                }
+                catch (Exception exception)
+                {
+                    Log($"éditeur : lecture de la copie impossible : {exception.Message}");
+                }
+                Log($"éditeur : valeur9 sur le disque = {onDisk}");
+                _hooks.Check(saved.IsSuccess, "l'enregistrement doit passer les règles");
+                _hooks.Check(onDisk, "la valeur 9 doit être sur le disque après écriture");
+            }
+            Log($"éditeur : {_hooks.Summary()}");
+            GetTree().Quit(_hooks.Passed ? 0 : 1);
         }
     }
 }

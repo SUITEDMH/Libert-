@@ -155,7 +155,11 @@ public partial class Main
         }
 
         await CloseSavesAsync();
-        GetTree().Quit();
+
+        // Hooks that observe during the run (sprites, appearance) record their checks
+        // in the same report: whichever way the run ends, a failed hook leaves a
+        // failing exit code instead of a green log.
+        GetTree().Quit(_hooks.Checks > 0 && !_hooks.Passed ? 1 : 0);
     }
 
     /// <summary>

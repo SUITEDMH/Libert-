@@ -55,7 +55,7 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 
 | Sujet | État |
 |---|---|
-| Fichiers au-dessus de 300 lignes | `Main.Bootstrap.cs` 495, `ContentEditorPanel.cs` 474, `SqliteSessionSnapshotStore.cs` 460, `Main.cs` 466, `ContentEditor.cs` 437, `WorkshopAppearance.cs` 385, `ContentEditorPanel.Create.cs` 374, `ContentCatalog.cs` 361, `SessionCapturePayload.cs` 345, `BackgroundTaskProbe.cs` 344. Aucun au-dessus de 500, ce qui reste la règle. |
+| Fichiers au-dessus de 300 lignes | `Main.Bootstrap.cs` 499, `ContentEditorPanel.cs` 474, `SqliteSessionSnapshotStore.cs` 460, `Main.cs` 467, `ContentEditor.cs` 437, `WorkshopAppearance.cs` 385, `ContentEditorPanel.Create.cs` 374, `ContentCatalog.cs` 361, `SessionCapturePayload.cs` 345, `BackgroundTaskProbe.cs` 344. Aucun au-dessus de 500, ce qui reste la règle. |
 | La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
 | Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
 | `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
@@ -128,8 +128,10 @@ Quatrième passe faite sur les hooks de test et la sortie de la salle 3D :
    exactement la même chose qu'un hook qui marche. `HookReport` (dans `Libert.Core`,
    testé) transforme chaque attente en oui ou non, et `--collision-test` comme
    `--resume-test` sortent maintenant avec le code 0 ou 1 selon le résultat. Les
-   autres hooks écrivent encore sans vérifier : c'est le prochain chantier, et c'est
-   écrit dans la liste de vérification.
+   autres hooks ont été passés au même rapport dans la passe suivante : transition,
+   apparence, économie, événements, éditeur, activité et sprites rendent maintenant un
+   verdict, et un échec fait sortir le processus en 1. Seul `--task-test` écrit encore
+   son verdict dans le journal, parce que sa sonde n'expose pas de résultat.
 
 Cinquième passe faite sur la reprise réelle :
 

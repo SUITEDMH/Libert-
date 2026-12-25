@@ -102,6 +102,7 @@ public partial class Main : Control
     private bool _noSaves;
     private bool _saveWasDown;
     private readonly HookReport _hooks = new();
+    private bool _heardBirth;
     private bool _newGame;
     private ContentEditorPanel? _contentPanel;
     private bool _contentToggleWasDown;
