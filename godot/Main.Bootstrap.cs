@@ -30,9 +30,9 @@ public partial class Main
             ReadTestHooks();
             LoadContentCatalog();
             BuildStore();
-            BuildEventLog();
             await OpenSavesAsync();
             await DecideResumeAsync();
+            BuildEventLog(createClimate: RestorableCapture() is null);
             await BuildSessionAsync();
             if (!_restored)
             {
@@ -159,7 +159,7 @@ public partial class Main
     /// <summary>The store every other piece is built on.</summary>
     private void BuildStore() => _store = new EntityStore();
 
-    private void BuildEventLog()
+    private void BuildEventLog(bool createClimate)
     {
         var store = RequireStore();
         _events = new DomainEventDispatcher();
@@ -183,15 +183,18 @@ public partial class Main
                 SetNotice("Une tempête vous frappe !");
             }));
 
-        var climate = store.Create();
-        if (!climate.IsSuccess)
-            throw new InvalidOperationException(
-                $"Création du climat impossible : {climate.Error?.Code}");
-        _climate = climate.Value;
-        if (!store.Set(_climate,
-                new Climate(Season.Spring, WeatherKind.Clear)).IsSuccess)
-            throw new InvalidOperationException("Initialisation du climat impossible");
-        Log($"saison initiale : {SeasonLabel(Season.Spring)}");
+        if (createClimate)
+        {
+            var climate = store.Create();
+            if (!climate.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création du climat impossible : {climate.Error?.Code}");
+            _climate = climate.Value;
+            if (!store.Set(_climate,
+                    new Climate(Season.Spring, WeatherKind.Clear)).IsSuccess)
+                throw new InvalidOperationException("Initialisation du climat impossible");
+            Log($"saison initiale : {SeasonLabel(Season.Spring)}");
+        }
     }
     /// <summary>The scheduler, the systems the era declares, and the session they run in.</summary>
     /// <summary>

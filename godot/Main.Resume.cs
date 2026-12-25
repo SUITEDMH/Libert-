@@ -58,6 +58,13 @@ public partial class Main
                 + " une partie neuve.");
         _campBounds = bounds.Value.Bounds;
 
+        var climates = store.With<Climate>();
+        if (climates.Length != 1)
+            throw new InvalidOperationException(
+                $"Reprise impossible : la sauvegarde doit contenir un climat unique"
+                + $" ({climates.Length} trouvés). Relancez avec --new-game.");
+        _climate = climates[0];
+
         DrawRestoredNpcs(store);
         DrawRestoredStone(store);
 
