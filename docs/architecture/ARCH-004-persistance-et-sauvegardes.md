@@ -161,6 +161,40 @@ Aucun test de la liste n'est plus en attente.
 4. **Identifiants de contenu et version de capture** : différés avec les versions de contenus (2).
 5. **Sauvegarde « incrémente-free » et emplacements joueurs** : hors périmètre (§1), à définir avec l'UI Godot.
 
+## 8 bis. Câblage de l'hôte (sauvegardes à cadence et à la fermeture)
+
+Analyse d'impact avant le code, parce que ce qui touche au démarrage touche à tout.
+
+**Ce que l'hôte fait maintenant** (`godot/Main.Saves.cs`, appelé depuis
+`InitializeAsync`) :
+
+1. au démarrage, ouvre `user://saves/session.db` (`SqliteSessionSnapshotStore`,
+   cinq sauvegardes automatiques gardées) et en construit l'écrivain
+   (`SqliteSessionCaptureWriter`, version de jeu `0.1.0-prototype`) ;
+2. passe à la session des `SessionSaveOptions` avec une cadence de vingt secondes
+   de temps de jeu ;
+3. à la demande de fermeture de la fenêtre, appelle `SaveAndStopAsync`, journalise
+   le résultat, ferme la base, puis quitte.
+
+**Ce qui n'est pas modifié dans les contrats partagés** : aucun. `SessionSaveOptions`,
+`ISessionCaptureWriter`, `SessionCoordinator.SaveAsync` / `SaveAndStopAsync`,
+`SqliteSessionSnapshotStore` et `SqliteSessionCaptureWriter` existaient déjà et sont
+utilisés tels quels. Le seul code neuf est côté hôte, plus l'argument `--no-saves`
+pour que les hooks sans fenêtre n'écrivent rien.
+
+**Décisions prises à ce niveau, et pourquoi** :
+
+| Décision | Raison |
+|---|---|
+| Une base qui ne s'ouvre pas n'empêche pas de jouer | Un jeu qui ne peut pas sauvegarder reste un jeu ; il le dit une fois et continue. La session est alors créée sans options de sauvegarde, et un `SaveAsync` refuse par `session.saves_not_configured`. |
+| La fermeture sauvegarde puis quitte, même si la sauvegarde est refusée | Un joueur qui demande à quitter ne doit pas être piégé par un disque plein. Le refus est écrit dans le journal avec son code et son message, et la partie n'est pas enregistrée : c'est dit, pas caché. |
+| La cadence est de vingt secondes de temps de jeu | Assez court pour qu'une reprise perde peu, assez long pour ne pas écrire en boucle ; la rétention en garde cinq, donc environ cent secondes d'historique. |
+| La capture d'une fermeture dit `Paused` | La sauvegarde précède l'arrêt, par construction : la reprise part donc d'une session en pause, pas d'une session arrêtée. |
+
+**Ce qui reste à faire pour la reprise**, et qui n'est pas dans ce câblage : lire la
+dernière sauvegarde au démarrage, appeler `InitializeRestoredAsync` avec sa capture,
+et reconstruire la vue (position, tenue, carte, PNJ, météo, HUD) au lieu de la créer.
+
 ## 9. Critères d'acceptation
 
 1. ✅ Persistence compile sous net10.0 sans dépendance Godot ; Simulation ne référence pas Persistence.
