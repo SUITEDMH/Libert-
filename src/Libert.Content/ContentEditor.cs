@@ -91,11 +91,14 @@ public sealed class ContentEditor
 
         // Written beside the document, then moved onto it: a crash, a full
         // disk or a game holding the file open leaves the previous version
-        // intact instead of a truncated document the game cannot load.
-        var target = Path.GetFullPath(path);
-        var temporary = target + ".tmp";
+        // intact instead of a truncated document the game cannot load. The
+        // path itself is resolved inside the guard: an impossible path is a
+        // refusal like any other, not an exception leaving the editor.
+        string? temporary = null;
         try
         {
+            var target = Path.GetFullPath(path);
+            temporary = target + ".tmp";
             File.WriteAllText(temporary, Serialize());
             File.Move(temporary, target, overwrite: true);
         }
@@ -103,7 +106,8 @@ public sealed class ContentEditor
             or UnauthorizedAccessException or NotSupportedException
             or ArgumentException)
         {
-            Delete(temporary);
+            if (temporary is not null)
+                Delete(temporary);
             return Failure("content.save_failed", exception.Message);
         }
 

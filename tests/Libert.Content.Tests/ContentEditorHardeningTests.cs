@@ -134,6 +134,17 @@ public sealed class ContentEditorHardeningTests
     }
 
     [Fact]
+    public void Save_ToAnImpossiblePath_IsRefusedWithoutThrowing()
+    {
+        // The path comes from a command line or a text field: a malformed one
+        // must come back as a refusal, like any other, not as a crash.
+        var saved = LoadRepo().Save("pa\0th.json");
+
+        Assert.True(saved.IsFailure);
+        Assert.Equal("content.save_failed", saved.Error!.Code);
+    }
+
+    [Fact]
     public void SetParameter_ReadsJsonNumbers_NotTheMachineLocale()
     {
         // A French machine writes "1,5" and "1 000" by habit. A JSON number has
