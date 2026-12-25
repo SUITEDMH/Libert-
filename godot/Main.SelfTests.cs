@@ -163,6 +163,7 @@ public partial class Main
                 var entered = TryStepPlayer(new WorldPosition(90, 50));
                 Log($"collision : étape dans l'eau acceptée = {entered},"
                     + $" position {PlayerPositionLine()}");
+                _hooks.Check(!entered, "l'étape dans l'eau doit être refusée");
                 break;
             }
             case 4:
@@ -179,6 +180,7 @@ public partial class Main
                 var onStone = TryStepPlayer(new WorldPosition(30, 30));
                 Log($"collision : étape sur la pierre acceptée = {onStone},"
                     + $" position {PlayerPositionLine()}");
+                _hooks.Check(!onStone, "l'étape sur la pierre doit être refusée");
                 break;
             }
             case 6:
@@ -186,11 +188,72 @@ public partial class Main
                 var open = TryStepPlayer(new WorldPosition(32, 30));
                 Log($"collision : étape libre acceptée = {open},"
                     + $" position {PlayerPositionLine()}");
+                _hooks.Check(open, "l'étape libre doit être acceptée");
                 break;
             }
             case 7:
-                Log("collision : preuves terminées");
-                GetTree().Quit();
+            {
+                // A diagonal between two blocked cells. The water strip is too wide
+                // for that: any diagonal into it also lands in it. A single rock cell
+                // is added for the proof, then removed.
+                var plain = Zones.Named(_store!, "plaine");
+                var rock = plain.IsSuccess
+                    ? Zones.Create(_store!, "rocher_test",
+                        new ZoneBounds(59, 60, 59, 60), plain.Value,
+                        blocksMovement: true)
+                    : default(Result<EntityId>);
+                var placed = _store!.Set(_habitant,
+                    new Location(new WorldPosition(58, 60)));
+                if (placed.IsSuccess)
+                    UpdatePlayerVisual();
+                var corner = TryStepPlayer(new WorldPosition(59, 61));
+                Log($"collision : diagonale entre deux cases bloquées acceptée = {corner}"
+                    + $" (attendu : faux), position {PlayerPositionLine()}");
+                _hooks.Check(!corner, "la diagonale entre deux cases bloquées doit être refusée");
+                if (rock.IsSuccess)
+                    _store.Remove(rock.Value);
+                Log($"collision : rocher de test retiré = {rock.IsSuccess}");
+                break;
+            }
+            case 8:
+            {
+                // A slow frame: the movement asked for several cells at once must
+                // take one, never jump over the water.
+                var placed = _store.Set(_habitant,
+                    new Location(new WorldPosition(88, 50)));
+                if (placed.IsSuccess)
+                    UpdatePlayerVisual();
+                var jumped = TryStepPlayer(new WorldPosition(92, 50));
+                Log($"collision : saut de quatre cases accepté = {jumped}"
+                    + $" (attendu : faux), position {PlayerPositionLine()}");
+                _hooks.Check(!jumped, "un pas de quatre cases doit être refusé");
+                break;
+            }
+            case 9:
+            {
+                // And the one-cell walk towards the water stops at its edge.
+                var walked = 0;
+                for (var step = 0; step < 5; step++)
+                {
+                    var here = _store.Get<Location>(_habitant);
+                    if (!here.IsSuccess)
+                        break;
+                    var next = Steps.OneStepTowards(
+                        here.Value.Position, 100, here.Value.Position.Y);
+                    if (TryStepPlayer(next))
+                        walked++;
+                    else
+                        break;
+                }
+
+                Log($"collision : pas avant l'eau = {walked} (attendu : 1),"
+                    + $" position {PlayerPositionLine()}");
+                _hooks.Check(walked == 1, $"la marche doit s'arrêter au bord de l'eau ({walked} pas)");
+                break;
+            }
+            case 10:
+                Log($"collision : {_hooks.Summary()}");
+                GetTree().Quit(_hooks.Passed ? 0 : 1);
                 break;
         }
     }

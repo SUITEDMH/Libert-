@@ -1,5 +1,7 @@
 using Godot;
 using Libert.Composition;
+using Libert.Content;
+using Libert.Core.Snapshots;
 using Libert.Persistence.Sqlite;
 using Libert.Simulation.Sessions;
 
@@ -26,8 +28,11 @@ public partial class Main
     private const string SaveGameVersion = "0.1.0-prototype";
 
     private SqliteSessionSnapshotStore? _saves;
+    private ResumeDecision? _resume;
     private SqliteSessionCaptureWriter? _writer;
     private bool _closing;
+    private bool _manualSavePending;
+    private DateTimeOffset? _lastSaveAtUtc;
 
     private static string SavesPath
         => ProjectSettings.GlobalizePath("user://saves/session.db");
@@ -63,6 +68,66 @@ public partial class Main
             : $"sauvegardes : ouvert, liste illisible ({existing.Error?.Code})");
     }
 
+    /// <summary>
+    /// What the startup finds in the database, said out loud. The decision is
+    /// taken by <see cref="SessionResume"/>, which refuses a save it cannot read
+    /// rather than resuming an older one.
+    /// </summary>
+    private async Task DecideResumeAsync()
+    {
+        if (_saves is null)
+            return;
+
+        _resume = await SessionResume.DecideAsync(_saves);
+        switch (_resume.Outcome)
+        {
+            case ResumeOutcome.Fresh:
+                Log("reprise : aucune sauvegarde, le monde part de zéro");
+                break;
+            case ResumeOutcome.Resumable when _newGame:
+                Log($"reprise : sauvegarde du {Describe(_resume)} ignorée (--new-game)");
+                break;
+            case ResumeOutcome.Resumable:
+                Log($"reprise : sauvegarde du {Describe(_resume)} prête à être reprise");
+                break;
+            default:
+                Log($"reprise : sauvegarde refusée ({_resume.Reason?.Code} - "
+                    + $"{_resume.Reason?.Message}), le monde part de zéro");
+                break;
+        }
+    }
+
+    private static string Describe(ResumeDecision decision)
+        => decision.Source is { } source
+            ? $"{source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}, "
+                + $"session {source.SessionId.Value:D}, tick {source.SimulationInstant.Ticks}"
+            : "une sauvegarde sans métadonnées";
+
+    /// <summary>
+    /// The capture the session should be opened on, or null when this run starts a
+    /// new world: no save, a refused save, or --new-game all end here.
+    /// </summary>
+    private SessionCapture? RestorableCapture()
+        => _newGame || _resume?.Outcome != ResumeOutcome.Resumable
+            ? null
+            : _resume.Capture;
+
+    /// <summary>
+    /// Says on screen what was resumed, and for how long it will be shown: the
+    /// notice fades, the log keeps the detail.
+    /// </summary>
+    private void AnnounceResume()
+    {
+        if (!_restored || _resume?.Source is not { } source)
+            return;
+
+        SetNotice($"Partie reprise, sauvegarde du "
+            + $"{source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
+        Log($"reprise : session {source.SessionId.Value:D}, "
+            + $"tick {source.SimulationInstant.Ticks}, "
+            + $"sauvegarde du {source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
+    }
+
     /// <summary>What the session needs to save by itself, or null when it cannot.</summary>
     private SessionSaveOptions? SaveOptions()
         => _writer is null
@@ -91,6 +156,62 @@ public partial class Main
 
         await CloseSavesAsync();
         GetTree().Quit();
+    }
+
+    /// <summary>
+    /// The player asked for a save. It goes through the session's queue, so it waits
+    /// for the one in flight instead of writing a second copy of the same state.
+    /// </summary>
+    private void RequestManualSave()
+    {
+        if (_session is not { } session)
+        {
+            SetNotice("Pas de session : rien à sauvegarder.");
+            return;
+        }
+
+        _manualSavePending = true;
+        _ = SaveManuallyAsync(session);
+    }
+
+    private async Task SaveManuallyAsync(SessionCoordinator session)
+    {
+        var saved = await session.SaveAsync(SnapshotKind.Manual);
+        _manualSavePending = false;
+        if (saved.IsSuccess)
+        {
+            _lastSaveAtUtc = DateTimeOffset.Now;
+            Log("sauvegardes : sauvegarde demandée enregistrée");
+            SetNotice("Partie enregistrée.");
+            return;
+        }
+
+        Log($"sauvegardes : sauvegarde demandée refusée ({saved.Error?.Code} - "
+            + $"{saved.Error?.Message})");
+        SetNotice($"Sauvegarde impossible : {ContentVocabulary.Explain(saved.Error).Sentence}");
+    }
+
+    /// <summary>
+    /// The last save as the player should read it: what the session reported, and
+    /// when. A failure is said, never hidden: a silent loss is the worst kind.
+    /// </summary>
+    private string SaveLine()
+    {
+        if (_manualSavePending)
+            return "Sauvegarde : en cours…";
+
+        var report = _session?.LastSave;
+        if (report is null)
+            return _saves is null
+                ? "Sauvegarde : désactivée"
+                : "Sauvegarde : aucune encore";
+
+        var when = _lastSaveAtUtc is { } moment
+            ? $"il y a {(int)(DateTimeOffset.Now - moment).TotalSeconds} s"
+            : "à l'instant";
+        return report.IsSuccess
+            ? $"Sauvegarde : réussie {when}"
+            : $"Sauvegarde : ÉCHEC {when} ({report.Failure?.Code})";
     }
 
     private async Task CloseSavesAsync()

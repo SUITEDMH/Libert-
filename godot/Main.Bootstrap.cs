@@ -32,11 +32,17 @@ public partial class Main
             BuildStore();
             BuildEventLog();
             await OpenSavesAsync();
+            await DecideResumeAsync();
             await BuildSessionAsync();
-            CreateInhabitant();
-            BuildWorldZones();
-            PlaceAndDress();
+            if (!_restored)
+            {
+                CreateInhabitant();
+                BuildWorldZones();
+                PlaceAndDress();
+            }
+
             PresentWorld();
+            AnnounceResume();
             Log($"session {RequireSession().Id} initialisée - tick 0");
         }
         catch (Exception exception)
@@ -44,7 +50,10 @@ public partial class Main
             Log($"échec du démarrage : {exception}");
             GD.PrintErr($"[Libert] échec du démarrage : {exception}");
             _session = null;
-            _status!.Text = $"Échec du démarrage :\n{exception.Message}";
+            if (_status is not null)
+                _status.Text = $"Échec du démarrage :\n{exception.Message}";
+            else
+                GD.PrintErr($"[Libert] échec du démarrage avant le statut : {exception.Message}");
         }
     }
 
@@ -106,6 +115,16 @@ public partial class Main
             {
                 _editorTest = true;
                 Log("hook de test : éditeur de contenu");
+            }
+            else if (argument == "--resume-test")
+            {
+                _resumeTest = true;
+                Log("hook de test : reprise après sauvegarde");
+            }
+            else if (argument == "--new-game")
+            {
+                _newGame = true;
+                Log("hook de test : partie neuve, sauvegarde ignorée");
             }
             else if (argument == "--no-saves")
             {
@@ -175,16 +194,16 @@ public partial class Main
         Log($"saison initiale : {SeasonLabel(Season.Spring)}");
     }
     /// <summary>The scheduler, the systems the era declares, and the session they run in.</summary>
-    private async Task BuildSessionAsync()
+    /// <summary>
+    /// One scheduler with the systems the era declares, on the given store. The
+    /// startup builds one, and the resume hook builds a second one on a fresh
+    /// store, so the hook proves the real composition and not a copy of it.
+    /// </summary>
+    private SimulationScheduler BuildScheduler(
+        EntityStore store, ComponentCodecRegistry codecs,
+        SimulationRandomness randomness, EntityId? inhabitant)
     {
-        var store = RequireStore();
-        // One list, owned by the composition root: it holds every codec the
-        // modules ship, because the store refuses to capture a component it
-        // cannot encode and takes the whole save with it.
-        var codecs = SessionCodecs.Build();
-
         var scheduler = new SimulationScheduler();
-        var randomness = new SimulationRandomness();
         if (!scheduler.Register(new EntityStoreSystem(store, codecs)).IsSuccess)
             throw new InvalidOperationException(
                 "Enregistrement du système de capture impossible");
@@ -202,7 +221,7 @@ public partial class Main
                 case "ai.wander":
                     registered = scheduler.Register(
                         new WanderSystem(store, randomness,
-                            _habitant, _simulationRadius));
+                            inhabitant ?? default, _simulationRadius));
                     break;
                 case "ai.aging":
                     registered = scheduler.Register(
@@ -229,13 +248,40 @@ public partial class Main
                     + registered.Error?.Code);
         }
 
-        _session = new SessionCoordinator(SessionId.New(), scheduler,
+        return scheduler;
+    }
+
+    private async Task BuildSessionAsync()
+    {
+        var store = RequireStore();
+        // One list, owned by the composition root: it holds every codec the
+        // modules ship, because the store refuses to capture a component it
+        // cannot encode and takes the whole save with it.
+        var codecs = SessionCodecs.Build();
+        var randomness = new SimulationRandomness();
+        var scheduler = BuildScheduler(store, codecs, randomness, _habitant);
+
+        var capture = RestorableCapture();
+        _session = new SessionCoordinator(capture?.SessionId ?? SessionId.New(), scheduler,
             randomness: randomness, saveOptions: SaveOptions());
-        Log("initialisation de la session…");
-        var initialized = await _session.InitializeAsync();
-        if (!initialized.IsSuccess)
+
+        if (capture is null)
+        {
+            Log("initialisation de la session…");
+            var initialized = await _session.InitializeAsync();
+            if (!initialized.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Initialisation impossible : {initialized.Error?.Code} - {initialized.Error?.Message}");
+            return;
+        }
+
+        Log($"reprise de la session {capture.SessionId}…");
+        var restored = await _session.InitializeRestoredAsync(capture);
+        if (!restored.IsSuccess)
             throw new InvalidOperationException(
-                $"Initialisation impossible : {initialized.Error?.Code} - {initialized.Error?.Message}");
+                $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
+        _restored = true;
+        _resumeSummary = "partie reprise";
     }
     /// <summary>The player character: created and given needs, before it is placed.</summary>
     private void CreateInhabitant()
@@ -330,8 +376,15 @@ public partial class Main
     private void PresentWorld()
     {
         DrawMap();
-        SpawnNpcs();
-        SpawnStone();
+        if (_restored)
+        {
+            AdoptRestoredWorld();
+        }
+        else
+        {
+            SpawnNpcs();
+            SpawnStone();
+        }
 
         // Zone overlays and NPC squares were added after the player:
         // keep the player on top of them.

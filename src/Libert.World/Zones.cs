@@ -192,6 +192,38 @@ public static class Zones
     }
 
     /// <summary>
+    /// The single zone carrying this exact name, for a resume that rebuilds the
+    /// view from the store instead of creating zones again. Refused when nobody
+    /// carries it (<c>world.zone_not_found</c>) or when several do
+    /// (<c>world.zone_name_ambiguous</c>): a name is a label, not an identity.
+    /// </summary>
+    public static Result<EntityId> Named(EntityStore store, string name)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(name);
+
+        EntityId? found = null;
+        foreach (var id in store.With<Zone>())
+        {
+            var zone = store.Get<Zone>(id);
+            if (zone.IsFailure)
+                return Failure<EntityId>(zone.Error!.Code, zone.Error.Message);
+            if (!string.Equals(zone.Value.Name, name, StringComparison.Ordinal))
+                continue;
+
+            if (found is not null)
+                return Failure<EntityId>("world.zone_name_ambiguous",
+                    $"Several zones are named '{name}'.");
+            found = id;
+        }
+
+        return found is { } unique
+            ? Result<EntityId>.Success(unique)
+            : Failure<EntityId>("world.zone_not_found",
+                $"No zone is named '{name}'.");
+    }
+
+    /// <summary>
     /// True when the deepest zone containing the point is flagged as
     /// collision, so movement into it must be refused before the first
     /// cell is entered. A point outside every zone reads as walkable

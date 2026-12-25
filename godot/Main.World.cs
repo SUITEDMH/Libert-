@@ -27,6 +27,24 @@ public partial class Main
     /// at (30, 30) in the camp, drawn as a square on the map. Creation
     /// failures stop the startup like every other world fixture.
     /// </summary>
+    /// <summary>
+    /// The stone's square, at the place the store says. Split from the creation so
+    /// a resumed world draws the object it restored, wherever it was left.
+    /// </summary>
+    private void AddStoneVisual(WorldPosition position)
+    {
+        _stoneVisual = new ColorRect
+        {
+            Size = new Vector2(12, 12),
+            Color = _stoneColor,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = MapOrigin
+                + new Vector2(position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
+                - new Vector2(6, 6)
+        };
+        AddChild(_stoneVisual);
+    }
+
     private void SpawnStone()
     {
         if (_store is null)
@@ -47,16 +65,7 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Placement de la pierre impossible : {placed.Error?.Code} - {placed.Error?.Message}");
 
-        _stoneVisual = new ColorRect
-        {
-            Size = new Vector2(12, 12),
-            Color = _stoneColor,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Position = MapOrigin
-                + new Vector2(30 * PixelsPerUnit, 30 * PixelsPerUnit)
-                - new Vector2(6, 6)
-        };
-        AddChild(_stoneVisual);
+        AddStoneVisual(new WorldPosition(30, 30));
         Log($"objet du camp posé : {_stoneLabel} à (30, 30)"
             + $" (définition {stoneInfo.Value.DefinitionId}"
             + $" v{stoneInfo.Value.DefinitionVersion})");
@@ -128,6 +137,25 @@ public partial class Main
     /// other session; the player never carries a Walker, so the system leaves
     /// the keyboard-controlled inhabitant alone.
     /// </summary>
+    /// <summary>
+    /// One green square for one wandering entity. Split from the creation so the
+    /// resume can draw the inhabitants it restored without creating any.
+    /// </summary>
+    private void AddNpcVisual(EntityId id, WorldPosition position)
+    {
+        var visual = new ColorRect
+        {
+            Size = new Vector2(12, 12),
+            Color = new Color(0.45f, 0.85f, 0.55f, 1f),
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = MapOrigin + new Vector2(
+                position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
+                - new Vector2(6, 6)
+        };
+        AddChild(visual);
+        _npcs.Add((id, visual));
+    }
+
     private void SpawnNpcs()
     {
         if (_store is null)
@@ -154,16 +182,7 @@ public partial class Main
                     CarryUnitTicks: 0)).IsSuccess)
                 throw new InvalidOperationException("Équipement d'un PNJ impossible");
 
-            var visual = new ColorRect
-            {
-                Size = new Vector2(12, 12),
-                Color = new Color(0.45f, 0.85f, 0.55f, 1f),
-                MouseFilter = MouseFilterEnum.Ignore,
-                Position = MapOrigin + new Vector2(
-                    x * PixelsPerUnit, y * PixelsPerUnit) - new Vector2(6, 6)
-            };
-            AddChild(visual);
-            _npcs.Add((id, visual));
+            AddNpcVisual(id, position);
         }
 
         Log($"{spots.Length} PNJ en errance ajoutés");
@@ -227,6 +246,31 @@ public partial class Main
             return;
 
         var reconciled = _room.GetWorldPosition();
+
+        // The room hands back a position taken while it ran. It must pass the same
+        // rule as a step: the camp is free today, so this never fires, and that is
+        // exactly why it has to be here, where a wider room would not break it
+        // silently.
+        var free = Steps.IsCellFree(_store, reconciled);
+        var stoneHere = _store.Get<Location>(_stone);
+        var takenByStone = !_carried && _stone != default && stoneHere.IsSuccess
+            && stoneHere.Value.Position == reconciled;
+        if (free.IsFailure || !free.Value || takenByStone)
+        {
+            var why = free.IsFailure ? free.Error?.Code
+                : takenByStone ? "pierre au sol"
+                : "collision";
+            SetNotice("Sortie de la salle refusée : impossible de reprendre cette position.");
+            Log($"retour vers 2D : position réconciliée ({reconciled.X}, {reconciled.Y})"
+                + $" refusée ({why}), la position 2D est conservée");
+            _room.QueueFree();
+            _room = null;
+            Show2D();
+            _moveFraction = Vector2.Zero;
+            UpdatePlayerVisual();
+            return;
+        }
+
         var stored = _store.Set(_habitant, new Location(reconciled));
         if (stored.IsSuccess)
         {
