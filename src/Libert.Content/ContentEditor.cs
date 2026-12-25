@@ -193,6 +193,23 @@ public sealed class ContentEditor
         return Result.Success();
     }
 
+    /// <summary>
+    /// Sets the date header, the one the catalog reads before anything else.
+    /// It is the one header a repair can need and nothing else could write: a
+    /// document copied by hand or merged from two files can arrive without one.
+    /// The value is written as given, never guessed: an unreadable date is
+    /// refused by the next validation, like any other refused field.
+    /// </summary>
+    public Result SetDate(string date)
+    {
+        if (string.IsNullOrWhiteSpace(date))
+            return Failure("content.invalid_parameter",
+                "A document date cannot be empty.");
+
+        _root["date"] = date;
+        return Result.Success();
+    }
+
     /// <summary>Adds an entry, and refuses an id that is already taken: an
     /// existing entry is never overwritten by an addition. Replacing is
     /// <see cref="UpsertEntry"/>, which says so in its name.</summary>
@@ -343,6 +360,35 @@ public sealed class ContentEditor
             && _root["contents"] is JsonArray contents
             && contents.Any(node => node is JsonObject entry
                 && IdOf(entry) == entryId.Value);
+
+    /// <summary>
+    /// The parameter names the document already declares on entries of this
+    /// category, sorted. The editor has no schema and does not invent one: this
+    /// is the only knowledge it can honestly offer, and it is enough to warn
+    /// about a key that looks like a typo before it is written.
+    /// </summary>
+    public ImmutableArray<string> KnownParameterNames(string category)
+    {
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        if (_root["contents"] is not JsonArray contents)
+            return [];
+
+        foreach (var node in contents)
+        {
+            if (node is not JsonObject entry
+                || entry["category"] is not JsonValue categoryValue
+                || !categoryValue.TryGetValue<string>(out var entryCategory)
+                || !string.Equals(entryCategory, category,
+                    StringComparison.OrdinalIgnoreCase)
+                || entry["parameters"] is not JsonObject parameters)
+                continue;
+
+            foreach (var parameter in parameters)
+                names.Add(parameter.Key);
+        }
+
+        return [.. names];
+    }
 
     /// <summary>
     /// Id of an entry, or null when the node does not carry a string id. Reading

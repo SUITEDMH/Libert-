@@ -161,6 +161,71 @@ public sealed class ContentEditorRepairTests
     }
 
     [Fact]
+    public void SetDate_RepairsADocumentTheCatalogRefusedForItsHeader()
+    {
+        // The one header a repair can need: a document merged by hand can
+        // arrive without a date, and nothing else in the tool could write it.
+        var target = NewTarget();
+        var undated = RepoDocument().Replace(
+            "\"date\": \"2026-12-24\"", "\"date\": \"pas-une-date\"",
+            StringComparison.Ordinal);
+        var opened = ContentEditor.LoadForRepair(undated).Value;
+
+        Assert.True(opened.SetDate("2026-12-24").IsSuccess);
+        Assert.True(opened.Save(target).IsSuccess);
+        Assert.True(ContentCatalog.Load(File.ReadAllText(target)).IsSuccess);
+    }
+
+    [Fact]
+    public void SetDate_RefusesAnEmptyDate_AndLeavesTheDocumentAlone()
+    {
+        var editor = ContentEditor.Load(RepoDocument()).Value;
+        var before = editor.Serialize();
+
+        Assert.Equal("content.invalid_parameter",
+            editor.SetDate("  ").Error?.Code);
+        Assert.Equal(before, editor.Serialize());
+    }
+
+    [Fact]
+    public void SetDate_AnUnreadableDate_IsCaughtByTheNextSave()
+    {
+        // Written as given, refused by the catalog: the editor does not guess
+        // what a date is, it hands the value to the rule that decides.
+        var target = NewTarget();
+        var editor = ContentEditor.Load(RepoDocument()).Value;
+        Assert.True(editor.SetDate("24/12/2026").IsSuccess);
+
+        var saved = editor.Save(target);
+
+        Assert.Equal("content.invalid_document", saved.Error?.Code);
+        Assert.False(File.Exists(target));
+    }
+
+    [Fact]
+    public void KnownParameterNames_FollowsTheCategory()
+    {
+        var editor = ContentEditor.Load(RepoDocument()).Value;
+
+        var era = editor.KnownParameterNames("era");
+        Assert.Contains("wander_speed_per_second", era);
+        // Read without case, like the catalog reads a category. Compared as
+        // sequences: ImmutableArray equals by reference, not by content.
+        Assert.Equal(era.ToArray(), editor.KnownParameterNames("Era").ToArray());
+        // A category with no parameter of that name does not declare it.
+        Assert.DoesNotContain("wander_speed_per_second",
+            editor.KnownParameterNames("item"));
+    }
+
+    [Fact]
+    public void KnownParameterNames_AnUnknownCategory_HasNoNames()
+    {
+        var editor = ContentEditor.Load(RepoDocument()).Value;
+
+        Assert.Empty(editor.KnownParameterNames("categorie-absente"));
+    }
+
+    [Fact]
     public void AddEntry_RefusesAnIdThatIsAlreadyTaken()
     {
         var editor = ContentEditor.Load(RepoDocument()).Value;

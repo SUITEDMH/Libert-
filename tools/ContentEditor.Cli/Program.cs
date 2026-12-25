@@ -17,7 +17,7 @@ var repair = arguments.Contains("--repair");
 
 var command = arguments[0];
 if (command is not ("validate" or "list" or "show" or "set-param"
-    or "add-entry" or "remove-entry"))
+    or "add-entry" or "remove-entry" or "set-date"))
     return Usage();
 
 if (arguments.Length < 2)
@@ -147,6 +147,15 @@ switch (command)
     {
         if (arguments.Length < 5)
             return Usage();
+        // Asked before the write: once the key exists, the document knows it,
+        // and every typo would look like a known parameter.
+        if (IsUnknownKey(editor, arguments[2], arguments[3]))
+        {
+            Console.Error.WriteLine(
+                $"avertissement : '{arguments[3]}' n'est declare sur aucune "
+                + "entree de cette categorie, la cle est ecrite quand meme");
+        }
+
         var set = editor.SetParameter(
             arguments[2], arguments[3], arguments[4]);
         if (set.IsFailure)
@@ -183,6 +192,21 @@ switch (command)
         return Save(editor, path);
     }
 
+    case "set-date":
+    {
+        if (arguments.Length < 3)
+            return Usage();
+        var dated = editor.SetDate(arguments[2]);
+        if (dated.IsFailure)
+        {
+            Console.Error.WriteLine(
+                $"{dated.Error?.Code} - {dated.Error?.Message}");
+            return 1;
+        }
+
+        return Save(editor, path);
+    }
+
     case "remove-entry":
     {
         if (arguments.Length < 3)
@@ -200,6 +224,27 @@ switch (command)
 
     default:
         return Usage();
+}
+
+/// <summary>
+/// True when no entry of that category declares the parameter yet. A document
+/// the catalog refuses has nothing to compare with: no warning then.
+/// </summary>
+static bool IsUnknownKey(ContentEditor editor, string id, string key)
+{
+    if (!ContentId.TryParse(id, out var entryId))
+        return false;
+
+    var catalog = ContentCatalog.Load(editor.Serialize());
+    if (catalog.IsFailure)
+        return false;
+
+    var found = catalog.Value.Get(entryId);
+    if (found.IsFailure)
+        return false;
+
+    var category = found.Value.Category.ToString();
+    return !editor.KnownParameterNames(category).Contains(key);
 }
 
 static int Save(ContentEditor editor, string path)
@@ -237,9 +282,10 @@ static int Save(ContentEditor editor, string path)
 static int Usage()
 {
     Console.Error.WriteLine(
-        "usage : validate|list|show|set-param|add-entry|remove-entry"
+        "usage : validate|list|show|set-param|add-entry|remove-entry|set-date"
         + " <fichier> [arguments] [--repair]");
     Console.Error.WriteLine("  set-param <fichier> <id> <cle> <valeur>");
+    Console.Error.WriteLine("  set-date <fichier> <date ISO 8601>");
     Console.Error.WriteLine(
         "  add-entry <fichier> <id> <categorie> [--era <id>] [--force]");
     Console.Error.WriteLine("  remove-entry <fichier> <id>");
