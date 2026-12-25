@@ -257,6 +257,8 @@ public sealed class ContentCatalogTests
             era.Value.Parameter("interaction_reach_cells").Value.Number);
         Assert.Equal(8m,
             era.Value.Parameter("wander_speed_per_second").Value.Number);
+        Assert.Equal(12m,
+            era.Value.Parameter("simulation_radius_cells").Value.Number);
 
         var stone = catalog.Get(ContentId.Parse("prehistoire.item.stone"));
         Assert.True(stone.IsSuccess);

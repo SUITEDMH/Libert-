@@ -56,4 +56,5 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 - [ ] Éditeur de contenu interne.
 - [ ] Systèmes sociaux, politiques et économiques avancés.
 - [ ] Univers et époques supplémentaires.
+- [x] Chargement à la demande : socle de simulation (fait le 2026-12-24, ARCH-007 §3.3) : service Interest (distance de Chebyshev autour d'un focus, ouverture totale sans focus lisible, rayon négatif = la seule case du focus), l'errance gèle les marcheurs hors du rayon (ni pas ni nouvelle cible), le hôte n'affiche plus les PNJ loin du joueur (statut « visibles : N », cubes3D de la salle filtrés aussi), rayon lu dans l'ère simulation_radius_cells (12) et journalisé au démarrage ; la restauration partielle par zones, le chargement et le déchargement des zones selon la position restent à faire avec les régions multi-zones, et le gel ou la simulation des zones éloignées reste la question de gameplay tranchée alors
 - [ ] Optimisations et adaptation aux plateformes : dont le chargement à la demande, principe du porteur (ne charger et ne simuler que ce qui est visible autour du joueur, cf. ARCH-007 §3.3).
