@@ -558,7 +558,12 @@ public partial class Main : Control
         }
 
         ApplyPlayerAppearance();
-        Log($"tenue changée : {OutfitLabel(next)} (vues 2D et 3D)");
+        // With the sprite avatar on screen, the colour change only reaches
+        // the 3D cube: the workshop layers carry no catalogue outfit yet.
+        Log(_avatar is null
+            ? $"tenue changée : {OutfitLabel(next)} (vues 2D et 3D)"
+            : $"tenue changée : {OutfitLabel(next)} (vue 3D seulement,"
+                + " les couches d'atelier ne portent pas la tenue du catalogue)");
     }
 
     /// <summary>One status line for the player: identity plus current

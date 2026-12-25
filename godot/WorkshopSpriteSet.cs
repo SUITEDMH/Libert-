@@ -35,6 +35,15 @@ public sealed class WorkshopSpriteSet
     /// <summary>Only the manifest version this host knows how to read.</summary>
     public const int ManifestVersion = 1;
 
+    /// <summary>
+    /// Cell size the sheets are reduced to before they reach the GPU. A
+    /// 192 pixel cell sheet is 1728 by 1536, which costs 10.6 MB of video
+    /// memory once decoded; twelve of them for one character would spend
+    /// more than 120 MB to draw a figure 23 pixels tall. Forty-eight keeps
+    /// the figure twice the size it is drawn at, so nothing visible is lost.
+    /// </summary>
+    public const int TargetCellSize = 48;
+
     private const string ManifestName = "donnees.json";
     private const string SpriteFolder = "sprites";
     private const string RelativeSpritePrefix = "sprites/";
@@ -130,10 +139,15 @@ public sealed class WorkshopSpriteSet
                     var image = new Image();
                     var error = image.LoadWebpFromBuffer(File.ReadAllBytes(path));
                     if (error == Error.Ok && !image.IsEmpty())
+                    {
+                        Shrink(image);
                         texture = ImageTexture.CreateFromImage(image);
+                    }
                     else if (error != Error.Ok)
+                    {
                         GD.PushWarning(
                             $"[Libert] CHAR-001 : sprite illisible {path} ({error})");
+                    }
                 }
                 catch (Exception exception)
                 {
@@ -145,6 +159,26 @@ public sealed class WorkshopSpriteSet
 
         _textures[key] = texture;
         return texture;
+    }
+
+    /// <summary>
+    /// Halves a sheet until its cells reach <see cref="TargetCellSize"/>.
+    /// Halving is used rather than one bilinear resize because it filters
+    /// the whole neighbourhood: a four times reduction in one pass on
+    /// hard-edged pixel art loses detail instead of averaging it. Sheets
+    /// that cannot be halved evenly are left as they are, and the avatar
+    /// reads its cell size from the image, so both cases stay correct.
+    /// </summary>
+    private static void Shrink(Image image)
+    {
+        for (var pass = 0; pass < 8; pass++)
+        {
+            if (image.GetWidth() / Columns <= TargetCellSize)
+                return;
+            if (image.GetWidth() % 2 != 0 || image.GetHeight() % 2 != 0)
+                return;
+            image.ShrinkX2();
+        }
     }
 
     /// <summary>
