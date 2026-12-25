@@ -39,6 +39,7 @@ public partial class Main
             + $"\n{ClimateLine()}"
             + "\nDéplacement : ZQSD / WASD / flèches"
             + " - P : changer la tenue"
+            + " - C : contenu"
             + (InteractionHint() is { } interaction
                 ? $" - {interaction}"
                 : string.Empty)

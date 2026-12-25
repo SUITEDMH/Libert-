@@ -81,6 +81,11 @@ public partial class Main
                     _screenshotTest = true;
                     Log("hook de test : capture par le moteur");
                 }
+                else if (argument == "--editor-test")
+                {
+                    _editorTest = true;
+                    Log("hook de test : éditeur de contenu");
+                }
             }
 
             LoadContentCatalog();

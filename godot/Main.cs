@@ -96,6 +96,9 @@ public partial class Main : Control
     private bool _eventsTest;
     private long _eventsLastTick = -1;
     private bool _screenshotTest;
+    private bool _editorTest;
+    private ContentEditorPanel? _contentPanel;
+    private bool _contentToggleWasDown;
     private int _activityStep;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
@@ -300,6 +303,15 @@ public partial class Main : Control
                         TryInteract();
                     _interactWasDown = interactDown;
 
+                    // Content editor key: only while typing is elsewhere,
+                    // only in the 2D view, edge-triggered like the rest.
+                    var contentDown = Input.IsPhysicalKeyPressed(Key.C)
+                        && GetViewport().GuiGetFocusOwner() is not LineEdit;
+                    if (contentDown && !_contentToggleWasDown
+                        && _room is null)
+                        ToggleContentEditor();
+                    _contentToggleWasDown = contentDown;
+
                     if (_appearanceTest && !_appearanceTestRan)
                     {
                         _appearanceTestRan = true;
@@ -354,6 +366,61 @@ public partial class Main : Control
                 Log($"événements : {failures.Count} abonnement(s) en échec"
                     + $" sur {failures[0].EventType.Name}"
                     + $" ({failures[0].SubscriberId})");
+
+            // --editor-test: a copy of the document, one staged value,
+            // one save through the real rules: the proof runs on the
+            // same path a click on Enregistrer takes, minus the repo.
+            if (_editorTest && _frameCount == 30)
+            {
+                var source = ProjectSettings.GlobalizePath(
+                    "res://content/prehistoire.json");
+                var copy = ProjectSettings.GlobalizePath(
+                    "user://editor-test.json");
+                try
+                {
+                    File.Copy(source, copy, overwrite: true);
+                }
+                catch (Exception exception)
+                {
+                    Log($"éditeur : copie impossible : {exception.Message}");
+                }
+
+                _contentPanel = new ContentEditorPanel(copy);
+                AddChild(_contentPanel);
+                if (_contentPanel.Refresh())
+                {
+                    _contentPanel.Show();
+                    Log($"éditeur : ouvert sur la copie,"
+                        + $" {_contentPanel.EntryCount} entrées");
+                }
+                else
+                {
+                    Log("éditeur : ouverture impossible");
+                }
+            }
+
+            if (_editorTest && _frameCount == 45
+                && _contentPanel is not null)
+            {
+                var staged = _contentPanel.StageValue(
+                    "prehistoire.era.base", "wander_speed_per_second", "9");
+                Log($"éditeur : valeur9 épinglée = {staged}");
+            }
+
+            if (_editorTest && _frameCount == 60
+                && _contentPanel is not null)
+            {
+                var saved = _contentPanel.ApplyChanges();
+                Log(saved.IsSuccess
+                    ? "éditeur : copie écrite avec les règles"
+                    : $"éditeur : refus {saved.Error?.Code}"
+                        + $" - {saved.Error?.Message}");
+                var copy = ProjectSettings.GlobalizePath(
+                    "user://editor-test.json");
+                var onDisk = File.Exists(copy)
+                    && File.ReadAllText(copy).Contains("\"value\": 9");
+                Log($"éditeur : valeur9 sur le disque = {onDisk}");
+            }
 
             // --screenshot-test: the engine saves its own frame. The X
             // root captures (scrot) go stale under a bare Xvfb, so the
