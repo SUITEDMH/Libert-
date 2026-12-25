@@ -44,9 +44,9 @@ chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 - [ ] en cas d'échec, la ligne `reprise-test : ÉCHEC, ...` dit laquelle des
       comparaisons a échoué : envoie-la telle quelle
 
-Attention : ce hook écrit une sauvegarde décisive dans ta base de joueur. Elle est
-gardée (les décisives ne sont jamais élaguées), donc supprime `saves\session.db` si tu
-veux repartir propre.
+Le hook n'écrit rien dans ta base de joueur : il prend une capture en mémoire, l'écrit
+dans sa propre base (`test\resume-test.db`, effacée à chaque essai) et relit par le
+même code que le démarrage. Ta partie sauvegardée est intacte après un essai.
 
 ## 6. L'éditeur de contenu
 

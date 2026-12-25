@@ -21,11 +21,11 @@ chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -
 
 ## 2. Ce qui est prouvé, et comment
 
-1000 tests, tous verts en Release et en Debug, répartis ainsi :
+1014 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
-| `Libert.Simulation.Tests` | 249 |
+| `Libert.Simulation.Tests` | 263 |
 | `Libert.Content.Tests` | 169 |
 | `Libert.Robustness.Tests` | 140 |
 | `Libert.Characters.Tests` | 128 |
@@ -59,7 +59,7 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 | Fichiers au-dessus de 300 lignes | `Main.Bootstrap.cs` 498, `ContentEditorPanel.cs` 474, `SqliteSessionSnapshotStore.cs` 460, `Main.cs` 441, `ContentEditor.cs` 437, `WorkshopAppearance.cs` 385, `ContentEditorPanel.Create.cs` 374, `ContentCatalog.cs` 361, `SessionCapturePayload.cs` 345, `BackgroundTaskProbe.cs` 344. Aucun au-dessus de 500, ce qui reste la règle. |
 | La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
 | Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
-| `--resume-test` écrit dans la base du joueur | Une sauvegarde décisive par essai, jamais élaguée. La bonne correction est une base séparée pour le hook ; elle demande de pouvoir capturer une session sans passer par son écrivain. |
+| `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
 | Plusieurs emplacements de sauvegarde | Hors périmètre, ARCH-004 §8. |
 | La touche de sauvegarde manuelle et l'état de la dernière sauvegarde dans le HUD | Décidés, pas encore faits. |
 
@@ -93,8 +93,14 @@ Trois choses trouvées en relisant ce qui vient d'être écrit, toutes corrigée
    refaisait ce chemin ; elle passe maintenant par le loader, un seul endroit décide
    ce qu'une sauvegarde lisible est.
 
-Ce qui reste à fouiller, dans cet ordre : les transitions de la session sous
-charge (pause demandée pendant un tick, arrêt pendant une sauvegarde), les
-frontières du déplacement (bord de carte, case bloquante atteinte en diagonale), et
-les hooks de test eux-mêmes, qui manipulent un vrai monde et pourraient le laisser
-dans un état faux sans le dire.
+Deuxième passe faite sur les transitions de la session sous charge : neuf attaques
+(pause demandée deux fois dans le même tick, pause dans un tick qui échoue, arrêt
+pendant une sauvegarde en cours, sauvegarde qui échoue pendant qu'un arrêt
+l'attend, arrêt demandé deux fois, sauvegarde après l'arrêt, pause et sauvegarde
+dans le même tick, sauvegarde annulée pendant un arrêt, temps en attente conservé
+à travers une pause). Aucune faille : le moteur tient.
+
+Ce qui reste à fouiller, dans cet ordre : les frontières du déplacement (bord de
+carte, case bloquante atteinte en diagonale, reprise à l'intérieur d'une case
+interdite), et les hooks de test eux-mêmes, qui manipulent un vrai monde et
+pourraient le laisser dans un état faux sans le dire.

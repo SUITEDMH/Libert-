@@ -6,6 +6,7 @@ using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Snapshots;
 using Libert.Simulation.Entities;
+using Libert.Persistence.Sqlite;
 using Libert.Simulation.Randomness;
 using Libert.Simulation.Sessions;
 using Libert.World;
@@ -42,28 +43,30 @@ public partial class Main
         var before = Describe(store, _habitant);
         Log($"reprise-test : avant, {before}");
 
-        var saved = await session.SaveAsync(SnapshotKind.Decisive);
-        if (saved.IsFailure)
+        // A capture that writes nothing: the player's database is not touched by a
+        // test hook. It is then written into the hook's own database, so that the
+        // read path below is the real one, the same code the startup uses.
+        var captured = session.CaptureNow(SnapshotKind.Decisive);
+        if (captured.IsFailure)
         {
-            Fail($"sauvegarde refusée : {saved.Error?.Code} - {saved.Error?.Message}");
+            Fail($"capture impossible : {captured.Error?.Code} - {captured.Error?.Message}");
             return;
         }
 
-        if (_saves is null)
+        var testStore = await OpenResumeTestStoreAsync();
+        if (testStore is null)
+            return;
+
+        var written = await new SqliteSessionCaptureWriter(testStore, gameVersion: "resume-test")
+            .WriteAsync(captured.Value, CancellationToken.None);
+        if (written.IsFailure)
         {
-            Fail("aucune base ouverte : le test ne peut pas relire la capture");
+            Fail($"écriture dans la base de test refusée : {written.Error?.Code}");
             return;
         }
 
-        var decision = await SessionResume.DecideAsync(_saves);
-        if (decision.Outcome != ResumeOutcome.Resumable || decision.Capture is null)
-        {
-            Fail($"décision de reprise : {decision.Outcome}"
-                + $" ({decision.Reason?.Code} - {decision.Reason?.Message})");
-            return;
-        }
-
-        var capture = decision.Capture;
+        var decision = await SessionResume.DecideAsync(testStore);
+        var capture = decision.Capture!;
         var restoredStore = new EntityStore();
         var codecs = SessionCodecs.Build();
         var randomness = new SimulationRandomness();
@@ -127,6 +130,36 @@ public partial class Main
         foreach (var problem in problems)
             Log($"reprise-test : ÉCHEC, {problem}");
         SetNotice($"Reprise en échec : {problems[0]}");
+    }
+
+    /// <summary>
+    /// The hook's own database, wiped at each run: what it proves must not depend on
+    /// what a previous run left behind.
+    /// </summary>
+    private async Task<SqliteSessionSnapshotStore?> OpenResumeTestStoreAsync()
+    {
+        var path = ProjectSettings.GlobalizePath("user://test/resume-test.db");
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception exception)
+        {
+            Fail($"base de test impossible à effacer : {exception.Message}");
+            return null;
+        }
+
+        var store = new SqliteSessionSnapshotStore(path, automaticSnapshotsToKeep: 3);
+        var opened = await store.InitializeAsync();
+        if (opened.IsFailure)
+        {
+            Fail($"base de test impossible à ouvrir : {opened.Error?.Code}");
+            return null;
+        }
+
+        Log($"reprise-test : base dédiée {path}");
+        return store;
     }
 
     private void Fail(string reason)
