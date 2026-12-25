@@ -1,5 +1,7 @@
 using Godot;
 using Libert.Composition;
+using Libert.Content;
+using Libert.Core.Snapshots;
 using Libert.Persistence.Sqlite;
 using Libert.Simulation.Sessions;
 
@@ -29,6 +31,8 @@ public partial class Main
     private ResumeDecision? _resume;
     private SqliteSessionCaptureWriter? _writer;
     private bool _closing;
+    private bool _manualSavePending;
+    private DateTimeOffset? _lastSaveAtUtc;
 
     private static string SavesPath
         => ProjectSettings.GlobalizePath("user://saves/session.db");
@@ -152,6 +156,62 @@ public partial class Main
 
         await CloseSavesAsync();
         GetTree().Quit();
+    }
+
+    /// <summary>
+    /// The player asked for a save. It goes through the session's queue, so it waits
+    /// for the one in flight instead of writing a second copy of the same state.
+    /// </summary>
+    private void RequestManualSave()
+    {
+        if (_session is not { } session)
+        {
+            SetNotice("Pas de session : rien à sauvegarder.");
+            return;
+        }
+
+        _manualSavePending = true;
+        _ = SaveManuallyAsync(session);
+    }
+
+    private async Task SaveManuallyAsync(SessionCoordinator session)
+    {
+        var saved = await session.SaveAsync(SnapshotKind.Manual);
+        _manualSavePending = false;
+        if (saved.IsSuccess)
+        {
+            _lastSaveAtUtc = DateTimeOffset.Now;
+            Log("sauvegardes : sauvegarde demandée enregistrée");
+            SetNotice("Partie enregistrée.");
+            return;
+        }
+
+        Log($"sauvegardes : sauvegarde demandée refusée ({saved.Error?.Code} - "
+            + $"{saved.Error?.Message})");
+        SetNotice($"Sauvegarde impossible : {ContentVocabulary.Explain(saved.Error).Sentence}");
+    }
+
+    /// <summary>
+    /// The last save as the player should read it: what the session reported, and
+    /// when. A failure is said, never hidden: a silent loss is the worst kind.
+    /// </summary>
+    private string SaveLine()
+    {
+        if (_manualSavePending)
+            return "Sauvegarde : en cours…";
+
+        var report = _session?.LastSave;
+        if (report is null)
+            return _saves is null
+                ? "Sauvegarde : désactivée"
+                : "Sauvegarde : aucune encore";
+
+        var when = _lastSaveAtUtc is { } moment
+            ? $"il y a {(int)(DateTimeOffset.Now - moment).TotalSeconds} s"
+            : "à l'instant";
+        return report.IsSuccess
+            ? $"Sauvegarde : réussie {when}"
+            : $"Sauvegarde : ÉCHEC {when} ({report.Failure?.Code})";
     }
 
     private async Task CloseSavesAsync()

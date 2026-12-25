@@ -99,6 +99,7 @@ public partial class Main : Control
     private bool _editorTest;
     private bool _editorShot;
     private bool _noSaves;
+    private bool _saveWasDown;
     private bool _newGame;
     private ContentEditorPanel? _contentPanel;
     private bool _contentToggleWasDown;
@@ -319,6 +320,14 @@ public partial class Main : Control
                     if (interactDown && !_interactWasDown)
                         TryInteract();
                     _interactWasDown = interactDown;
+
+                    // Save key, edge-triggered: writing now is the one thing a
+                    // player should be able to ask for before a risky moment.
+                    // F5 and not S: S already walks the player down.
+                    var saveDown = Input.IsPhysicalKeyPressed(Key.F5);
+                    if (saveDown && !_saveWasDown)
+                        RequestManualSave();
+                    _saveWasDown = saveDown;
 
                     // Content editor key: only while typing is elsewhere,
                     // only in the 2D view, edge-triggered like the rest.

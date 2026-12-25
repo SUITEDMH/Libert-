@@ -21,7 +21,7 @@ chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -
 
 ## 2. Ce qui est prouvé, et comment
 
-1014 tests, tous verts en Release et en Debug, répartis ainsi :
+1033 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
@@ -33,7 +33,7 @@ chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -
 | `Libert.Core.Tests` | 71 |
 | `Libert.Composition.Tests` | 60 |
 | `Libert.AI.Tests` | 49 |
-| `Libert.World.Tests` | 45 |
+| `Libert.World.Tests` | 64 |
 | `Libert.Economy.Tests` | 16 |
 
 Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
@@ -61,7 +61,7 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 | Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
 | `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
 | Plusieurs emplacements de sauvegarde | Hors périmètre, ARCH-004 §8. |
-| La touche de sauvegarde manuelle et l'état de la dernière sauvegarde dans le HUD | Décidés, pas encore faits. |
+| La touche de sauvegarde manuelle et l'état de la dernière sauvegarde dans le HUD | Faits : `F5` sauvegarde à la demande, le statut dit quand la dernière a eu lieu et si elle a réussi. `S` n'a pas été retenue, elle fait déjà descendre le joueur. |
 
 ## 5. Où en est la feuille de route
 
@@ -100,7 +100,22 @@ l'attend, arrêt demandé deux fois, sauvegarde après l'arrêt, pause et sauveg
 dans le même tick, sauvegarde annulée pendant un arrêt, temps en attente conservé
 à travers une pause). Aucune faille : le moteur tient.
 
-Ce qui reste à fouiller, dans cet ordre : les frontières du déplacement (bord de
-carte, case bloquante atteinte en diagonale, reprise à l'intérieur d'une case
-interdite), et les hooks de test eux-mêmes, qui manipulent un vrai monde et
-pourraient le laisser dans un état faux sans le dire.
+Troisième passe faite sur les frontières du déplacement, et deux défauts trouvés :
+
+4. **Un pas de plusieurs cases après une image lente.** Le déplacement accumulait une
+   fraction et tronquait : sur une image à 0,5 s, l'arrivée calculée était à trois
+   cases, et les cases intermédiaires n'étaient jamais testées. Un joueur traversait
+   l'eau. Corrigé : `Steps.OneStepTowards` ne fait avancer que d'une case par image,
+   la fraction étant dépensée au même rythme.
+5. **Le passage en diagonale entre deux cases bloquées.** Seule la case d'arrivée
+   était testée, alors que la règle dit que le personnage n'occupe jamais aucune
+   part d'une case interdite. Corrigé : `Steps.IsAllowed`, dans `Libert.World` et donc
+   testé, refuse un pas de plus d'une case, un pas sur place, une arrivée bloquée, et
+   une diagonale dont l'une des deux cases frôlées est bloquée.
+
+Le hook `--collision-test` a été relu pour cette règle : il place déjà le joueur en
+case adjacente avant chaque pas, donc il prouve toujours ce qu'il annonce.
+
+Ce qui reste à fouiller : les hooks de test eux-mêmes, qui manipulent un vrai monde et
+pourraient le laisser dans un état faux sans le dire, et la salle 3D (réconciliation de
+position à la sortie).

@@ -84,11 +84,23 @@ public partial class Main
             * (PlayerSpeedUnitsPerSecond * (float)delta);
 
         var position = location.Value.Position;
-        var next = new WorldPosition(
-            ClampWorld(position.X + (long)Math.Truncate(_moveFraction.X)),
-            ClampWorld(position.Y + (long)Math.Truncate(_moveFraction.Y)));
-        _moveFraction.X -= (float)Math.Truncate(_moveFraction.X);
-        _moveFraction.Y -= (float)Math.Truncate(_moveFraction.Y);
+        var wantedX = position.X + (long)Math.Truncate(_moveFraction.X);
+        var wantedY = position.Y + (long)Math.Truncate(_moveFraction.Y);
+
+        // One cell at most, whatever the frame took: a slow frame used to compute an
+        // arrival several cells away and skip the cells in between, walls included.
+        var next = Steps.OneStepTowards(position, wantedX, wantedY);
+        next = new WorldPosition(ClampWorld(next.X), ClampWorld(next.Y));
+        if (next == position)
+        {
+            _moveFraction = Vector2.Zero;
+            UpdatePlayerVisual();
+            return;
+        }
+
+        // The fraction is spent one cell at a time, so the pace stays the same.
+        _moveFraction.X -= Math.Sign(next.X - position.X);
+        _moveFraction.Y -= Math.Sign(next.Y - position.Y);
         if (next == position)
         {
             UpdatePlayerVisual();
@@ -106,8 +118,21 @@ public partial class Main
         if (_store is null)
             return false;
 
-        var blocked = Zones.IsBlocked(_store, next);
-        if (blocked.IsFailure || blocked.Value)
+        // The engine decides: adjacency, arrival cell, and the two cells a diagonal
+        // brushes. A refusal says which of those it was.
+        var current = _store.Get<Location>(_habitant);
+        if (!current.IsSuccess)
+            return false;
+
+        var allowed = Steps.IsAllowed(_store, current.Value.Position, next);
+        if (allowed.IsFailure)
+        {
+            SetNotice("Impossible d'y entrer.");
+            LogRefusal(next, $"déplacement refusé ({allowed.Error?.Code}) sur");
+            return false;
+        }
+
+        if (!allowed.Value)
         {
             SetNotice("Impossible d'y entrer.");
             LogRefusal(next, "déplacement refusé : collision sur");

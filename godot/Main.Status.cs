@@ -38,9 +38,11 @@ public partial class Main
             + $"\n{JobLine()} - {StockLineText()}"
             + $"\n{ClimateLine()}"
             + $"\nOrigine : {ResumeSummary}"
+            + $"\n{SaveLine()}"
             + "\nDéplacement : ZQSD / WASD / flèches"
             + " - P : changer la tenue"
             + " - C : contenu"
+            + " - F5 : sauvegarder"
             + (InteractionHint() is { } interaction
                 ? $" - {interaction}"
                 : string.Empty)
