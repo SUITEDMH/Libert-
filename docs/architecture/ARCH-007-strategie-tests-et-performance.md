@@ -51,7 +51,7 @@ dotnet run --project benchmarks/Libert.Benchmarks -c Release
 |---|---|---|
 | Une mise à jour hôte (`Update`) | **4 ms** de travail max (`SimulationLoopOptions.MaxUpdateDuration` par défaut) | Dans le code depuis l'orchestration des sessions (ARCH-005) |
 | Surcoût de l'ordonnanceur par tick | ≈ 7 µs mesurés à 10–50 systèmes — **< 0,2 %** du budget de mise à jour | Mesure §5 |
-| Un tick avec 1 000 PNJ errants (`ai.wander`) | **0,7 ms**, soit ~17 % du budget de mise à jour | Mesure §5 (SES-024), reconfirmée après l'index de zones : 0,68 ms |
+| Un tick avec 1 000 PNJ errants (`ai.wander`) | **0,72 ms**, soit ~18 % du budget de mise à jour | Mesure §5 (SES-024), reconfirmée après l'index de zones |
 | Tick qui dépasse le budget | Priorité donnée aux systèmes ; le temps restant reste en attente, aucun tick n'est sauté | Comportement existant |
 
 ### 3.2 Populations cibles (preiers jalons)
@@ -70,7 +70,7 @@ Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locale
 - **Capture en deux temps depuis SES-022** : sous le lock de session, seule la copie brute tourne (0,5 ms à 1 000 entités, 10,8 ms à 10 000, §5) ; l'encodage JSON part en tâche de fond dans la file de sauvegarde. Avant SES-022, l'encodage entier tenait le lock (114 ms à 10 000). Reste en Phase 5 si les populations dépassent ces seuils : réduire encore la copie.
 - **Chargement à la demande (principe du porteur, Phase 5) : ne charger et ne simuler que ce qui est visible autour du joueur.** État des lieux honnête : aujourd'hui la restauration charge tout le store et les systèmes (besoins, santé) parcourent toutes les entités à chaque tick. Le socle est prêt : zones hiérarchisées + `Zones.At` + composant `Location` sélectionnent déjà ce qui est proche d'un point, et le payload découpé par système se décline en payloads par zone. Le chantier : restauration partielle par zones, systèmes filtrés sur les zones actives, chargement/déchargement des zones selon la position du joueur (le rendu Godot, lui, découpe déjà par frustum). Question de gameplay à trancher au moment du chantier : simuler ou gérer au gel les zones éloignées.
 - **`Zones.At` est un balayage linéaire** : mesuré 168 µs à 1 000 zones. Un index spatial viendra avec les cartes larges (Phase 5), pas avant.
-- **Le déplacement payait ce balayage à chaque pas, et la mesure ne le voyait pas (corrigé).** `ai.wander` appelait `Zones.IsBlocked` pour chaque marcheur et chaque pas, donc un `Zones.At` complet, qui alloue l'ensemble des ancêtres de chaque zone candidate. Le tick à 1 000 PNJ coûtait **10,7 ms**, soit 2,7 fois le budget de mise à jour, alors que la ligne du tableau 3.1 annonçait encore 0,7 ms hérités d'une mesure antérieure à la collision. `ZoneIndex` lit la hiérarchie une fois par tick (profondeur et drapeau précalculés) et répond sans allocation : **0,68 ms** à 1 000 PNJ, 5,3 ms à 10 000, soit un facteur 16. Le chemin d'origine est conservé en repli quand la hiérarchie est refusée (sauvegarde trafiquée), pour que le comportement ne change pas.
+- **Le déplacement payait ce balayage à chaque pas, et la mesure ne le voyait pas (corrigé).** `ai.wander` appelait `Zones.IsBlocked` pour chaque marcheur et chaque pas, donc un `Zones.At` complet, qui alloue l'ensemble des ancêtres de chaque zone candidate. Le tick à 1 000 PNJ coûtait **10,7 ms**, soit 2,7 fois le budget de mise à jour, alors que la ligne du tableau 3.1 annonçait encore 0,7 ms hérités d'une mesure antérieure à la collision. `ZoneIndex` lit la hiérarchie une fois par tick (profondeur et drapeau précalculés) et répond sans allocation : **0,72 ms** à 1 000 PNJ, 4,9 ms à 10 000, soit un facteur 15 (0,68 ms avant la correction de débordement de `Interest` arrivée par `main`, qui passe les distances en décimal : 6 % de coût pour un filtre qui ne peut plus déborder). Le chemin d'origine est conservé en repli quand la hiérarchie est refusée (sauvegarde trafiquée), pour que le comportement ne change pas.
 - **Le foyer d'intérêt était relu pour chaque entité (corrigé).** `Interest.IsNear` lisait la `Location` du joueur à chaque appel, soit un composant de plus par PNJ et par système. `Interest.FocusPoint` le lit une fois et `Interest.IsNear(point, point, rayon)` applique la même règle : mesure §5, le filtre de vue passe de 195 à 67 µs par image à 1 000 PNJ.
 - **Le rendu de la salle payait `Zones.At` par PNJ et par image (corrigé).** Hôte : `UpdateRoomNpcs` appelait `Zones.At` pour chaque PNJ de chaque image, soit 10,4 ms par image à 1 000 PNJ. Les bornes du camp, gardées à la création, donnent la même réponse en temps constant : 0,06 ms. Le panneau de statut est reconstruit toutes les 200 ms au lieu de chaque image, et la pierre portée n'est réécrite que quand elle bouge.
 
@@ -129,7 +129,7 @@ Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, m�
 | | N=100 | N=1 000 | N=10 000 |
 |---|---|---|---|
 | Avant (collision par `Zones.IsBlocked`) | 2,4 µs | 10,7 µs | 193 µs |
-| Après (`ZoneIndex` lu une fois par tick) | 0,60 µs | 0,68 µs | 0,53 µs |
+| Après (`ZoneIndex` lu une fois par tick) | 0,65 µs | 0,72 µs | 0,49 µs |
 
 ### Zones
 

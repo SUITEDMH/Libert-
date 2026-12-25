@@ -29,14 +29,17 @@ public static class Interest
     /// The same rule between two known points, for a caller that checks many
     /// points against one focus: reading the focus from the store on every
     /// call turned a walk over N entities into N extra component lookups.
+    /// Distances are decimal, like the store-based overload: a tampered
+    /// capture with extreme long values must not overflow the filter into a
+    /// crash.
     /// </summary>
     public static bool IsNear(
         WorldPosition focus, WorldPosition point, long radiusCells)
     {
-        var deltaX = Math.Abs(point.X - focus.X);
-        var deltaY = Math.Abs(point.Y - focus.Y);
+        var deltaX = Math.Abs((decimal)point.X - (decimal)focus.X);
+        var deltaY = Math.Abs((decimal)point.Y - (decimal)focus.Y);
         return Math.Max(deltaX, deltaY)
-            <= Math.Max(0, radiusCells);
+            <= Math.Max(0m, (decimal)radiusCells);
     }
 
     /// <summary>
