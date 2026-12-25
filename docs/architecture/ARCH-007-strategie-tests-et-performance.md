@@ -35,6 +35,30 @@ Le projet `benchmarks/Libert.Benchmarks` n'est **pas** une suite de tests : il m
 4. **Pas d'assertion de durée** dans la suite de tests : un test qui échoue « parce que c'est lent » est un test à supprimer ou à déplacer vers les benchmarks (ADR-0007).
 5. Chaque fonctionnalité (SES) livre **code + tests verts en Release et Debug** avant fusion ; la gate complète est `dotnet test Libert.sln -c Release` puis `-c Debug`.
 
+### 2.2 bis Campagnes adverses et garanties qu'elles tiennent
+
+Une campagne adverse ne rajoute pas des exemples aux tests existants : elle attaque une
+hypothèse précise avec un autre raisonnement (balayage systématique, charge générée,
+payload fabriqué à la main) et laisse une trace de ce qu'elle a prouvé. Ce qui suit est
+tenu par des tests nommés, pas par une intention.
+
+| Zone | Garantie tenue | Tests |
+|---|---|---|
+| Sauvegarde et restauration | Un refus ne laisse jamais de store à moitié rempli : la passe de lecture refuse tout ce que l'application refuserait, y compris un identifiant d'entité vide. | `SaveRestoreAdversarialTests.APayloadFailingOnlyWhenApplied_LeavesNoHalfRestoredStore`, `ABadEntityAnywhereInThePayload_LeavesTheStoreEmpty` |
+| Sauvegarde et restauration | Une capture tronquée n'échappe jamais par exception, et un refus laisse le store vide ; le balayage est déterministe, donc rejouable. | `ATruncationSweep_NeverEscapesAnExceptionAndNeverLeavesHalfAStore` |
+| Sauvegarde et restauration | Une restauration est un remplacement, jamais une fusion, et jamais deux fois de suite. Une capture relue est la même capture, octet pour octet. | `AValidPayloadIntoANonEmptyStore_IsRefusedAndChangesNothing`, `RestoringTheSameCaptureTwice_KeepsTheFirstOne`, `ACaptureSurvivesARoundTripUnchanged` |
+| Sauvegarde et restauration | Un composant sans codec fait refuser l'encodage au lieu de disparaître de la sauvegarde. | `AComponentWithNoCodec_StopsTheCapture` |
+| Arrêt brutal et reprise | Une écriture interrompue avant son commit reste invisible pour les lecteurs, et son annulation ne laisse rien. Une base coupée en deux, supprimée ou remplacée par un dossier sous le store répond par un refus clair, jamais par une exception lâchée à l'appelant. | `CrashResumeAdversarialTests.AWriteInterruptedBeforeItsCommit_IsInvisibleAndLeavesNothing`, `ADatabaseCutInHalf_AnswersHonestlyInsteadOfThrowing`, `ADatabaseDeletedUnderTheStore_AnswersInsteadOfThrowing`, `AFolderWhereTheDatabaseShouldBe_IsRefused` |
+| Arrêt brutal et reprise | La rétention automatique départage des sauvegardes d'horodatage identique par l'ordre d'écriture, garde les plus récentes, et ne touche jamais une sauvegarde manuelle. Un refus de lecture ne laisse pas le store coincé. | `AutomaticSavesAtTheSameInstant_KeepTheTwoLastWritten`, `AutomaticRetention_NeverPrunesAManualSave`, `ARefusedLoad_DoesNotLeaveTheStoreStuck` |
+| Arrêt brutal et reprise | Un payload nul ne peut pas exister dans le fichier : la colonne est `NOT NULL`, donc c'est la base qui refuse, et la sauvegarde reste intacte. Un payload qui n'est pas un objet est soit refusé, soit transporté fidèlement, le refus appartenant alors à la restauration. | `ANullPayload_CannotEvenReachTheFile`, `APayloadThatIsNotAnObject_IsEitherRefusedOrCarriedFaithfully` |
+| Contenu (éditeur) | Un libellé n'est jamais vide ni fait de symboles ; un identifiant proposé passe toujours `ContentId.TryParse` et garde trois segments ; un brouillon appliqué deux fois écrit une fois ; un changement sur un élément supprimé avant l'enregistrement est refusé sans toucher au fichier. | `ContentEditorAdversarialTests` |
+
+Défaut trouvé par la première de ces campagnes, et corrigé : `RestoreState` validait les
+identifiants avec `Guid.TryParse` sans refuser l'identifiant vide. Un payload dont la
+deuxième entité portait l'identifiant vide passait donc la lecture, ajoutait la première
+entité, puis échouait à l'application : la restauration refusée laissait une entité
+derrière elle.
+
 ### 2.3 Commandes
 
 ```text
