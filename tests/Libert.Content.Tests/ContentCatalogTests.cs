@@ -266,7 +266,7 @@ public sealed class ContentCatalogTests
         var outfit = catalog.Get(ContentId.Parse("prehistoire.appearance.outfit"));
         Assert.True(outfit.IsSuccess);
         Assert.Equal(4, outfit.Value.References.Length);
-        Assert.Equal(14, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
+        Assert.Equal(15, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
 
         // The era declares its systems in document order: the host builds
         // its registration list from exactly this sequence.
@@ -276,7 +276,7 @@ public sealed class ContentCatalogTests
             .Select(entry => entry.Parameter("system_id").Value
                 .AsText("system_id").Value)
             .ToArray();
-        Assert.Equal(new[] { "ai.needs", "ai.wander", "ai.aging", "ai.weather" }, systems);
+        Assert.Equal(new[] { "ai.needs", "ai.wander", "ai.aging", "ai.weather", "ai.incidents" }, systems);
         Assert.Equal(1, catalog.Version);
 
         // The jobs and resources of the base economy travel with the era.
