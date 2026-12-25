@@ -95,6 +95,7 @@ public partial class Main : Control
     private int _visibleNpcs;
     private bool _eventsTest;
     private long _eventsLastTick = -1;
+    private bool _screenshotTest;
     private int _activityStep;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
@@ -224,6 +225,11 @@ public partial class Main : Control
                 {
                     _eventsTest = true;
                     Log("hook de test : événements de session");
+                }
+                else if (argument == "--screenshot-test")
+                {
+                    _screenshotTest = true;
+                    Log("hook de test : capture par le moteur");
                 }
             }
 
@@ -1915,6 +1921,23 @@ public partial class Main : Control
                 Log($"événements : {failures.Count} abonnement(s) en échec"
                     + $" sur {failures[0].EventType.Name}"
                     + $" ({failures[0].SubscriberId})");
+
+            // --screenshot-test: the engine saves its own frame. The X
+            // root captures (scrot) go stale under a bare Xvfb, so the
+            // trustworthy picture of the window comes from inside it.
+            if (_screenshotTest && _frameCount == 150)
+            {
+                var image = GetViewport().GetTexture().GetImage();
+                var path = ProjectSettings.GlobalizePath(
+                    "user://capture-test.png");
+                var saved = image.SavePng(path);
+                Log(saved == Godot.Error.Ok
+                    ? $"capture moteur : {path}"
+                    : $"capture moteur impossible : {saved}");
+            }
+
+            if (_screenshotTest && _frameCount >= 160)
+                GetTree().Quit();
         }
         catch (Exception exception)
         {
