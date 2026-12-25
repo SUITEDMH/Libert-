@@ -1,0 +1,13 @@
+# Binary assets: never converted, never merged as text.
+#
+# The CHAR-001 sprites are guarded by SHA-256 in donnees.json and checked by
+# Char001AssetsTests. A line-ending conversion would silently change every
+# hash, so these files are declared binary instead of relying on Git's
+# heuristic, which only looks at the first bytes of a file.
+*.webp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.blend binary
+*.blend1 binary
+*.sqlite binary

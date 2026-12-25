@@ -10,14 +10,47 @@ Projet Godot **4.8 .NET** qui héberge le moteur Libert : une session démarre a
 
 ## Première carte 2D
 
-La fenêtre affiche les zones créées par `Libert.World` (plaine 0..100, camp 10..40) et un habitant jouable (rectangle orange, à remplacer par CHAR-001 une fois exporté). Déplacement au clavier : **ZQSD, WASD ou flèches**. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
+La fenêtre affiche les zones créées par `Libert.World` : la plaine 0..100, le camp 10..40 imbriqué, la rivière 90..96 sur 20..80, et les quatre bordures du monde. Déplacement au clavier : **ZQSD, WASD ou flèches**. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
 
 Première ouverture : l'éditeur construit la solution C# automatiquement (ou `Build → Build Solution`).
+
+### Bordures du monde
+
+Quatre zones de collision de deux unités d'épaisseur, enfants de la plaine, ferment la carte : `bord_nord`, `bord_sud`, `bord_ouest`, `bord_est`. Elles sont créées par le moteur (`Zones.Create` avec `blocksMovement`), pas par la vue : le déplacement du joueur comme l'errance des PNJ passent par `Zones.IsBlocked` et s'arrêtent donc sur les mêmes règles. Une zone est refusée avant l'entrée, jamais après, et le personnage n'occupe aucune partie d'une case interdite.
+
+Le contour bleu visible sur la carte est la couleur que l'hôte donne à toute zone de collision : la rivière et les bordures se lisent de la même façon. Deux unités suffisent pour que l'avatar, dessiné autour de son propre centre, reste à l'intérieur de la carte.
+
+Dans la salle 3D, seuls les PNJ dont la position relève du camp y sont projetés : les errants de la plaine restent invisibles plutôt que d'apparaître en boîtes vertes derrière les murs. Le cube du joueur, lui, est borné aux limites du camp par `RoomView`.
+
+## Habillage 2D par les sprites CHAR-001
+
+L'habitant est dessiné par empilement de couches, une par couche composée par l'atelier (corps, yeux, ocre, pagne, haut, collier, barbe, cheveux), chacune teintée par la couleur que le moteur enregistre dans `appearance.*`. L'apparence par défaut vient de `content/appearance-default.json`, passée par le pont `WorkshopAppearance` : le host ne code aucune règle de composition et n'écrit aucune couleur en dur.
+
+Huit directions et huit images de marche, aux lignes et colonnes de la planche de l'atelier (9 colonnes de 192 px dont une pose fixe, 8 lignes).
+
+Les sprites sont versionnés : un clone neuf affiche le personnage sans aucune étape de génération. Ils sont produits par l'extracteur et le manifeste en porte les empreintes, contrôlées par `Char001AssetsTests`.
+
+L'hôte cherche `donnees.json` et `sprites/` dans `assets/characters/CHAR-001` (dépôt), puis dans `Production_Artistique/assets/characters/CHAR-001` (dossier d'art à côté du dépôt, pratique pour itérer sur des images sans recommitter). Un chemin explicite est possible avec la variable d'environnement `LIBERT_CHAR001_SPRITES`. Sans sprites, l'habitant reste le carré orange : le jeu démarre toujours, et le journal dit lequel des deux cas s'applique.
+
+Fidélité à l'atelier : les couches d'ombre (`ombre:`) passent sous les couches teintées à l'alpha de l'atelier (0,34). Le contour sombre de l'atelier n'est pas repris : il est obtenu en décalant la planche entière quatre fois, ce qui suppose un canevas. Un contour par shader est une décision séparée.
+
+Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 192 px, douze planches décodées coûtaient environ 127 Mo de mémoire vidéo pour une figure dessinée à 23 px de haut. La réduction se fait par divisions successives, et l'avatar lit la taille de cellule dans l'image chargée plutôt que de la supposer.
+
+## Limites connues
+
+- **Export et Android :** les sprites vivent hors du projet Godot, donc hors de `res://`. Un APK construit aujourd'hui afficherait le carré de remplacement. Il faudra une étape d'export qui copie `donnees.json` et `sprites/` dans le projet, et une lecture par `FileAccess` plutôt que par les chemins du système.
+- **Tenue du catalogue :** la touche `P` change la couleur du cube 3D, mais pas l'avatar 2D, parce que les couches de l'atelier ne portent pas la tenue du catalogue. Le journal le dit explicitement depuis le 2026-12-22.
+- **Sauvegardes :** l'hôte ne restaure pas encore de session. Le jour où il le fera, deux règles s'appliquent. L'apparence par défaut ne devra pas être réappliquée par-dessus celle restaurée. Et le magasin d'entités doit être vide avant la restauration : `EntityStoreSystem.RestoreState` refuse un magasin déjà peuplé (`entity.restore_invalid_state`), donc le personnage du joueur ne doit pas être créé avant le chargement de la partie.
+- **Codecs :** la liste des codecs vient de `SessionCodecs.Build()` (`Libert.Composition`), pas de l'hôte. Un module qui ajoute un composant ajoute son codec là, sinon la première sauvegarde après l'apparition de ce composant est refusée pour toute la session.
+- **Marche sur place :** pousser contre un mur joue le cycle de marche sans avancer. C'est le comportement habituel d'un jeu, mais rien ne l'a décidé explicitement.
 
 ## Architecture
 
 - `Libert.Host.csproj` - SDK `Godot.NET.Sdk/4.8.0`, références **directes** aux bibliothèques du moteur (`../src/…`) : même arbre, mêmes commits.
 - `Main.cs` - crée `EntityStore` + `EntityStoreSystem` + `NeedsSystem`, démarre un `SessionCoordinator`, alimente `Update(delta)` à chaque frame Godot.
+- `WorkshopSpriteSet.cs` - lit le manifeste `donnees.json` versionné, localise `sprites/`, décode les WebP une seule fois et les garde en cache. Aucune texture ne remonte vers le moteur.
+- `CharacterAvatar.cs` - empile les couches teintées, choisit la cellule de la planche (direction, image de marche) et pose les pieds de la figure sur la position du composant `Location`.
+- `RoomView.cs` - la salle 3D, construite en code, qui lit la même position.
 - Aucune logique métier dans ce projet : il compose et affiche, c'est tout (ARCH-003 §1).
 
 ## Validation sans éditeur (headless)
@@ -28,3 +61,11 @@ godot --headless --path godot --quit-after 300
 ```
 
 Sortie attendue : `[Libert] session … initialisée - tick 0` puis `premier tick exécuté`.
+
+`--sprite-test` vérifie l'habillage sans écran : le manifeste est lu, l'avatar est construit depuis l'apparence du moteur, puis les huit directions et les neuf colonnes de la planche sont parcourues. Le journal doit afficher le corps, le nombre de couches et d'ombres, et la racine des sprites :
+
+```bash
+godot --headless --path godot --quit-after 120 -- --sprite-test
+```
+
+Attendu : `test sprites : corps sapiens-homme-adulte, 8 couches, 4 ombres …` puis `test sprites : 8 directions et 9 colonnes parcourues sans erreur`. Si le hook répond `aucun avatar construit`, c'est le chargement des sprites ou l'apparence qu'il faut regarder, pas le rendu.

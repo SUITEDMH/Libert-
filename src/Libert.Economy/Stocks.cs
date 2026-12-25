@@ -72,8 +72,11 @@ public static class Stocks
                 continue;
             }
 
+            if (line.Quantity > long.MaxValue - quantity)
+                return Result.Failure(Err("economy.quantity_overflow",
+                    "The stock would hold more than a long can count."));
             rebuilt.Add(new StockLine(resource,
-                checked(line.Quantity + quantity)));
+                line.Quantity + quantity));
             merged = true;
         }
 

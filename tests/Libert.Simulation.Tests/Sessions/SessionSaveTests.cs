@@ -32,8 +32,16 @@ public sealed class SessionSaveTests
                 Seconds(2), LastCompletedTickIndex: 1, SimulationClock.DefaultStep, SimulationSpeed.Quarter,
                 new SimulationDuration(TimeSpan.TicksPerSecond / 2), PendingFractionalTicks: 0.25m),
             actual with { Systems = ImmutableArray<SystemStateCapture>.Empty });
+        // The lifecycle travels with the state: a capture says whether the
+        // system was alive when it was taken.
         Assert.Equal(
-            new SystemStateCapture[] { new(ContentId.Parse("test.first"), 1, null, null, Seconds(2)) },
+            new SystemStateCapture[]
+            {
+                new(ContentId.Parse("test.first"), 1, null, null, Seconds(2))
+                {
+                    Lifecycle = SystemLifecycleState.Active
+                }
+            },
             actual.Systems);
     }
 

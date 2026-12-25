@@ -11,6 +11,7 @@
     <ProjectReference Include="../src/Libert.Simulation/Libert.Simulation.csproj" />
     <ProjectReference Include="../src/Libert.AI/Libert.AI.csproj" />
     <ProjectReference Include="../src/Libert.Characters/Libert.Characters.csproj" />
+    <ProjectReference Include="../src/Libert.Composition/Libert.Composition.csproj" />
     <ProjectReference Include="../src/Libert.Content/Libert.Content.csproj" />
     <ProjectReference Include="../src/Libert.Economy/Libert.Economy.csproj" />
     <ProjectReference Include="../src/Libert.World/Libert.World.csproj" />

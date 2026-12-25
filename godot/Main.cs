@@ -1,6 +1,7 @@
 using Godot;
 using Libert.AI;
 using Libert.Characters;
+using Libert.Composition;
 using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -50,6 +51,9 @@ public partial class Main : Control
     // personnalisation partagée 2D/3D): one engine component, two views.
     // Every constant below comes from the shipped prehistoric document
     // once LoadContentCatalog has accepted it (phase 4).
+    /// <summary>Only the content version this host knows how to read.</summary>
+    private const int AppearanceDocumentVersion = 1;
+
     private const string PlayerName = "habitant";
     private const string EraId = "prehistoire.era.base";
     private const string OutfitFeatureId = "prehistoire.appearance.outfit";
@@ -66,6 +70,7 @@ public partial class Main : Control
     private bool _customizeWasDown;
     private bool _appearanceTest;
     private bool _appearanceTestRan;
+    private bool _spriteTest;
 
     // First3D activity (ROADMAP: première activité 3D): a stone entity in
     // the camp, pickable with E, mirrored by a2D square and a3D box. Host
@@ -97,6 +102,20 @@ public partial class Main : Control
     // is integral, so without this accumulator each frame would round to 0
     // and the inhabitant would never move at 30 units per second.
     private Vector2 _moveFraction = Vector2.Zero;
+
+    // CHAR-001 sprites: the avatar is a stack of tinted layer sprites read
+    // from the engine's appearance features. The square stays the fallback
+    // whenever the generated sprites are absent, so the game still runs on
+    // a fresh clone that has not run the extractor.
+    private WorkshopSpriteSet? _sprites;
+    private CharacterAvatar? _avatar;
+    private int _direction = 4;
+    private double _walkSeconds;
+
+    // Last cell whose step was refused, so a key held against a wall writes
+    // one journal line instead of one per frame.
+    private static readonly WorldPosition NoCell = new(long.MinValue, long.MinValue);
+    private WorldPosition _lastRefusedCell = NoCell;
     private readonly List<string> _log = [];
     private EntityId _campZone;
     private bool _enterWasDown;
@@ -191,6 +210,11 @@ public partial class Main : Control
                     _collisionTest = true;
                     Log("hook de test : zones de collision et objets");
                 }
+                else if (argument == "--sprite-test")
+                {
+                    _spriteTest = true;
+                    Log("hook de test : sprites CHAR-001 et avatar 2D");
+                }
                 else if (argument == "--economy-test")
                 {
                     _economyTest = true;
@@ -236,18 +260,10 @@ public partial class Main : Control
                 throw new InvalidOperationException("Initialisation du climat impossible");
             Log($"saison initiale : {SeasonLabel(Season.Spring)}");
 
-            var codecs = new ComponentCodecRegistry();
-            if (!codecs.Register(new NeedsCodec()).IsSuccess
-                || !codecs.Register(new LocationCodec()).IsSuccess
-                || !codecs.Register(new ZoneCodec()).IsSuccess
-                || !codecs.Register(new WalkerCodec()).IsSuccess
-                || !codecs.Register(new CharacterIdentityCodec()).IsSuccess
-                || !codecs.Register(new AppearanceCodec()).IsSuccess
-                || !codecs.Register(new VitalAttributesCodec()).IsSuccess
-                || !codecs.Register(new StockCodec()).IsSuccess
-                || !codecs.Register(new OccupationCodec()).IsSuccess
-                || !codecs.Register(new ClimateCodec()).IsSuccess)
-                throw new InvalidOperationException("Enregistrement des codecs impossible");
+            // One list, owned by the composition root: it holds every codec the
+            // modules ship, because the store refuses to capture a component it
+            // cannot encode and takes the whole save with it.
+            var codecs = SessionCodecs.Build();
 
             var scheduler = new SimulationScheduler();
             var randomness = new SimulationRandomness();
@@ -336,6 +352,38 @@ public partial class Main : Control
                 throw new InvalidOperationException(
                     $"Création de la zone d'eau impossible : {water.Error?.Code} - {water.Error?.Message}");
 
+            // World border: four blocking strips just inside the world
+            // bounds. Without them the inhabitant walked to the outermost
+            // cells and the avatar was drawn above and beside the map, as
+            // if it had left the play area. Two units thick, and the strips
+            // never overlap each other, so the zone rules accept all four as
+            // children of the plain.
+            const long borderThickness = 2;
+            var borders = new (string Name, ZoneBounds Bounds)[]
+            {
+                ("bord_nord", new ZoneBounds(
+                    WorldMin, WorldMin,
+                    WorldMax, WorldMin + borderThickness - 1)),
+                ("bord_sud", new ZoneBounds(
+                    WorldMin, WorldMax - borderThickness + 1,
+                    WorldMax, WorldMax)),
+                ("bord_ouest", new ZoneBounds(
+                    WorldMin, WorldMin + borderThickness,
+                    WorldMin + borderThickness - 1, WorldMax - borderThickness)),
+                ("bord_est", new ZoneBounds(
+                    WorldMax - borderThickness + 1, WorldMin + borderThickness,
+                    WorldMax, WorldMax - borderThickness)),
+            };
+            foreach (var (name, bounds) in borders)
+            {
+                var border = Zones.Create(_store, name, bounds, plain.Value,
+                    blocksMovement: true);
+                if (!border.IsSuccess)
+                    throw new InvalidOperationException(
+                        $"Création de la bordure impossible ({name}) : "
+                        + $"{border.Error?.Code} - {border.Error?.Message}");
+            }
+
             var placed = _store.Set(_habitant, new Location(new WorldPosition(20, 20)));
             if (!placed.IsSuccess)
                 throw new InvalidOperationException(
@@ -359,8 +407,12 @@ public partial class Main : Control
                 AddChild(_player);
             }
 
-            _player?.Show();
+            ShowPlayer();
             ApplyPlayerAppearance();
+            LoadWorkshopAppearance();
+            KeepStatusOnTop();
+            if (_spriteTest)
+                RunSpriteTest();
             Log($"personnage {PlayerName} : identité, tenue {OutfitLabel(CurrentOutfitIndex())} et vues 2D/3D prêtes");
 
             Log($"session {_session.Id} initialisée - tick 0");
@@ -583,7 +635,12 @@ public partial class Main : Control
         }
 
         ApplyPlayerAppearance();
-        Log($"tenue changée : {OutfitLabel(next)} (vues 2D et 3D)");
+        // With the sprite avatar on screen, the colour change only reaches
+        // the 3D cube: the workshop layers carry no catalogue outfit yet.
+        Log(_avatar is null
+            ? $"tenue changée : {OutfitLabel(next)} (vues 2D et 3D)"
+            : $"tenue changée : {OutfitLabel(next)} (vue 3D seulement,"
+                + " les couches d'atelier ne portent pas la tenue du catalogue)");
     }
 
     /// <summary>One status line for the player: identity plus current
@@ -787,13 +844,28 @@ public partial class Main : Control
         if (_room is null || _store is null)
             return;
 
+        // Only the wanderers standing in the camp belong to the room.
+        // Passing every wanderer put green boxes outside the walls, since
+        // the plain is far larger than the camp it is shown as.
         var positions = new List<WorldPosition>(_npcs.Count);
         foreach (var (id, _) in _npcs)
         {
             var location = _store.Get<Location>(id);
-            if (location.IsSuccess && Interest.IsNear(_store, _habitant,
-                    location.Value.Position, _simulationRadius))
-                positions.Add(location.Value.Position);
+            if (!location.IsSuccess)
+                continue;
+
+            // Two rules meet here, and both must hold: the room only shows the
+            // camp (boxes outside the walls were a defect), and only what is
+            // close to the player stays loaded and simulated (ARCH-007).
+            var zone = Zones.At(_store, location.Value.Position);
+            if (!zone.IsSuccess || zone.Value != _campZone)
+                continue;
+
+            if (!Interest.IsNear(_store, _habitant, location.Value.Position,
+                    _simulationRadius))
+                continue;
+
+            positions.Add(location.Value.Position);
         }
 
         _room.SetNpcs(positions);
@@ -1257,7 +1329,7 @@ public partial class Main : Control
         foreach (var (_, visual) in _npcs)
             visual.Hide();
         _stoneVisual?.Hide();
-        _player?.Hide();
+        HidePlayer();
     }
 
     private void Show2D()
@@ -1268,7 +1340,7 @@ public partial class Main : Control
         foreach (var (_, visual) in _npcs)
             visual.Show();
         _stoneVisual?.Show();
-        _player?.Show();
+        ShowPlayer();
     }
 
     /// <summary>The view only mirrors the Location components.</summary>
@@ -1306,19 +1378,12 @@ public partial class Main : Control
     }
 
     /// <summary>
-    /// Moves the inhabitant from physical keys (WASD and arrows, plus ZQSD on
-    /// AZERTY layouts) and stores the new position in the engine. The view
-    /// only mirrors the Location component.
+    /// The keys that ask for a step: WASD, the arrows, and ZQSD because the
+    /// developer machine is on an AZERTY layout. Physical keys are read, so
+    /// the letter printed on the cap is what counts, not the layout mapping.
     /// </summary>
-    private void MovePlayer(double delta)
+    private static (int X, int Y) ReadMoveKeys()
     {
-        if (_store is null || _player is null)
-            return;
-
-        var location = _store.Get<Location>(_habitant);
-        if (!location.IsSuccess)
-            return;
-
         var x = 0;
         if (Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Q)
             || Input.IsPhysicalKeyPressed(Key.Left))
@@ -1331,6 +1396,286 @@ public partial class Main : Control
             y -= 1;
         if (Input.IsPhysicalKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.Down))
             y += 1;
+        return (x, y);
+    }
+
+    /// <summary>
+    /// Direction and walk frame of the 2D avatar, read from the very keys
+    /// that move the character. The engine stores the position and knows
+    /// nothing about frames; the view only chooses which cell of the sheet
+    /// to show. Standing still resets the cycle and shows the still pose.
+    /// </summary>
+    private void UpdateAvatarAnimation(double delta)
+    {
+        if (_avatar is null)
+            return;
+
+        var (x, y) = ReadMoveKeys();
+        if (x == 0 && y == 0)
+        {
+            _walkSeconds = 0d;
+            _avatar.Idle();
+            return;
+        }
+
+        _direction = CharacterAvatar.DirectionOf(x, y);
+        _walkSeconds += delta;
+        _avatar.Walk(_direction, _walkSeconds);
+    }
+
+    /// <summary>
+    /// Reads the default CHAR-001 workshop state from the shipped content,
+    /// records it through the engine bridge, then builds the 2D avatar from
+    /// the extracted sprites. A refusal anywhere leaves the placeholder
+    /// square: the host shows what the engine accepted, never an appearance
+    /// it had to guess.
+    /// </summary>
+    private void LoadWorkshopAppearance()
+    {
+        if (_store is null)
+            return;
+
+        var state = ReadWorkshopState("res://content/appearance-default.json");
+        if (state is null)
+        {
+            Log("apparence par défaut inutilisable : carré de secours");
+            return;
+        }
+
+        var applied = WorkshopAppearance.ApplyJson(_store, _habitant, state);
+        if (applied.IsFailure)
+        {
+            Log($"apparence d'atelier refusée : {applied.Error?.Code}"
+                + $" - {applied.Error?.Message}");
+            return;
+        }
+
+        BuildAvatar();
+    }
+
+    /// <summary>
+    /// Text of the workshop state inside a versioned content document, or
+    /// null with a reason in the journal. The document wraps its state under
+    /// "state" so that "version" and "date" stay beside it, like every other
+    /// content file of the project, and an unknown version is refused rather
+    /// than guessed (ARCH-001 section 11).
+    /// </summary>
+    private string? ReadWorkshopState(string path)
+    {
+        using var file = Godot.FileAccess.Open(
+            path, Godot.FileAccess.ModeFlags.Read);
+        if (file is null)
+        {
+            Log($"contenu absent : {path}");
+            return null;
+        }
+
+        var text = file.GetAsText();
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                Log($"contenu qui n'est pas un objet : {path}");
+                return null;
+            }
+
+            if (!root.TryGetProperty("version", out var version)
+                || version.ValueKind != System.Text.Json.JsonValueKind.Number
+                || !version.TryGetInt32(out var number)
+                || number != AppearanceDocumentVersion)
+            {
+                Log($"version de contenu inconnue (attendu {AppearanceDocumentVersion}) : {path}");
+                return null;
+            }
+
+            if (!root.TryGetProperty("state", out var state)
+                || state.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                Log($"contenu sans état d'atelier : {path}");
+                return null;
+            }
+
+            return state.GetRawText();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            Log($"contenu illisible : {path}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Builds the sprite avatar of the inhabitant from the appearance
+    /// features the engine holds: the body key comes from lineage, sex and
+    /// age stage, the layers from the appearance.layer.* features, in the
+    /// order the bridge recorded them.
+    /// </summary>
+    private void BuildAvatar()
+    {
+        if (_store is null)
+            return;
+
+        var sprites = _sprites ?? WorkshopSpriteSet.TryLoad();
+        if (sprites is null)
+        {
+            Log("sprites CHAR-001 introuvables : carré de secours");
+            return;
+        }
+
+        _sprites = sprites;
+
+        var features = Appearances.FeaturesOf(_store, _habitant);
+        if (features.IsFailure)
+        {
+            Log($"apparence illisible : {features.Error?.Code}");
+            return;
+        }
+
+        string? age = null;
+        string? lineage = null;
+        string? sex = null;
+        var layers = new List<(string Name, string Color)>();
+        foreach (var feature in features.Value)
+        {
+            var key = feature.Feature.Value;
+            switch (key)
+            {
+                case "appearance.age_stage":
+                    age = feature.Value;
+                    break;
+                case "appearance.lineage":
+                    lineage = feature.Value;
+                    break;
+                case "appearance.sex":
+                    sex = feature.Value;
+                    break;
+                default:
+                    if (key.StartsWith("appearance.layer.", StringComparison.Ordinal))
+                        layers.Add((key["appearance.layer.".Length..], feature.Value));
+                    break;
+            }
+        }
+
+        if (age is null || layers.Count == 0)
+        {
+            Log("apparence d'atelier incomplète : carré de secours");
+            return;
+        }
+
+        // A body key is either a baby age stage on its own, or lineage, sex
+        // and age stage together. Anything else would build a key such as
+        // "-homme-adulte" that no manifest entry carries.
+        var isBaby = age is "nouveau_ne" or "quatre_pattes";
+        if (!isBaby && (lineage is null || sex is null))
+        {
+            Log("apparence sans lignée ou sans sexe : carré de secours");
+            return;
+        }
+
+        var body = isBaby ? age : $"{lineage}-{sex}-{age}";
+        var avatar = CharacterAvatar.Build(sprites, body, layers);
+        if (avatar is null)
+        {
+            Log($"corps {body} absent des sprites : carré de secours");
+            return;
+        }
+
+        if (_avatar is not null)
+        {
+            RemoveChild(_avatar.Root);
+            _avatar = null;
+        }
+
+        _avatar = avatar;
+        AddChild(_avatar.Root);
+        _player?.Hide();
+        UpdatePlayerVisual();
+        Log($"CHAR-001 : corps {body}, {avatar.LayerCount} couches"
+            + $", {avatar.ShadowCount} ombres, sprites dans {sprites.SpriteRoot}");
+    }
+
+    /// <summary>
+    /// Headless proof for --sprite-test: the manifest is read, the avatar is
+    /// built from the engine's appearance, then every direction and every
+    /// column of the sheet is selected once. Textures decode on the CPU, so
+    /// this runs without a GPU and without looking at the screen, which is
+    /// the only way the sprite path can be checked in CI.
+    /// </summary>
+    private void RunSpriteTest()
+    {
+        if (_avatar is null)
+        {
+            Log("test sprites : aucun avatar construit, voir la ligne précédente");
+            return;
+        }
+
+        var sprites = _sprites;
+        Log($"test sprites : corps {_avatar.Body}, {_avatar.LayerCount} couches,"
+            + $" {_avatar.ShadowCount} ombres,"
+            + $" sprites dans {sprites?.SpriteRoot ?? "(racine inconnue)"}");
+
+        for (var direction = 0; direction < WorkshopSpriteSet.Rows; direction++)
+            _avatar.SetCell(direction, 1);
+        for (var column = 0; column < WorkshopSpriteSet.Columns; column++)
+            _avatar.SetCell(_direction, column);
+        _avatar.Idle();
+
+        Log($"test sprites : {WorkshopSpriteSet.Rows} directions et"
+            + $" {WorkshopSpriteSet.Columns} colonnes parcourues sans erreur");
+    }
+
+    /// <summary>
+    /// The status label belongs above the map. The scene declares it before
+    /// the host adds the zone overlays, the NPC squares and the avatar, so
+    /// without this the semi-transparent overlays paint over the text.
+    /// </summary>
+    private void KeepStatusOnTop()
+    {
+        if (_status is not null && _status.GetParent() == this)
+            MoveChild(_status, GetChildCount() - 1);
+    }
+
+    /// <summary>Shows the inhabitant in the 2D views: the avatar when the
+    /// sprites are there, the placeholder square otherwise.</summary>
+    private void ShowPlayer()
+    {
+        if (_avatar is not null)
+        {
+            _avatar.Visible = true;
+            return;
+        }
+
+        _player?.Show();
+    }
+
+    /// <summary>Hides the inhabitant in the 2D views, for the room.</summary>
+    private void HidePlayer()
+    {
+        if (_avatar is not null)
+        {
+            _avatar.Visible = false;
+            return;
+        }
+
+        _player?.Hide();
+    }
+
+    /// <summary>Moves the inhabitant from physical keys (WASD and arrows, plus ZQSD on
+    /// AZERTY layouts) and stores the new position in the engine. The view
+    /// only mirrors the Location component.
+    /// </summary>
+    private void MovePlayer(double delta)
+    {
+        if (_store is null || _player is null)
+            return;
+
+        var location = _store.Get<Location>(_habitant);
+        if (!location.IsSuccess)
+            return;
+
+        var (x, y) = ReadMoveKeys();
         if (x == 0 && y == 0)
             return;
 
@@ -1366,7 +1711,7 @@ public partial class Main : Control
         if (blocked.IsFailure || blocked.Value)
         {
             SetNotice("Impossible d'y entrer.");
-            Log($"déplacement refusé : collision sur ({next.X}, {next.Y})");
+            LogRefusal(next, "déplacement refusé : collision sur");
             return false;
         }
 
@@ -1376,18 +1721,33 @@ public partial class Main : Control
             if (stone.IsSuccess && stone.Value.Position == next)
             {
                 SetNotice("La pierre bloque le passage.");
-                Log($"déplacement refusé : obstacle sur ({next.X}, {next.Y})");
+                LogRefusal(next, "déplacement refusé : obstacle sur");
                 return false;
             }
         }
 
         if (_store.Set(_habitant, new Location(next)).IsSuccess)
         {
+            _lastRefusedCell = NoCell;
             UpdatePlayerVisual();
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Records one refusal line per refused cell, not one per frame. Holding
+    /// a key against a wall used to write sixty lines a second, and every
+    /// line rewrites the whole journal file, so the cost grew with the log.
+    /// </summary>
+    private void LogRefusal(WorldPosition cell, string reason)
+    {
+        if (_lastRefusedCell == cell)
+            return;
+
+        _lastRefusedCell = cell;
+        Log($"{reason} ({cell.X}, {cell.Y})");
     }
 
     private void UpdatePlayerVisual()
@@ -1399,11 +1759,12 @@ public partial class Main : Control
         if (!location.IsSuccess)
             return;
 
-        _player.Position = MapOrigin
+        var visual = MapOrigin
             + new Vector2(
                 (location.Value.Position.X + _moveFraction.X) * PixelsPerUnit,
-                (location.Value.Position.Y + _moveFraction.Y) * PixelsPerUnit)
-            - _player.Size / 2;
+                (location.Value.Position.Y + _moveFraction.Y) * PixelsPerUnit);
+        _player.Position = visual - _player.Size / 2;
+        _avatar?.PlaceAt(visual);
     }
 
     private static long ClampWorld(long value)
@@ -1493,6 +1854,7 @@ public partial class Main : Control
                     if (_room is null)
                     {
                         MovePlayer(delta);
+                        UpdateAvatarAnimation(delta);
                         UpdateNpcVisuals();
                     }
 
@@ -1573,11 +1935,18 @@ public partial class Main : Control
         _eventSubscriptions.Clear();
     }
 
+    // The journal is rewritten in full on every line, so it stays bounded:
+    // a later session step that logs a lot would otherwise turn each write
+    // into a copy of everything logged since the start.
+    private const int MaxLogEntries = 400;
+
     private void Log(string line)
     {
         var entry = $"{DateTimeOffset.Now:O} {line}";
         GD.Print($"[Libert] {line}");
         _log.Add(entry);
+        if (_log.Count > MaxLogEntries)
+            _log.RemoveRange(0, _log.Count - MaxLogEntries);
         try
         {
             using var file = Godot.FileAccess.Open(

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "date": "2026-12-24",
+  "note": "Etat d'atelier CHAR-001 par defaut : les valeurs par defaut de l'atelier lui-meme (prehistoire moyenne, homme sapiens adulte). Ce fichier est la seule source de l'apparence du joueur au demarrage ; le pont WorkshopAppearance recompose les couches a partir de ces choix, il ne fait jamais confiance a une liste de couches exportee.",
+  "state": {
+    "periode": "paleo_moyen",
+    "age": "adulte",
+    "lignee": "sapiens",
+    "sexe": "homme",
+    "teint": "#7b4c31",
+    "mois": 60,
+    "texture": "boucles",
+    "cheveux": "#17110e",
+    "barbe": "temps",
+    "pagne": "court",
+    "c_pagne": "#a87444",
+    "haut": "epaule",
+    "c_haut": "#a87444",
+    "collier": "coquillage",
+    "ocre": "rouge"
+  }
+}
