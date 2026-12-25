@@ -117,7 +117,11 @@ public static class ContentVocabulary
     {
         if (string.IsNullOrWhiteSpace(category))
             return "Sans catégorie";
-        return Categories.TryGetValue(category, out var name) ? name : Humanize(category);
+
+        var name = Categories.TryGetValue(category, out var known)
+            ? known
+            : Humanize(category);
+        return name.Length == 0 ? "Catégorie sans nom" : name;
     }
 
     /// <summary>
@@ -126,7 +130,9 @@ public static class ContentVocabulary
     /// </summary>
     public static string EntryName(string? id, string? label = null)
     {
-        if (!string.IsNullOrWhiteSpace(label))
+        // A label that carries no letter and no digit is not a name: prefer the
+        // identifier, which at least says something.
+        if (!string.IsNullOrWhiteSpace(label) && HasSomethingToRead(label))
         {
             var trimmed = label.Trim();
             return char.ToUpperInvariant(trimmed[0]) + trimmed[1..];
@@ -135,12 +141,23 @@ public static class ContentVocabulary
         if (!string.IsNullOrWhiteSpace(id) && Entries.TryGetValue(id, out var known))
             return known;
 
-        return Humanize(id);
+        var humanised = Humanize(id);
+        return humanised.Length == 0 ? "Sans nom" : humanised;
     }
 
-    /// <summary>French name of a parameter, or the raw key made readable.</summary>
+    private static bool HasSomethingToRead(string text)
+        => text.Any(character => char.IsLetterOrDigit(character));
+
+    /// <summary>
+    /// French name of a parameter, or the raw key made readable. Never empty: a
+    /// key made only of separators would otherwise leave a blank line in the panel
+    /// with a field next to it and nothing to say what it changes.
+    /// </summary>
     public static string ParameterName(string key)
-        => Parameters.TryGetValue(key, out var name) ? name : Humanize(key);
+    {
+        var name = Parameters.TryGetValue(key, out var known) ? known : Humanize(key);
+        return name.Length == 0 ? "Réglage sans nom" : name;
+    }
 
     /// <summary>Unit or bounds to show next to the field, empty when there is none.</summary>
     public static string ParameterUnit(string key)
