@@ -9,7 +9,8 @@
         "interaction_reach_cells": { "value": 2, "min": 0, "max": 10 },
         "wander_speed_per_second": { "value": 8, "min": 1, "max": 100 },
         "lifespan_years": { "value": 40, "min": 1, "max": 200 },
-        "days_per_season": { "value": 3, "min": 1, "max": 365 }
+        "days_per_season": { "value": 3, "min": 1, "max": 365 },
+        "storm_incident_chance": { "value": 0.5, "min": 0, "max": 1 }
       },
       "references": [
         "prehistoire.item.stone",
@@ -25,7 +26,8 @@
         "prehistoire.item.meat",
         "prehistoire.job.gatherer",
         "prehistoire.job.hunter",
-        "prehistoire.simulation.weather"
+        "prehistoire.simulation.weather",
+        "prehistoire.simulation.incidents"
       ]
     },
     {
@@ -161,6 +163,12 @@
       "category": "simulation",
       "era": "prehistoire.era.base",
       "parameters": { "system_id": { "value": "ai.weather" } }
+    },
+    {
+      "id": "prehistoire.simulation.incidents",
+      "category": "simulation",
+      "era": "prehistoire.era.base",
+      "parameters": { "system_id": { "value": "ai.incidents" } }
     }
   ]
 }

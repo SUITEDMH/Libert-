@@ -85,6 +85,7 @@ public partial class Main : Control
     private readonly List<IDisposable> _eventSubscriptions = [];
     private EntityId _climate;
     private int _daysPerSeason = 3;
+    private double _stormIncidentChance = 0.5;
     private bool _eventsTest;
     private long _eventsLastTick = -1;
     private int _activityStep;
@@ -215,6 +216,13 @@ public partial class Main : Control
             _eventSubscriptions.Add(_events.Subscribe<WeatherChanged>(
                 "host.log", 0,
                 turned => Log($"météo : {WeatherLabel(turned.Current)}")));
+            _eventSubscriptions.Add(_events.Subscribe<IncidentOccurred>(
+                "host.log", 0, struck =>
+                {
+                    Log($"incident : {struck.Kind} frappe pour"
+                        + $" {struck.Magnitude} points");
+                    SetNotice("Une tempête vous frappe !");
+                }));
 
             var climate = _store.Create();
             if (!climate.IsSuccess)
@@ -267,6 +275,11 @@ public partial class Main : Control
                         registered = scheduler.Register(
                             new WeatherSystem(_store, randomness, _events,
                                 _daysPerSeason));
+                        break;
+                    case "ai.incidents":
+                        registered = scheduler.Register(
+                            new IncidentSystem(_store, randomness, _events,
+                                _stormIncidentChance));
                         break;
                     default:
                         throw new InvalidOperationException(
@@ -423,6 +436,8 @@ public partial class Main : Control
         _wanderSpeed = (long)RequireNumber(era, "wander_speed_per_second");
         _lifespanYears = (int)RequireNumber(era, "lifespan_years");
         _daysPerSeason = (int)RequireNumber(era, "days_per_season");
+        _stormIncidentChance = (double)RequireNumber(era,
+            "storm_incident_chance");
 
         var outfitFeature = RequireEntry(OutfitFeatureId);
         _outfitFeature = outfitFeature.Id;
