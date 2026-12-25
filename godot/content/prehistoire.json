@@ -19,7 +19,11 @@
         "prehistoire.appearance.outfit_yellow",
         "prehistoire.simulation.needs",
         "prehistoire.simulation.wander",
-        "prehistoire.simulation.aging"
+        "prehistoire.simulation.aging",
+        "prehistoire.item.fruit",
+        "prehistoire.item.meat",
+        "prehistoire.job.gatherer",
+        "prehistoire.job.hunter"
       ]
     },
     {
@@ -109,6 +113,46 @@
       "category": "simulation",
       "era": "prehistoire.era.base",
       "parameters": { "system_id": { "value": "ai.aging" } }
+    },
+    {
+      "id": "prehistoire.item.fruit",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "fruit" },
+        "color_r": { "value": 0.85, "min": 0, "max": 1 },
+        "color_g": { "value": 0.35, "min": 0, "max": 1 },
+        "color_b": { "value": 0.25, "min": 0, "max": 1 }
+      }
+    },
+    {
+      "id": "prehistoire.item.meat",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "viande" },
+        "color_r": { "value": 0.7, "min": 0, "max": 1 },
+        "color_g": { "value": 0.25, "min": 0, "max": 1 },
+        "color_b": { "value": 0.28, "min": 0, "max": 1 }
+      }
+    },
+    {
+      "id": "prehistoire.job.gatherer",
+      "category": "job",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "cueilleur" },
+        "produces": { "value": "prehistoire.item.fruit" }
+      }
+    },
+    {
+      "id": "prehistoire.job.hunter",
+      "category": "job",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": { "value": "chasseur" },
+        "produces": { "value": "prehistoire.item.meat" }
+      }
     }
   ]
 }
