@@ -25,7 +25,7 @@ internal static class Program
     public static void Main()
     {
         Console.WriteLine(
-            "Libert- benchmarks — median of the iterations, microseconds");
+            "Libert- benchmarks : median of the iterations, microseconds");
         Console.WriteLine();
 
         StoreBenchmarks.Run();

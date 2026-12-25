@@ -128,7 +128,7 @@ Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, m�
 | Taille du payload | 15 ko | 151 ko | 1,52 Mo |
 | `RestoreState` | 1,1 ms | 15,5 ms | 68,5 ms |
 
-### Vue du hôte — par image, côté moteur (N PNJ)
+### Vue du hôte : par image, côté moteur (N PNJ)
 
 | Travail | N=100 | N=1 000 | N=10 000 |
 |---|---|---|---|
@@ -136,7 +136,7 @@ Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, m�
 | Filtre de vue, foyer lu une fois (après) | 6,7 µs | 67 µs | 279 µs |
 | Salle 3D, `Zones.At` par PNJ (avant) | 123 µs | 10 373 µs | 1 885 696 µs |
 | Salle 3D, bornes du camp (après) | 6,0 µs | 60 µs | 184 µs |
-| Panneau de statut complet | — | 9,2 µs par construction | — |
+| Panneau de statut complet | - | 9,2 µs par construction | - |
 
 ### Ordonnanceur — un tick complet
 
@@ -145,7 +145,7 @@ Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, m�
 | 10 | 7,0 µs |
 | 50 | 6,5 µs |
 
-### `ai.wander` — un `Execute`, par marcheur
+### `ai.wander` : un `Execute`, par marcheur
 
 | | N=100 | N=1 000 | N=10 000 |
 |---|---|---|---|
