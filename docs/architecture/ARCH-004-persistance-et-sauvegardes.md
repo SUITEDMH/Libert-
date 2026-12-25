@@ -37,7 +37,7 @@ Libert.Composition.Tests
 - `Libert.Persistence` référence Core et implémenté l'adaptateur SQLite ; aucune règle métier n'y vit.
 - `Libert.Simulation` ne dépend pas de Persistence.
 - Le point de composition (`Libert.Composition`, repris plus tard par Godot) implémente `ISessionCaptureWriter` de Simulation et transmet les instantanés au store. C'est le premier projet à connaître les deux bibliothèques ; il ne doit pas devenir un emplacement pour les règles métier.
-- `Libert.Composition` référence aussi les modules de contenu, et seulement pour `SessionCodecs` : le registre de codecs est la cloture du format de sauvegarde, il doit nommer tous les composants que les modules savent écrire. Aucune règle de jeu ne remonte par ces références ; un module qui ajoute un composant ajoute son codec dans `SessionCodecs`, et le test de couverture échoue tant que ce n'est pas fait.
+- `Libert.Composition` référence aussi les modules de contenu, et seulement pour `SessionCodecs` : le registre de codecs est la clôture du format de sauvegarde, il doit nommer tous les composants que les modules savent écrire. Aucune règle de jeu ne remonte par ces références ; un module qui ajoute un composant ajoute son codec dans `SessionCodecs`, et le test de couverture échoue tant que ce n'est pas fait.
 
 ## 3. Modèle d'instantané
 

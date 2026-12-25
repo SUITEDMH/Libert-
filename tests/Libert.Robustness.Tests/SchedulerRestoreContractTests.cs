@@ -248,7 +248,7 @@ public sealed class SchedulerRestoreContractTests
         var captured = saved.CaptureSystemStates();
         Assert.True(captured.IsSuccess, $"{captured.Error?.Code}");
         var entry = Assert.Single(captured.Value);
-        Assert.Equal(SystemLifecycleState.Faulted, entry.Lifecycle);
+        Assert.Equal(SystemLifecycleState.Faulted, entry.Lifecycle!.Value);
 
         // On this run the cause of the failure is gone: the system starts.
         var restoredProbe = new FlakyProbe("test.flaky");
@@ -276,7 +276,7 @@ public sealed class SchedulerRestoreContractTests
         var captured = source.CaptureSystemStates();
         Assert.True(captured.IsSuccess, $"{captured.Error?.Code}");
         var entry = Assert.Single(captured.Value);
-        Assert.Equal(SystemLifecycleState.Active, entry.Lifecycle);
+        Assert.Equal(SystemLifecycleState.Active, entry.Lifecycle!.Value);
 
         var probe = new StatefulProbe("test.stateful");
         var target = await StartedAsync(probe);
