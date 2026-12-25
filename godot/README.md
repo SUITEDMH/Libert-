@@ -20,15 +20,9 @@ L'habitant est dessiné par empilement de couches, une par couche composée par 
 
 Huit directions et huit images de marche, aux lignes et colonnes de la planche de l'atelier (9 colonnes de 192 px dont une pose fixe, 8 lignes).
 
-Condition pour voir les sprites : ils sont générés, donc absents d'un clone neuf. Depuis la racine du dépôt :
+Les sprites sont versionnés : un clone neuf affiche le personnage sans aucune étape de génération. Ils sont produits par l'extracteur et le manifeste en porte les empreintes, contrôlées par `Char001AssetsTests`.
 
-```bash
-python3 tools/extract_char001.py \
-    --html CHAR-001_Atelier_Personnage.html \
-    --out assets/characters/CHAR-001
-```
-
-L'hôte cherche `donnees.json` et `sprites/` dans `assets/characters/CHAR-001` (dépôt), puis dans `Production_Artistique/assets/characters/CHAR-001` (dossier d'art à côté du dépôt). Un chemin explicite est possible avec la variable d'environnement `LIBERT_CHAR001_SPRITES`. Sans sprites, l'habitant reste le carré orange : le jeu démarre toujours, et le journal dit lequel des deux cas s'applique.
+L'hôte cherche `donnees.json` et `sprites/` dans `assets/characters/CHAR-001` (dépôt), puis dans `Production_Artistique/assets/characters/CHAR-001` (dossier d'art à côté du dépôt, pratique pour itérer sur des images sans recommitter). Un chemin explicite est possible avec la variable d'environnement `LIBERT_CHAR001_SPRITES`. Sans sprites, l'habitant reste le carré orange : le jeu démarre toujours, et le journal dit lequel des deux cas s'applique.
 
 Fidélité à l'atelier : les couches d'ombre (`ombre:`) passent sous les couches teintées à l'alpha de l'atelier (0,34). Le contour sombre de l'atelier n'est pas repris : il est obtenu en décalant la planche entière quatre fois, ce qui suppose un canevas. Un contour par shader est une décision séparée.
 

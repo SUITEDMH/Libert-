@@ -8,15 +8,21 @@ sprites (body, eyes, ochre, garment, hair, beard, necklace, shadows).
 - `donnees.json` - versioned manifest of the workshop data. It lists
   every body and layer with its relative sprite path, byte size and
   SHA-256 hash. No base64 payload lives in the repository.
+- `sprites/` - the 768 extracted WebP files, one per (body, layer), 26
+  body folders. They are committed on purpose: a clone must launch the
+  Godot host and show the character without running any generation step.
 - The rules behind the layers live in code, not in this folder:
   `src/Libert.Characters/WorkshopAppearance.cs` re-implements the
   workshop composition rules and bridges a workshop state to the
   `Appearance` component.
 
-## What is generated
+The manifest is the authority: `Char001AssetsTests` in
+`tests/Libert.Characters.Tests/` fails when a file is missing, truncated,
+edited by hand or left over from a regeneration that was never committed.
 
-The WebP sprites are generated artifacts. They are gitignored and
-regenerated from the single-file workshop HTML with:
+## How the sprites are produced
+
+They come from the single-file workshop HTML, through the extractor:
 
 ```bash
 python3 tools/extract_char001.py \
@@ -24,28 +30,29 @@ python3 tools/extract_char001.py \
     --out assets/characters/CHAR-001
 ```
 
-On Windows, `--out` may point outside the repository, for example
-`..\Production_Artistique\assets\characters\CHAR-001`.
+Then commit the result. The script writes one file per (body, layer)
+under `sprites/`. Layer names containing a colon (the workshop shadow
+layers, such as `ombre:corps`) keep the colon in the manifest key and are
+written with an underscore on disk, so the tree works on Windows too. The
+manifest always uses forward slashes.
 
-The script writes one file per (body, layer) under `sprites/`. Layer
-names containing a colon (the workshop shadow layers, such as
-`ombre:corps`) are written with an underscore instead, so the output
-works on Windows too. The manifest always uses forward slashes.
-
-If sprites are ever to be tracked by Git, switch this directory to
-Git LFS first (ADR-0001, P7) and do not commit raw binary files.
+Regeneration is a maintenance act, not a build step: the manifest date
+and version record when the set was produced. A future character with a
+much larger sprite set is the moment to move this folder to Git LFS
+(ADR-0001, P7); at 15 MB of small static files, plain Git is the simpler
+choice.
 
 ## How the Godot host reads it
 
 `godot/WorkshopSpriteSet.cs` looks for `donnees.json` and for a
-`sprites/` folder, here first, then in the art folder kept beside the
-repository (`Production_Artistique/assets/characters/CHAR-001`), and
-last in a path given by the `LIBERT_CHAR001_SPRITES` environment
-variable. The two may live in different places: the manifest is
-committed, the sprites are not.
+`sprites/` folder in this order: a path given by the
+`LIBERT_CHAR001_SPRITES` environment variable, then this folder, then the
+art folder kept beside the repository
+(`Production_Artistique/assets/characters/CHAR-001`). The manifest and
+the sprites may live in different places, which lets a designer iterate
+on images without touching the repository.
 
 Manifest paths are relative to the `sprites/` folder and the manifest
 version is checked: a version this host does not know is refused rather
 than guessed. When either piece is missing, the host logs why and keeps
-its placeholder square, so a fresh clone still runs without any
-generated file.
+its placeholder square, so a broken install still runs.
