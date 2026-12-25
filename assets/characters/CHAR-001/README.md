@@ -34,3 +34,18 @@ works on Windows too. The manifest always uses forward slashes.
 
 If sprites are ever to be tracked by Git, switch this directory to
 Git LFS first (ADR-0001, P7) and do not commit raw binary files.
+
+## How the Godot host reads it
+
+`godot/WorkshopSpriteSet.cs` looks for `donnees.json` and for a
+`sprites/` folder, here first, then in the art folder kept beside the
+repository (`Production_Artistique/assets/characters/CHAR-001`), and
+last in a path given by the `LIBERT_CHAR001_SPRITES` environment
+variable. The two may live in different places: the manifest is
+committed, the sprites are not.
+
+Manifest paths are relative to the `sprites/` folder and the manifest
+version is checked: a version this host does not know is refused rather
+than guessed. When either piece is missing, the host logs why and keeps
+its placeholder square, so a fresh clone still runs without any
+generated file.

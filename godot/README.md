@@ -10,14 +10,35 @@ Projet Godot **4.8 .NET** qui héberge le moteur Libert : une session démarre a
 
 ## Première carte 2D
 
-La fenêtre affiche les zones créées par `Libert.World` (plaine 0..100, camp 10..40) et un habitant jouable (rectangle orange, à remplacer par CHAR-001 une fois exporté). Déplacement au clavier : **ZQSD, WASD ou flèches**. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
+La fenêtre affiche les zones créées par `Libert.World` (plaine 0..100, camp 10..40) et un habitant jouable. Déplacement au clavier : **ZQSD, WASD ou flèches**. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
 
 Première ouverture : l'éditeur construit la solution C# automatiquement (ou `Build → Build Solution`).
+
+## Habillage 2D par les sprites CHAR-001
+
+L'habitant est dessiné par empilement de couches, une par couche composée par l'atelier (corps, yeux, ocre, pagne, haut, collier, barbe, cheveux), chacune teintée par la couleur que le moteur enregistre dans `appearance.*`. L'apparence par défaut vient de `content/appearance-default.json`, passée par le pont `WorkshopAppearance` : le host ne code aucune règle de composition et n'écrit aucune couleur en dur.
+
+Huit directions et huit images de marche, aux lignes et colonnes de la planche de l'atelier (9 colonnes de 192 px dont une pose fixe, 8 lignes).
+
+Condition pour voir les sprites : ils sont générés, donc absents d'un clone neuf. Depuis la racine du dépôt :
+
+```bash
+python3 tools/extract_char001.py \
+    --html CHAR-001_Atelier_Personnage.html \
+    --out assets/characters/CHAR-001
+```
+
+L'hôte cherche `donnees.json` et `sprites/` dans `assets/characters/CHAR-001` (dépôt), puis dans `Production_Artistique/assets/characters/CHAR-001` (dossier d'art à côté du dépôt). Un chemin explicite est possible avec la variable d'environnement `LIBERT_CHAR001_SPRITES`. Sans sprites, l'habitant reste le carré orange : le jeu démarre toujours, et le journal dit lequel des deux cas s'applique.
+
+Fidélité à l'atelier : les couches d'ombre (`ombre:`) passent sous les couches teintées à l'alpha de l'atelier (0,34). Le contour sombre de l'atelier n'est pas repris : il est obtenu en décalant la planche entière quatre fois, ce qui suppose un canevas. Un contour par shader est une décision séparée.
 
 ## Architecture
 
 - `Libert.Host.csproj` - SDK `Godot.NET.Sdk/4.8.0`, références **directes** aux bibliothèques du moteur (`../src/…`) : même arbre, mêmes commits.
 - `Main.cs` - crée `EntityStore` + `EntityStoreSystem` + `NeedsSystem`, démarre un `SessionCoordinator`, alimente `Update(delta)` à chaque frame Godot.
+- `WorkshopSpriteSet.cs` - lit le manifeste `donnees.json` versionné, localise `sprites/`, décode les WebP une seule fois et les garde en cache. Aucune texture ne remonte vers le moteur.
+- `CharacterAvatar.cs` - empile les couches teintées, choisit la cellule de la planche (direction, image de marche) et pose les pieds de la figure sur la position du composant `Location`.
+- `RoomView.cs` - la salle 3D, construite en code, qui lit la même position.
 - Aucune logique métier dans ce projet : il compose et affiche, c'est tout (ARCH-003 §1).
 
 ## Validation sans éditeur (headless)

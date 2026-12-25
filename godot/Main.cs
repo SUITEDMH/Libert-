@@ -84,6 +84,15 @@ public partial class Main : Control
     // is integral, so without this accumulator each frame would round to 0
     // and the inhabitant would never move at 30 units per second.
     private Vector2 _moveFraction = Vector2.Zero;
+
+    // CHAR-001 sprites: the avatar is a stack of tinted layer sprites read
+    // from the engine's appearance features. The square stays the fallback
+    // whenever the generated sprites are absent, so the game still runs on
+    // a fresh clone that has not run the extractor.
+    private WorkshopSpriteSet? _sprites;
+    private CharacterAvatar? _avatar;
+    private int _direction = 4;
+    private double _walkSeconds;
     private readonly List<string> _log = [];
     private EntityId _campZone;
     private bool _enterWasDown;
@@ -291,8 +300,9 @@ public partial class Main : Control
                 AddChild(_player);
             }
 
-            _player?.Show();
+            ShowPlayer();
             ApplyPlayerAppearance();
+            LoadWorkshopAppearance();
             Log($"personnage {PlayerName} : identité, tenue {OutfitLabel(CurrentOutfitIndex())} et vues 2D/3D prêtes");
 
             Log($"session {_session.Id} initialisée - tick 0");
@@ -1008,7 +1018,7 @@ public partial class Main : Control
         foreach (var (_, visual) in _npcs)
             visual.Hide();
         _stoneVisual?.Hide();
-        _player?.Hide();
+        HidePlayer();
     }
 
     private void Show2D()
@@ -1019,7 +1029,7 @@ public partial class Main : Control
         foreach (var (_, visual) in _npcs)
             visual.Show();
         _stoneVisual?.Show();
-        _player?.Show();
+        ShowPlayer();
     }
 
     /// <summary>The view only mirrors the Location components.</summary>
@@ -1042,19 +1052,12 @@ public partial class Main : Control
     }
 
     /// <summary>
-    /// Moves the inhabitant from physical keys (WASD and arrows, plus ZQSD on
-    /// AZERTY layouts) and stores the new position in the engine. The view
-    /// only mirrors the Location component.
+    /// The keys that ask for a step: WASD, the arrows, and ZQSD because the
+    /// developer machine is on an AZERTY layout. Physical keys are read, so
+    /// the letter printed on the cap is what counts, not the layout mapping.
     /// </summary>
-    private void MovePlayer(double delta)
+    private static (int X, int Y) ReadMoveKeys()
     {
-        if (_store is null || _player is null)
-            return;
-
-        var location = _store.Get<Location>(_habitant);
-        if (!location.IsSuccess)
-            return;
-
         var x = 0;
         if (Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Q)
             || Input.IsPhysicalKeyPressed(Key.Left))
@@ -1067,6 +1070,213 @@ public partial class Main : Control
             y -= 1;
         if (Input.IsPhysicalKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.Down))
             y += 1;
+        return (x, y);
+    }
+
+    /// <summary>
+    /// Direction and walk frame of the 2D avatar, read from the very keys
+    /// that move the character. The engine stores the position and knows
+    /// nothing about frames; the view only chooses which cell of the sheet
+    /// to show. Standing still resets the cycle and shows the still pose.
+    /// </summary>
+    private void UpdateAvatarAnimation(double delta)
+    {
+        if (_avatar is null)
+            return;
+
+        var (x, y) = ReadMoveKeys();
+        if (x == 0 && y == 0)
+        {
+            _walkSeconds = 0d;
+            _avatar.Idle();
+            return;
+        }
+
+        _direction = CharacterAvatar.DirectionOf(x, y);
+        _walkSeconds += delta;
+        _avatar.Walk(_direction, _walkSeconds);
+    }
+
+    /// <summary>
+    /// Reads the default CHAR-001 workshop state from the shipped content,
+    /// records it through the engine bridge, then builds the 2D avatar from
+    /// the extracted sprites. A refusal anywhere leaves the placeholder
+    /// square: the host shows what the engine accepted, never an appearance
+    /// it had to guess.
+    /// </summary>
+    private void LoadWorkshopAppearance()
+    {
+        if (_store is null)
+            return;
+
+        var state = ReadWorkshopState("res://content/appearance-default.json");
+        if (state is null)
+        {
+            Log("état d'apparence illisible : carré de secours");
+            return;
+        }
+
+        var applied = WorkshopAppearance.ApplyJson(_store, _habitant, state);
+        if (applied.IsFailure)
+        {
+            Log($"apparence d'atelier refusée : {applied.Error?.Code}"
+                + $" - {applied.Error?.Message}");
+            return;
+        }
+
+        BuildAvatar();
+    }
+
+    /// <summary>
+    /// Text of the workshop state inside a versioned content document, or
+    /// null when the document is absent or malformed. The document wraps
+    /// its state under "state" so that "version" and "date" stay beside it,
+    /// like every other content file of the project.
+    /// </summary>
+    private static string? ReadWorkshopState(string path)
+    {
+        using var file = Godot.FileAccess.Open(
+            path, Godot.FileAccess.ModeFlags.Read);
+        if (file is null)
+            return null;
+
+        var text = file.GetAsText();
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (root.ValueKind == System.Text.Json.JsonValueKind.Object
+                && root.TryGetProperty("state", out var state))
+                return state.GetRawText();
+            return null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Builds the sprite avatar of the inhabitant from the appearance
+    /// features the engine holds: the body key comes from lineage, sex and
+    /// age stage, the layers from the appearance.layer.* features, in the
+    /// order the bridge recorded them.
+    /// </summary>
+    private void BuildAvatar()
+    {
+        if (_store is null)
+            return;
+
+        var sprites = _sprites ?? WorkshopSpriteSet.TryLoad();
+        if (sprites is null)
+        {
+            Log("sprites CHAR-001 introuvables : carré de secours");
+            return;
+        }
+
+        _sprites = sprites;
+
+        var features = Appearances.FeaturesOf(_store, _habitant);
+        if (features.IsFailure)
+        {
+            Log($"apparence illisible : {features.Error?.Code}");
+            return;
+        }
+
+        string? age = null;
+        string? lineage = null;
+        string? sex = null;
+        var layers = new List<(string Name, string Color)>();
+        foreach (var feature in features.Value)
+        {
+            var key = feature.Feature.Value;
+            switch (key)
+            {
+                case "appearance.age_stage":
+                    age = feature.Value;
+                    break;
+                case "appearance.lineage":
+                    lineage = feature.Value;
+                    break;
+                case "appearance.sex":
+                    sex = feature.Value;
+                    break;
+                default:
+                    if (key.StartsWith("appearance.layer.", StringComparison.Ordinal))
+                        layers.Add((key["appearance.layer.".Length..], feature.Value));
+                    break;
+            }
+        }
+
+        if (age is null || layers.Count == 0)
+        {
+            Log("apparence d'atelier incomplète : carré de secours");
+            return;
+        }
+
+        var body = age is "nouveau_ne" or "quatre_pattes"
+            ? age
+            : $"{lineage}-{sex}-{age}";
+        var avatar = CharacterAvatar.Build(sprites, body, layers);
+        if (avatar is null)
+        {
+            Log($"corps {body} absent des sprites : carré de secours");
+            return;
+        }
+
+        if (_avatar is not null)
+        {
+            RemoveChild(_avatar.Root);
+            _avatar = null;
+        }
+
+        _avatar = avatar;
+        AddChild(_avatar.Root);
+        _player?.Hide();
+        UpdatePlayerVisual();
+        Log($"CHAR-001 : corps {body}, {avatar.LayerCount} couches"
+            + $", {avatar.ShadowCount} ombres, sprites dans {sprites.SpriteRoot}");
+    }
+
+    /// <summary>Shows the inhabitant in the 2D views: the avatar when the
+    /// sprites are there, the placeholder square otherwise.</summary>
+    private void ShowPlayer()
+    {
+        if (_avatar is not null)
+        {
+            _avatar.Visible = true;
+            return;
+        }
+
+        _player?.Show();
+    }
+
+    /// <summary>Hides the inhabitant in the 2D views, for the room.</summary>
+    private void HidePlayer()
+    {
+        if (_avatar is not null)
+        {
+            _avatar.Visible = false;
+            return;
+        }
+
+        _player?.Hide();
+    }
+
+    /// <summary>Moves the inhabitant from physical keys (WASD and arrows, plus ZQSD on
+    /// AZERTY layouts) and stores the new position in the engine. The view
+    /// only mirrors the Location component.
+    /// </summary>
+    private void MovePlayer(double delta)
+    {
+        if (_store is null || _player is null)
+            return;
+
+        var location = _store.Get<Location>(_habitant);
+        if (!location.IsSuccess)
+            return;
+
+        var (x, y) = ReadMoveKeys();
         if (x == 0 && y == 0)
             return;
 
@@ -1135,11 +1345,12 @@ public partial class Main : Control
         if (!location.IsSuccess)
             return;
 
-        _player.Position = MapOrigin
+        var visual = MapOrigin
             + new Vector2(
                 (location.Value.Position.X + _moveFraction.X) * PixelsPerUnit,
-                (location.Value.Position.Y + _moveFraction.Y) * PixelsPerUnit)
-            - _player.Size / 2;
+                (location.Value.Position.Y + _moveFraction.Y) * PixelsPerUnit);
+        _player.Position = visual - _player.Size / 2;
+        _avatar?.PlaceAt(visual);
     }
 
     private static long ClampWorld(long value)
@@ -1229,6 +1440,7 @@ public partial class Main : Control
                     if (_room is null)
                     {
                         MovePlayer(delta);
+                        UpdateAvatarAnimation(delta);
                         UpdateNpcVisuals();
                     }
 
