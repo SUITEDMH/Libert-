@@ -14,12 +14,6 @@ on:
         description: "Version de Godot (mono, linux)"
         required: false
         default: "4.8-stable"
-  # Temporary first-run trigger, limited to the trial branch. Remove it after
-  # the first green GitHub run; workflow_dispatch alone is registered on main.
-  push:
-    branches:
-      - feature/p0-data-contracts
-
 permissions:
   contents: read
 
@@ -35,7 +29,7 @@ jobs:
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
-      GODOT_VERSION: ${{ inputs.godot_version || '4.8-stable' }}
+      GODOT_VERSION: ${{ inputs.godot_version }}
     steps:
       - uses: actions/checkout@v7
 
