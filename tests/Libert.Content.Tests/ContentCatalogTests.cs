@@ -257,6 +257,8 @@ public sealed class ContentCatalogTests
             era.Value.Parameter("interaction_reach_cells").Value.Number);
         Assert.Equal(8m,
             era.Value.Parameter("wander_speed_per_second").Value.Number);
+        Assert.Equal(12m,
+            era.Value.Parameter("simulation_radius_cells").Value.Number);
 
         var stone = catalog.Get(ContentId.Parse("prehistoire.item.stone"));
         Assert.True(stone.IsSuccess);
@@ -266,7 +268,7 @@ public sealed class ContentCatalogTests
         var outfit = catalog.Get(ContentId.Parse("prehistoire.appearance.outfit"));
         Assert.True(outfit.IsSuccess);
         Assert.Equal(4, outfit.Value.References.Length);
-        Assert.Equal(9, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
+        Assert.Equal(15, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
 
         // The era declares its systems in document order: the host builds
         // its registration list from exactly this sequence.
@@ -276,8 +278,15 @@ public sealed class ContentCatalogTests
             .Select(entry => entry.Parameter("system_id").Value
                 .AsText("system_id").Value)
             .ToArray();
-        Assert.Equal(new[] { "ai.needs", "ai.wander", "ai.aging" }, systems);
+        Assert.Equal(new[] { "ai.needs", "ai.wander", "ai.aging", "ai.weather", "ai.incidents" }, systems);
         Assert.Equal(1, catalog.Version);
+
+        // The jobs and resources of the base economy travel with the era.
+        var jobs = catalog.OfCategory(ContentCategory.Job).ToArray();
+        Assert.Equal(2, jobs.Length);
+        Assert.Equal("cueilleur",
+            jobs[0].Parameter("label").Value.AsText("label").Value);
+        Assert.Equal(3, catalog.OfCategory(ContentCategory.Item).Length);
     }
 
     /// <summary>Walks up from the test bin directory to the repository

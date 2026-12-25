@@ -103,3 +103,33 @@ public sealed class AgingSystemTests
         => new(SessionId.New(), 0, instant,
             new SimulationDuration(TimeSpan.TicksPerSecond));
 }
+
+/// <summary>The death fact also travels on the domain dispatcher.</summary>
+public sealed class DeathEventTests
+{
+    [Fact]
+    public void Execute_WithADispatcher_QueuesTheDeathForTheSubscribers()
+    {
+        var store = new EntityStore();
+        var id = CharacterFactory.Create(store, "Old",
+            new SimulationInstant(0)).Value;
+        var dispatcher = new Libert.Core.Messaging.DomainEventDispatcher();
+        CharacterDied? heard = null;
+        using var subscription = dispatcher.Subscribe<CharacterDied>(
+            "test", 0, died => heard = died);
+        var system = new AgingSystem(store, lifespanYears: 40, dispatcher);
+        var oldAge = new SimulationInstant(41L * Ages.TicksPerYear);
+
+        var result = system.Execute(new SimulationStepContext(
+            SessionId.New(), 0, oldAge,
+            new SimulationDuration(TimeSpan.TicksPerSecond)));
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.True(result.PauseRequested);
+        Assert.Null(heard);
+        Assert.Empty(dispatcher.DispatchPending());
+        Assert.NotNull(heard);
+        Assert.Equal("Old", heard!.Name);
+        Assert.Equal(41, heard.AgeYears);
+    }
+}

@@ -4,8 +4,10 @@ using Libert.Characters;
 using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
+using Libert.Economy;
 using Libert.Simulation.Entities;
 using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
@@ -81,6 +83,17 @@ public partial class Main : Control
     private bool _activityMoved;
     private bool _collisionTest;
     private long _collisionLastTick = -1;
+    private bool _economyTest;
+    private long _economyLastTick = -1;
+    private DomainEventDispatcher? _events;
+    private readonly List<IDisposable> _eventSubscriptions = [];
+    private EntityId _climate;
+    private int _daysPerSeason = 3;
+    private double _stormIncidentChance = 0.5;
+    private long _simulationRadius = 12;
+    private int _visibleNpcs;
+    private bool _eventsTest;
+    private long _eventsLastTick = -1;
     private int _activityStep;
     private bool _announcedFirstTick;
     private bool _journaledFirstFrame;
@@ -201,10 +214,51 @@ public partial class Main : Control
                     _spriteTest = true;
                     Log("hook de test : sprites CHAR-001 et avatar 2D");
                 }
+                else if (argument == "--economy-test")
+                {
+                    _economyTest = true;
+                    Log("hook de test : métiers et échanges");
+                }
+                else if (argument == "--events-test")
+                {
+                    _eventsTest = true;
+                    Log("hook de test : événements de session");
+                }
             }
 
             LoadContentCatalog();
             _store = new EntityStore();
+            _events = new DomainEventDispatcher();
+            _eventSubscriptions.Add(_events.Subscribe<CharacterBorn>(
+                "host.log", 0,
+                born => Log($"naissance : {born.Name}")));
+            _eventSubscriptions.Add(_events.Subscribe<CharacterDied>(
+                "host.log", 0,
+                died => Log($"décès : {died.Name} à {died.AgeYears} ans")));
+            _eventSubscriptions.Add(_events.Subscribe<SeasonChanged>(
+                "host.log", 0,
+                turned => Log($"saison : {SeasonLabel(turned.Current)}")));
+            _eventSubscriptions.Add(_events.Subscribe<WeatherChanged>(
+                "host.log", 0,
+                turned => Log($"météo : {WeatherLabel(turned.Current)}")));
+            _eventSubscriptions.Add(_events.Subscribe<IncidentOccurred>(
+                "host.log", 0, struck =>
+                {
+                    Log($"incident : {struck.Kind} frappe pour"
+                        + $" {struck.Magnitude} points");
+                    SetNotice("Une tempête vous frappe !");
+                }));
+
+            var climate = _store.Create();
+            if (!climate.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création du climat impossible : {climate.Error?.Code}");
+            _climate = climate.Value;
+            if (!_store.Set(_climate,
+                    new Climate(Season.Spring, WeatherKind.Clear)).IsSuccess)
+                throw new InvalidOperationException("Initialisation du climat impossible");
+            Log($"saison initiale : {SeasonLabel(Season.Spring)}");
+
             var codecs = new ComponentCodecRegistry();
             if (!codecs.Register(new NeedsCodec()).IsSuccess
                 || !codecs.Register(new LocationCodec()).IsSuccess
@@ -212,7 +266,10 @@ public partial class Main : Control
                 || !codecs.Register(new WalkerCodec()).IsSuccess
                 || !codecs.Register(new CharacterIdentityCodec()).IsSuccess
                 || !codecs.Register(new AppearanceCodec()).IsSuccess
-                || !codecs.Register(new VitalAttributesCodec()).IsSuccess)
+                || !codecs.Register(new VitalAttributesCodec()).IsSuccess
+                || !codecs.Register(new StockCodec()).IsSuccess
+                || !codecs.Register(new OccupationCodec()).IsSuccess
+                || !codecs.Register(new ClimateCodec()).IsSuccess)
                 throw new InvalidOperationException("Enregistrement des codecs impossible");
 
             var scheduler = new SimulationScheduler();
@@ -233,11 +290,22 @@ public partial class Main : Control
                         break;
                     case "ai.wander":
                         registered = scheduler.Register(
-                            new WanderSystem(_store, randomness));
+                            new WanderSystem(_store, randomness,
+                                _habitant, _simulationRadius));
                         break;
                     case "ai.aging":
                         registered = scheduler.Register(
-                            new AgingSystem(_store, _lifespanYears));
+                            new AgingSystem(_store, _lifespanYears, _events));
+                        break;
+                    case "ai.weather":
+                        registered = scheduler.Register(
+                            new WeatherSystem(_store, randomness, _events,
+                                _daysPerSeason));
+                        break;
+                    case "ai.incidents":
+                        registered = scheduler.Register(
+                            new IncidentSystem(_store, randomness, _events,
+                                _stormIncidentChance));
                         break;
                     default:
                         throw new InvalidOperationException(
@@ -429,6 +497,11 @@ public partial class Main : Control
         _interactionReach = (long)RequireNumber(era, "interaction_reach_cells");
         _wanderSpeed = (long)RequireNumber(era, "wander_speed_per_second");
         _lifespanYears = (int)RequireNumber(era, "lifespan_years");
+        _daysPerSeason = (int)RequireNumber(era, "days_per_season");
+        _stormIncidentChance = (double)RequireNumber(era,
+            "storm_incident_chance");
+        _simulationRadius = (long)RequireNumber(era,
+            "simulation_radius_cells");
 
         var outfitFeature = RequireEntry(OutfitFeatureId);
         _outfitFeature = outfitFeature.Id;
@@ -456,9 +529,12 @@ public partial class Main : Control
 
         Log($"catalogue de contenus : {_catalog.Count} entrées, ère préhistoire"
             + $" (portée {_interactionReach}, errance {_wanderSpeed},"
-            + $" longévité {_lifespanYears} ans, tenues {_outfits.Count},"
+            + $" longévité {_lifespanYears} ans,"
+            + $" saisons {_daysPerSeason} j, tenues {_outfits.Count},"
             + $" {_stoneLabel},"
             + $" systèmes {string.Join(", ", _eraSystems)})");
+        Log($"portée de simulation : {_simulationRadius} cases"
+            + " autour du joueur");
     }
 
     private ContentEntry RequireEntry(string rawId)
@@ -785,9 +861,18 @@ public partial class Main : Control
             if (!location.IsSuccess)
                 continue;
 
+            // Two rules meet here, and both must hold: the room only shows the
+            // camp (boxes outside the walls were a defect), and only what is
+            // close to the player stays loaded and simulated (ARCH-007).
             var zone = Zones.At(_store, location.Value.Position);
-            if (zone.IsSuccess && zone.Value == _campZone)
-                positions.Add(location.Value.Position);
+            if (!zone.IsSuccess || zone.Value != _campZone)
+                continue;
+
+            if (!Interest.IsNear(_store, _habitant, location.Value.Position,
+                    _simulationRadius))
+                continue;
+
+            positions.Add(location.Value.Position);
         }
 
         _room.SetNpcs(positions);
@@ -998,6 +1083,178 @@ public partial class Main : Control
         // cell still takes the step.
         if (_collisionTest)
             RunCollisionTest(tick);
+
+        // --economy-test: a job from the catalog, a stocked resource and
+        // one exchange between the player and a wandering NPC.
+        if (_economyTest)
+            RunEconomyTest(tick);
+
+        // --events-test: one real birth travelling through the dispatcher
+        // to the host's own subscriber.
+        if (_eventsTest)
+            RunEventsTest(tick);
+    }
+
+    /// <summary>Job of the player for the status line, from the catalog
+    /// label when the entry still exists.</summary>
+    private string JobLine()
+    {
+        if (_store is null || _habitant == default || _catalog is null)
+            return "Métier : sans métier";
+        var occupation = _store.Get<Occupation>(_habitant);
+        if (occupation.IsFailure)
+            return "Métier : sans métier";
+
+        var jobId = occupation.Value.Job;
+        var fetched = _catalog.Get(jobId);
+        if (fetched.IsFailure)
+            return $"Métier : {jobId.Value}";
+
+        var label = fetched.Value.Parameter("label");
+        return "Métier : " + (label.IsSuccess
+            ? label.Value.AsText("label").Value
+            : jobId.Value);
+    }
+
+    /// <summary>Resources of the player for the status line, with the
+    /// catalog labels when they exist.</summary>
+    private string StockLineText()
+    {
+        if (_store is null || _habitant == default || _catalog is null)
+            return "Réserve : vide";
+        var stock = _store.Get<Stock>(_habitant);
+        if (stock.IsFailure || stock.Value.Lines.IsEmpty)
+            return "Réserve : vide";
+
+        var parts = new List<string>();
+        foreach (var line in stock.Value.Lines)
+        {
+            var name = line.Resource.Value;
+            var fetched = _catalog.Get(line.Resource);
+            if (fetched.IsSuccess)
+            {
+                var label = fetched.Value.Parameter("label");
+                if (label.IsSuccess)
+                    name = label.Value.AsText("label").Value;
+            }
+
+            parts.Add($"{name} ×{line.Quantity}");
+        }
+
+        return "Réserve : " + string.Join(", ", parts);
+    }
+
+    /// <summary>Headless proof for --economy-test: assigns a catalog job,
+    /// stocks a resource and trades some with the first NPC.</summary>
+    private void RunEconomyTest(long tick)
+    {
+        if (_store is null || _habitant == default || _catalog is null)
+            return;
+        if (tick == _economyLastTick)
+            return;
+        _economyLastTick = tick;
+
+        var fruit = ContentId.Parse("prehistoire.item.fruit");
+        switch (tick)
+        {
+            case 1:
+                Log("économie : début de la vérification");
+                break;
+            case 2:
+            {
+                var job = ContentId.Parse("prehistoire.job.gatherer");
+                var entry = _catalog.Get(job);
+                var assigned = entry.IsSuccess
+                    && entry.Value.Category == ContentCategory.Job
+                    && Jobs.Assign(_store, _habitant, job,
+                            new SimulationInstant(
+                                _session?.Clock.CurrentInstant.Ticks ?? 0))
+                        .IsSuccess;
+                var stocked = Stocks.Add(_store, _habitant, fruit, 3);
+                Log($"économie : métier cueilleur assigné = {assigned},"
+                    + $" stock fruit à3 = {stocked.IsSuccess}");
+                break;
+            }
+            case 3:
+            {
+                if (_npcs.Count == 0)
+                {
+                    Log("économie : aucun PNJ pour l'échange");
+                    break;
+                }
+
+                var npc = _npcs[0].Id;
+                var given = Trades.Give(_store, _habitant, npc, fruit, 1);
+                var mine = Stocks.Quantity(_store, _habitant, fruit).Value;
+                var theirs = Stocks.Quantity(_store, npc, fruit).Value;
+                Log($"économie : échange accepté = {given.IsSuccess},"
+                    + $" joueur {mine}, pnj {theirs}");
+                break;
+            }
+            case 4:
+                Log("économie : preuves terminées");
+                GetTree().Quit();
+                break;
+        }
+    }
+
+    /// <summary>Season and weather of the world for the status line.</summary>
+    private string ClimateLine()
+    {
+        if (_store is null)
+            return "Saison : -";
+        var climate = _store.Get<Climate>(_climate);
+        if (climate.IsFailure)
+            return "Saison : -";
+        return $"Saison : {SeasonLabel(climate.Value.Season)}"
+            + $" - Météo : {WeatherLabel(climate.Value.Weather)}";
+    }
+
+    private static string SeasonLabel(Season season) => season switch
+    {
+        Season.Spring => "printemps",
+        Season.Summer => "été",
+        Season.Autumn => "automne",
+        _ => "hiver"
+    };
+
+    private static string WeatherLabel(WeatherKind weather) => weather switch
+    {
+        WeatherKind.Clear => "soleil",
+        WeatherKind.Rain => "pluie",
+        _ => "orage"
+    };
+
+    /// <summary>Headless proof for --events-test: a real birth through
+    /// the dispatcher, heard by the host subscriber.</summary>
+    private void RunEventsTest(long tick)
+    {
+        if (_store is null || _habitant == default || _events is null)
+            return;
+        if (tick == _eventsLastTick)
+            return;
+        _eventsLastTick = tick;
+
+        switch (tick)
+        {
+            case 1:
+                Log("événements : début de la vérification");
+                break;
+            case 2:
+            {
+                var born = Births.Register(_store, "Pépite",
+                    new SimulationInstant(
+                        _session?.Clock.CurrentInstant.Ticks ?? 0),
+                    events: _events,
+                    sessionId: _session?.Id ?? SessionId.New());
+                Log($"événements : naissance déclarée = {born.IsSuccess}");
+                break;
+            }
+            case 3:
+                Log("événements : preuves terminées");
+                GetTree().Quit();
+                break;
+        }
     }
 
     /// <summary>Headless proof for --collision-test: logs each refused
@@ -1099,12 +1356,27 @@ public partial class Main : Control
         if (_store is null)
             return;
 
+        _visibleNpcs = 0;
         foreach (var (id, visual) in _npcs)
         {
             var location = _store.Get<Location>(id);
             if (!location.IsSuccess)
+            {
+                visual.Hide();
                 continue;
+            }
 
+            // On-demand view: only the NPCs around the player keep a
+            // square on the map (ARCH-007 §3.3).
+            if (!Interest.IsNear(_store, _habitant,
+                    location.Value.Position, _simulationRadius))
+            {
+                visual.Hide();
+                continue;
+            }
+
+            visual.Show();
+            _visibleNpcs++;
             visual.Position = MapOrigin + new Vector2(
                     location.Value.Position.X * PixelsPerUnit,
                     location.Value.Position.Y * PixelsPerUnit)
@@ -1610,6 +1882,9 @@ public partial class Main : Control
                         + positionText
                         + $"\n{PlayerLine()}"
                         + $"\nPNJ en errance : {_npcs.Count}"
+                            + $" (visibles : {_visibleNpcs})"
+                        + $"\n{JobLine()} - {StockLineText()}"
+                        + $"\n{ClimateLine()}"
                         + "\nDéplacement : ZQSD / WASD / flèches"
                         + " - P : changer la tenue"
                         + (InteractionHint() is { } interaction
@@ -1641,6 +1916,12 @@ public partial class Main : Control
                     + (_room is not null ? "\nÉchap : sortie 3D" : string.Empty)
                     + noticeLine;
             }
+
+            var failures = _events?.DispatchPending();
+            if (failures is { Count: > 0 })
+                Log($"événements : {failures.Count} abonnement(s) en échec"
+                    + $" sur {failures[0].EventType.Name}"
+                    + $" ({failures[0].SubscriberId})");
         }
         catch (Exception exception)
         {
@@ -1656,6 +1937,9 @@ public partial class Main : Control
         // Quitting must stop the workers cleanly even if the prototype's
         // phases were still running (ARCH-000 §6: tasks are cancellable).
         _taskProbe?.Dispose();
+        foreach (var subscription in _eventSubscriptions)
+            subscription.Dispose();
+        _eventSubscriptions.Clear();
     }
 
     // The journal is rewritten in full on every line, so it stays bounded:
