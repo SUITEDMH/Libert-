@@ -6,9 +6,15 @@ using Libert.Core.Identity;
 // Internal CLI over the content editor: every mutating command runs the
 // full catalog rule set before writing, so a refused command leaves the
 // file untouched. Exit0 on success,1 on any refusal.
+// --repair, last argument, opens a document the catalog refuses so it can be
+// repaired: the repair is written even if the document is still refused, the
+// remaining problem is printed, and the exit code says whether the document
+// loads now. JSON that is not an object cannot be repaired here.
 var arguments = args;
 if (arguments.Length == 0)
     return Usage();
+
+var repair = arguments.Contains("--repair");
 
 var command = arguments[0];
 if (command is not ("validate" or "list" or "show" or "set-param"
@@ -31,15 +37,21 @@ catch (Exception exception) when (exception is IOException
     return 1;
 }
 
-var loaded = ContentEditor.Load(json);
+var loaded = repair ? ContentEditor.LoadForRepair(json) : ContentEditor.Load(json);
 if (loaded.IsFailure)
 {
     Console.Error.WriteLine(
         $"{loaded.Error?.Code} - {loaded.Error?.Message}");
+    if (repair)
+        Console.Error.WriteLine(
+            "--repair ne peut rien sur ce document : le texte lui-meme doit etre corrige a la main.");
     return 1;
 }
 
 var editor = loaded.Value;
+foreach (var problem in editor.Problems)
+    Console.Error.WriteLine($"encore refuse : {problem.Code} - {problem.Message}");
+
 switch (command)
 {
     case "validate":
@@ -130,19 +142,16 @@ switch (command)
         var eraIndex = Array.IndexOf(arguments, "--era");
         if (eraIndex >= 0 && eraIndex + 1 < arguments.Length)
             era = arguments[eraIndex + 1];
-        if (!arguments.Contains("--force") && editor.Contains(arguments[2]))
-        {
-            Console.Error.WriteLine(
-                $"content.entry_exists - '{arguments[2]}' existe deja ; "
-                + "--force pour la remplacer (les parametres non repris sont perdus).");
-            return 1;
-        }
-
-        var added = editor.UpsertEntry(arguments[2], arguments[3], era);
+        var added = arguments.Contains("--force")
+            ? editor.UpsertEntry(arguments[2], arguments[3], era)
+            : editor.AddEntry(arguments[2], arguments[3], era);
         if (added.IsFailure)
         {
             Console.Error.WriteLine(
                 $"{added.Error?.Code} - {added.Error?.Message}");
+            if (added.Error?.Code == "content.entry_exists")
+                Console.Error.WriteLine(
+                    "--force pour la remplacer (les parametres non repris sont perdus).");
             return 1;
         }
 
@@ -171,25 +180,46 @@ switch (command)
 static int Save(ContentEditor editor, string path)
 {
     var saved = editor.Save(path);
-    if (saved.IsFailure)
+    if (saved.IsSuccess)
+    {
+        Console.WriteLine("écrit");
+        return 0;
+    }
+
+    // A write that failed on the file system is not a validation refusal: no
+    // repair mode makes it write.
+    if (!editor.IsRepair || saved.Error?.Code == "content.save_failed")
     {
         Console.Error.WriteLine(
             $"{saved.Error?.Code} - {saved.Error?.Message}");
         return 1;
     }
 
-    Console.WriteLine("écrit");
-    return 0;
+    var written = editor.SaveRepair(path);
+    if (written.IsFailure)
+    {
+        Console.Error.WriteLine(
+            $"{written.Error?.Code} - {written.Error?.Message}");
+        return 1;
+    }
+
+    Console.WriteLine("écrit, mais le document reste refuse");
+    Console.Error.WriteLine(
+        $"{saved.Error?.Code} - {saved.Error?.Message}");
+    return 1;
 }
 
 static int Usage()
 {
     Console.Error.WriteLine(
         "usage : validate|list|show|set-param|add-entry|remove-entry"
-        + " <fichier> [arguments]");
+        + " <fichier> [arguments] [--repair]");
     Console.Error.WriteLine("  set-param <fichier> <id> <cle> <valeur>");
     Console.Error.WriteLine(
         "  add-entry <fichier> <id> <categorie> [--era <id>] [--force]");
     Console.Error.WriteLine("  remove-entry <fichier> <id>");
+    Console.Error.WriteLine(
+        "  --repair : ouvre un document refuse par le catalogue pour le reparer,"
+        + " et l'ecrit meme s'il reste refuse");
     return 1;
 }

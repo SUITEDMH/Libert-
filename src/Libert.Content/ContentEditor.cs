@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Identity;
@@ -17,6 +18,9 @@ namespace Libert.Content;
 /// moved onto it, so an interrupted save leaves the previous version intact
 /// instead of a truncated file the game cannot load. The bytes it produces do
 /// not depend on the machine: line feeds only, and a final newline.
+/// A document the catalog already refuses can be opened with
+/// <see cref="LoadForRepair"/>: repairs are then saved with
+/// <see cref="SaveRepair"/>, which does not pretend the document became valid.
 /// </summary>
 public sealed class ContentEditor
 {
@@ -25,14 +29,59 @@ public sealed class ContentEditor
         WriteIndented = true
     };
 
-    private readonly JsonNode _root;
+    private readonly JsonObject _root;
+    private readonly ImmutableArray<Error> _problems;
 
-    private ContentEditor(JsonNode root)
-        => _root = root;
+    private ContentEditor(JsonObject root, ImmutableArray<Error> problems,
+        bool isRepair)
+    {
+        _root = root;
+        _problems = problems;
+        IsRepair = isRepair;
+    }
 
-    /// <summary>Parses a document; a document the catalog would refuse
-    /// cannot even open in the editor.</summary>
+    /// <summary>What the catalog said about the document when it was opened.
+    /// Empty for a document the game can load; the catalog stops at its first
+    /// refusal, so a repair shows one problem at a time, the same one the game
+    /// would report.</summary>
+    public ImmutableArray<Error> Problems => _problems;
+
+    /// <summary>True when the document was opened with
+    /// <see cref="LoadForRepair"/>, the only way to reach
+    /// <see cref="SaveRepair"/>.</summary>
+    public bool IsRepair { get; }
+
+    /// <summary>Opens a document; one the catalog refuses cannot open here,
+    /// by contract: the editor only opens what the game can load. A refused
+    /// document is opened with <see cref="LoadForRepair"/> instead.</summary>
     public static Result<ContentEditor> Load(string json)
+    {
+        var opened = Open(json);
+        if (opened.IsFailure)
+            return Result<ContentEditor>.Failure(opened.Error!);
+
+        if (!opened.Value.Problems.IsEmpty)
+            return Result<ContentEditor>.Failure(opened.Value.Problems[0]);
+
+        return Result<ContentEditor>.Success(new ContentEditor(
+            opened.Value.Root, ImmutableArray<Error>.Empty, isRepair: false));
+    }
+
+    /// <summary>Opens a document the catalog refuses, refusals and all, so it
+    /// can be repaired. Only the text itself can stop this: JSON that is not an
+    /// object, or not JSON at all, needs a hand and an editor before the tree
+    /// can help.</summary>
+    public static Result<ContentEditor> LoadForRepair(string json)
+    {
+        var opened = Open(json);
+        if (opened.IsFailure)
+            return Result<ContentEditor>.Failure(opened.Error!);
+
+        return Result<ContentEditor>.Success(new ContentEditor(
+            opened.Value.Root, opened.Value.Problems, isRepair: true));
+    }
+
+    private static Result<Opened> Open(string json)
     {
         JsonNode? root;
         try
@@ -45,22 +94,31 @@ public sealed class ContentEditor
             // JsonNode refuses duplicate property names with an
             // ArgumentException, not a JsonException: a hostile document must
             // come back as a refusal, never as an exception escaping the editor.
-            return Result<ContentEditor>.Failure(new Error(
+            return Result<Opened>.Failure(new Error(
                 "content.invalid_document", exception.Message,
                 ErrorSeverity.Error));
         }
 
-        if (root is not JsonObject)
-            return Result<ContentEditor>.Failure(new Error(
+        if (root is not JsonObject document)
+            return Result<Opened>.Failure(new Error(
                 "content.invalid_document",
                 "The document must be a JSON object.", ErrorSeverity.Error));
 
         var validation = ContentCatalog.Load(json);
-        if (validation.IsFailure)
-            return Result<ContentEditor>.Failure(validation.Error!);
+        ImmutableArray<Error> problems;
+        if (validation.IsSuccess)
+        {
+            problems = ImmutableArray<Error>.Empty;
+        }
+        else
+        {
+            problems = [validation.Error!];
+        }
 
-        return Result<ContentEditor>.Success(new ContentEditor(root));
+        return Result<Opened>.Success(new Opened(document, problems));
     }
+
+    private sealed record Opened(JsonObject Root, ImmutableArray<Error> Problems);
 
     /// <summary>The document as indented JSON, whatever its current
     /// state is; call <see cref="Validate"/> before trusting it.
@@ -84,10 +142,28 @@ public sealed class ContentEditor
     /// nothing on disk.</summary>
     public Result Save(string path)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var validation = Validate();
-        if (validation.IsFailure)
-            return validation;
+        return validation.IsFailure ? validation : Write(path);
+    }
+
+    /// <summary>Writes the document even though the catalog still refuses it,
+    /// for a document opened with <see cref="LoadForRepair"/>. The file was
+    /// already refused before the repair started: the point is that a half
+    /// finished repair reaches the disk instead of being lost, and that the
+    /// caller, not this method, decides to go on. A document opened the normal
+    /// way is refused here, so no game code can slip through this door.</summary>
+    public Result SaveRepair(string path)
+    {
+        if (!IsRepair)
+            return Failure("content.repair_required",
+                "SaveRepair needs a document opened with LoadForRepair.");
+
+        return Write(path);
+    }
+
+    private Result Write(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         // Written beside the document, then moved onto it: a crash, a full
         // disk or a game holding the file open leaves the previous version
@@ -114,8 +190,24 @@ public sealed class ContentEditor
         return Result.Success();
     }
 
-    /// <summary>Adds an entry or replaces the one with the same id,
-    /// keeping the document order for a replacement.</summary>
+    /// <summary>Adds an entry, and refuses an id that is already taken: an
+    /// existing entry is never overwritten by an addition. Replacing is
+    /// <see cref="UpsertEntry"/>, which says so in its name.</summary>
+    public Result AddEntry(
+        string id, string category, string? era = null,
+        JsonObject? parameters = null, JsonArray? references = null)
+    {
+        if (ContentId.TryParse(id, out var entryId) && Contains(entryId.Value))
+            return Failure("content.entry_exists",
+                $"'{entryId}' is already in the document.");
+
+        return UpsertEntry(id, category, era, parameters, references);
+    }
+
+    /// <summary>Adds an entry or replaces the one with the same id, keeping the
+    /// document order for a replacement. A replacement is a replacement: what
+    /// the caller does not pass is not kept, parameters and references
+    /// included. Neither the name nor the behaviour guesses.</summary>
     public Result UpsertEntry(
         string id, string category, string? era = null,
         JsonObject? parameters = null, JsonArray? references = null)
