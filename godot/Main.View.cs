@@ -1,0 +1,186 @@
+using Godot;
+using Libert.Core.Entities;
+using Libert.World;
+
+namespace Libert.Host;
+
+// The view: what the 2D map and the 3D room show of the world, and nothing
+// else. Split out of Main.cs on 2026-12-22; the rules stay in the engine, this
+// file only mirrors Location components onto nodes.
+public partial class Main
+{
+    /// <summary>The view only mirrors the Location components.</summary>
+    private void UpdateNpcVisuals()
+    {
+        if (_store is null)
+            return;
+
+        _visibleNpcs = 0;
+
+        // One focus read per frame instead of one per NPC: the player did not
+        // move between two iterations of the same loop.
+        var focusPoint = Interest.FocusPoint(_store, _habitant);
+        foreach (var (id, visual) in _npcs)
+        {
+            var location = _store.Get<Location>(id);
+            if (!location.IsSuccess)
+            {
+                visual.Hide();
+                continue;
+            }
+
+            // On-demand view: only the NPCs around the player keep a
+            // square on the map (ARCH-007 §3.3).
+            if (focusPoint is { } focus
+                && !Interest.IsNear(focus, location.Value.Position,
+                    _simulationRadius))
+            {
+                visual.Hide();
+                continue;
+            }
+
+            visual.Show();
+            _visibleNpcs++;
+            visual.Position = MapOrigin + new Vector2(
+                    location.Value.Position.X * PixelsPerUnit,
+                    location.Value.Position.Y * PixelsPerUnit)
+                - visual.Size / 2;
+        }
+    }
+
+    /// <summary>Mirrors the wandering NPCs into the open room: green boxes
+    /// that follow their Location components, like the stone.</summary>
+    private void UpdateRoomNpcs()
+    {
+        if (_room is null || _store is null)
+            return;
+
+        // Only the wanderers standing in the camp belong to the room.
+        // Passing every wanderer put green boxes outside the walls, since
+        // the plain is far larger than the camp it is shown as.
+        // Two rules meet here, and both must hold: the room only shows the
+        // camp (boxes outside the walls were a defect), and only what is
+        // close to the player stays loaded and simulated (ARCH-007).
+        // Both tests are now constant time per NPC: the camp keeps no sub-zone
+        // today, so its rectangle is the deepest zone of anything it contains.
+        var focusPoint = Interest.FocusPoint(_store, _habitant);
+        _visibleNpcPositions.Clear();
+        foreach (var (id, _) in _npcs)
+        {
+            var location = _store.Get<Location>(id);
+            if (!location.IsSuccess)
+                continue;
+
+            var position = location.Value.Position;
+            if (!_campBounds.Contains(position))
+                continue;
+
+            if (focusPoint is { } focus
+                && !Interest.IsNear(focus, position, _simulationRadius))
+                continue;
+
+            _visibleNpcPositions.Add(position);
+        }
+
+        _room.SetNpcs(_visibleNpcPositions);
+    }
+
+    private void Show2D()
+    {
+        _background?.Show();
+        foreach (var overlay in _overlays)
+            overlay.Show();
+        foreach (var (_, visual) in _npcs)
+            visual.Show();
+        _stoneVisual?.Show();
+        ShowPlayer();
+    }
+
+    private void Hide2D()
+    {
+        _background?.Hide();
+        foreach (var overlay in _overlays)
+            overlay.Hide();
+        foreach (var (_, visual) in _npcs)
+            visual.Hide();
+        _stoneVisual?.Hide();
+        HidePlayer();
+    }
+
+    /// <summary>Shows the inhabitant in the 2D views: the avatar when the
+    /// sprites are there, the placeholder square otherwise.</summary>
+    private void ShowPlayer()
+    {
+        if (_avatar is not null)
+        {
+            _avatar.Visible = true;
+            return;
+        }
+
+        _player?.Show();
+    }
+
+    /// <summary>Hides the inhabitant in the 2D views, for the room.</summary>
+    private void HidePlayer()
+    {
+        if (_avatar is not null)
+        {
+            _avatar.Visible = false;
+            return;
+        }
+
+        _player?.Hide();
+    }
+
+    private void UpdatePlayerVisual()
+    {
+        if (_store is null || _player is null)
+            return;
+
+        var location = _store.Get<Location>(_habitant);
+        if (!location.IsSuccess)
+            return;
+
+        var visual = MapOrigin
+            + new Vector2(
+                (location.Value.Position.X + _moveFraction.X) * PixelsPerUnit,
+                (location.Value.Position.Y + _moveFraction.Y) * PixelsPerUnit);
+        _player.Position = visual - _player.Size / 2;
+        _avatar?.PlaceAt(visual);
+    }
+
+    /// <summary>Keeps the carried stone glued to the player in the store,
+    /// then mirrors the store into the2D square and the3D box.</summary>
+    private void UpdateStoneState()
+    {
+        if (_store is null || _stone == default)
+            return;
+
+        if (_carried)
+        {
+            // Written only when it moves: the stone used to be rewritten on
+            // every frame while carried, for the same position.
+            var carried = new Location(EffectivePlayerPosition());
+            if (_store.Get<Location>(_stone) is not { IsSuccess: true } current
+                || current.Value != carried)
+            {
+                var synced = _store.Set(_stone, carried);
+                if (synced.IsFailure)
+                    Log($"suivi refusé : {synced.Error?.Code}");
+            }
+        }
+
+        var stone = _store.Get<Location>(_stone);
+        if (stone.IsFailure)
+            return;
+
+        var position = stone.Value.Position;
+        if (_stoneVisual is not null)
+            _stoneVisual.Position = MapOrigin
+                + new Vector2(
+                    position.X * PixelsPerUnit,
+                    position.Y * PixelsPerUnit)
+                - new Vector2(6, 6);
+        _room?.SetStonePosition(position);
+    }
+}

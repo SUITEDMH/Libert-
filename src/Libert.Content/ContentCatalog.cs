@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text.Json;
 using Libert.Core.Identity;
 using Libert.Core.Results;
@@ -21,6 +22,11 @@ public sealed class ContentCatalog
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
+        // A property written twice has two readings, and the last one wins in
+        // silence. The editor already refuses such a document (JsonNode throws
+        // on the duplicate), so the game must refuse it too, or the two
+        // disagree about what a file means.
+        AllowDuplicateProperties = false,
     };
 
     private readonly ImmutableDictionary<ContentId, ContentEntry> _entries;
@@ -68,10 +74,16 @@ public sealed class ContentCatalog
             return Failure("content.version_too_high",
                 $"Version {version} inconnue : ce lecteur connaît jusqu'à "
                 + $"la version {KnownFormatVersion}.");
+        // Read in the invariant culture: a date written 12/24/2026 used to be
+        // accepted on an American machine and refused on a French one, and the
+        // other way round for 24/12/2026. The same document must load, or not,
+        // on every machine.
         if (string.IsNullOrWhiteSpace(document.Date)
-            || !DateTimeOffset.TryParse(document.Date, out _))
+            || !DateTimeOffset.TryParse(document.Date,
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             return Failure("content.invalid_document",
                 "Le champ date doit être une date ISO 8601.");
+
         if (document.Contents is null)
             return Failure("content.invalid_document",
                 "Le champ contents est absent.");

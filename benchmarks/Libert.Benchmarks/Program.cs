@@ -25,201 +25,79 @@ internal static class Program
     public static void Main()
     {
         Console.WriteLine(
-            "Libert- benchmarks — median of the iterations, microseconds");
+            "Libert- benchmarks : median of the iterations, microseconds");
         Console.WriteLine();
 
-        StoreBenchmarks();
-        CaptureBenchmarks();
-        SchedulerBenchmarks();
-        ZonesBenchmarks();
-        LocomotionBenchmarks();
+        StoreBenchmarks.Run();
+        CaptureBenchmarks.Run();
+        SchedulerBenchmarks.Run();
+        ZonesBenchmarks.Run();
+        LocomotionBenchmarks.Run();
+        ViewBenchmarks.Run();
     }
 
-    private static void StoreBenchmarks()
+    /// <summary>
+    /// One tile map with a camp inside it and N wanderers spread over the
+    /// whole plain, plus the player standing in the camp: the shape the host
+    /// really walks, not a copy of the code under test.
+    /// </summary>
+    internal static EntityStore BuildCrowd(
+        int count, out EntityId focus, out ZoneBounds campBounds,
+        out EntityId[] ids)
     {
-        Console.WriteLine("EntityStore (per operation, population N)");
-        foreach (var count in new[] { 100, 1_000, 10_000 })
+        var store = new EntityStore();
+        var plain = Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 1_000, 1_000)).Value;
+        campBounds = new ZoneBounds(10, 10, 40, 40);
+        _ = Zones.Create(store, "camp", campBounds, plain);
+
+        focus = store.Create().Value;
+        _ = store.Set(focus, new Location(new WorldPosition(25, 25)));
+
+        ids = new EntityId[count];
+        for (var index = 0; index < count; index++)
         {
-            var store = BuildStore(count, out var ids);
-
-            Report($"  Get<BenchComponent>        N={count,6}",
-                MedianOf(50, 5, () =>
-                {
-                    foreach (var id in ids)
-                        _ = store.Get<BenchComponent>(id);
-                }), ids.Count);
-
-            Report($"  Set                        N={count,6}",
-                MedianOf(50, 5, () =>
-                {
-                    for (var index = 0; index < ids.Count; index++)
-                        _ = store.Set(ids[index], new BenchComponent(index));
-                }), ids.Count);
-
-            Report($"  Contains                   N={count,6}",
-                MedianOf(50, 5, () =>
-                {
-                    foreach (var id in ids)
-                        _ = store.Contains(id);
-                }), ids.Count);
-
-            Report($"  With<BenchComponent> full  N={count,6}",
-                MedianOf(30, 5, () =>
-                {
-                    _ = store.With<BenchComponent>();
-                }), ids.Count);
+            var position = new WorldPosition(index % 997, index * 7 % 997);
+            var id = store.Create().Value;
+            _ = store.Set(id, new Location(position));
+            _ = store.Set(id, new Walker(
+                new WorldPosition(0, 0), SpeedPerSecond: 1, CarryUnitTicks: 0));
+            ids[index] = id;
         }
 
-        // The known O(n) debt: every Remove scans the creation order.
-        foreach (var count in new[] { 100, 1_000, 10_000 })
-        {
-            var store = BuildStore(count, out _);
-            const int batch = 100;
-            Report($"  Create+Add+Remove cycle    N={count,6}",
-                MedianOf(10, 2, () =>
-                {
-                    var created = new List<EntityId>(batch);
-                    for (var index = 0; index < batch; index++)
-                    {
-                        var id = store.Create().Value;
-                        _ = store.Add(id, new BenchComponent(index));
-                        created.Add(id);
-                    }
-
-                    foreach (var id in created)
-                        _ = store.Remove(id);
-                }), batch);
-        }
-
-        Console.WriteLine();
+        return store;
     }
 
-    private static void CaptureBenchmarks()
+    internal static void AssertReadable(EntityStore store, EntityId focus)
     {
-        Console.WriteLine("EntityStoreSystem capture/restore (whole store)");
-        foreach (var count in new[] { 100, 1_000, 10_000 })
-        {
-            var store = BuildStore(count, out _);
-            var system = new EntityStoreSystem(store, NewRegistry());
-            string? captured = null;
-            object? raw = null;
-
-            // SES-022: the raw copy is what runs while the session lock is
-            // held; the encoding runs later, off the lock.
-            Report($"  CaptureRawState (in lock)  N={count,6}",
-                MedianOf(10, 2, () => raw = system.CaptureRawState()),
-                1);
-            if (raw is null)
-                throw new InvalidOperationException("Raw capture produced nothing.");
-
-            Report($"  CaptureState (total)       N={count,6}",
-                MedianOf(10, 2, () => captured = system.CaptureState()),
-                1);
-            if (captured is null)
-                throw new InvalidOperationException("Capture produced nothing.");
-
-            var size = System.Text.Encoding.UTF8.GetByteCount(captured);
-            Console.WriteLine(
-                $"    capture size N={count,6}: {size} bytes");
-
-            Report($"  EncodeState (off lock)     N={count,6}",
-                MedianOf(10, 2, () => captured = system.EncodeState(raw!)),
-                1);
-
-            Report($"  RestoreState               N={count,6}",
-                MedianOfRestore(captured), 1);
-        }
-
-        Console.WriteLine();
+        if (store.Get<Location>(focus).IsFailure)
+            throw new InvalidOperationException("focus illisible");
     }
 
-    private static void SchedulerBenchmarks()
+    /// <summary>Roughly what <c>BuildStatusText</c> costs: the position line
+    /// (a zone lookup) and a handful of interpolations.</summary>
+    internal static string HudText(EntityStore store, EntityId focus)
     {
-        Console.WriteLine("SimulationScheduler.Execute (one tick, S systems)");
-        foreach (var systemCount in new[] { 10, 50 })
-        {
-            var scheduler = new SimulationScheduler();
-            for (var index = 0; index < systemCount; index++)
-            {
-                var system = new NoOpSystem(
-                    ContentId.Parse($"bench.system{index}"));
-                _ = scheduler.Register(system);
-            }
+        var location = store.Get<Location>(focus);
+        if (location.IsFailure)
+            return "Position inconnue";
 
-            _ = scheduler.InitializeAsync().AsTask().GetAwaiter().GetResult();
-
-            // The scheduler refuses a tick that starts before the end of the
-            // previous one, so the index keeps rising across the runs.
-            var tick = 0;
-            Report($"  Execute all                S={systemCount,6}",
-                MedianOf(200, 20, () =>
-                {
-                    for (var step = 0; step < 200; step++)
-                    {
-                        _ = scheduler.Execute(new SimulationStepContext(
-                            SessionId.New(), tick,
-                            new SimulationInstant(tick),
-                            new SimulationDuration(1)));
-                        tick++;
-                    }
-                }), 200);
-        }
-
-        Console.WriteLine();
-    }
-
-    private static void ZonesBenchmarks()
-    {
-        Console.WriteLine("Zones (grid of children inside one root)");
-        foreach (var count in new[] { 100, 1_000 })
-        {
-            var store = BuildZones(count, out _);
-            var (columns, cell) = Grid(count);
-            var probeColumn = (count / 2) % columns;
-            var probeRow = count / 2 / columns;
-            var probe = new WorldPosition(
-                probeColumn * cell + cell / 2,
-                probeRow * cell + cell / 2);
-
-            Report($"  At(point)                  M={count,6}",
-                MedianOf(100, 10, () =>
-                {
-                    var located = Zones.At(store, probe);
-                    if (located.IsFailure)
-                        throw new InvalidOperationException(
-                            located.Error!.Message);
-                }), 1);
-
-            var extraColumn = count % columns;
-            var extraRow = count / columns;
-            var extraBounds = new ZoneBounds(
-                extraColumn * cell, extraRow * cell,
-                (extraColumn + 1) * cell - 1, (extraRow + 1) * cell - 1);
-            Report($"  Create (overlap check)     M={count,6}",
-                MedianOfCreateZones(count, extraBounds), 1);
-        }
-
-        Console.WriteLine();
-    }
-
-    private static void LocomotionBenchmarks()
-    {
-        Console.WriteLine("ai.wander (one Execute across N walkers, per walker)");
-        foreach (var count in new[] { 100, 1_000, 10_000 })
-        {
-            var store = BuildWalkers(count, out var system, out var context);
-
-            Report($"  Execute                    N={count,6}",
-                MedianOf(30, 5, () =>
-                {
-                    var result = system.Execute(context);
-                    if (result.Status != SystemExecutionStatus.Completed)
-                        throw new InvalidOperationException(
-                            $"walk failed: {result.Error?.Code}");
-                }), count);
-        }
-
-        Console.WriteLine();
+        var zone = Zones.At(store, location.Value.Position);
+        var needs = store.Get<Needs>(focus);
+        return "Libert - hôte Godot\n"
+            + $"Tick : 42\n"
+            + $"Horloge : {1_234_567} ticks (vitesse 1×)\n"
+            + (needs.IsSuccess
+                ? $"Habitant - faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
+                : "Lecture des besoins impossible")
+            + "\n"
+            + $"Position : ({location.Value.Position.X}, {location.Value.Position.Y})"
+            + (zone.IsSuccess ? $" - zone {zone.Value}" : string.Empty)
+            + "\nJoueur : BOUBA - tenue tunique"
+            + "\nPNJ en errance : 1000 (visibles : 3)"
+            + "\nMétier : cueilleur - Réserve : 12"
+            + "\nSaison : pluies - Météo : clair"
+            + "\nDéplacement : ZQSD / WASD / flèches - P : changer la tenue";
     }
 
     /// <summary>
@@ -227,7 +105,7 @@ internal static class Program
     /// outside the timing. Repeated runs walk them in, redraw their targets
     /// and keep them moving, so the measured work stays representative.
     /// </summary>
-    private static WanderSystem BuildWalkers(
+    internal static WanderSystem BuildWalkers(
         int count, out WanderSystem system, out SimulationStepContext context)
     {
         var store = new EntityStore();
@@ -254,7 +132,7 @@ internal static class Program
         return system;
     }
 
-    private static EntityStore BuildStore(int count, out List<EntityId> ids)
+    internal static EntityStore BuildStore(int count, out List<EntityId> ids)
     {
         var store = new EntityStore();
         ids = new List<EntityId>(count);
@@ -272,13 +150,13 @@ internal static class Program
     /// Columns and cell size of the zone grid: sized for count + 1 cells,
     /// so the extra zone always fits a free cell inside the root.
     /// </summary>
-    private static (int Columns, int Cell) Grid(int count)
+    internal static (int Columns, int Cell) Grid(int count)
     {
         var columns = (int)Math.Ceiling(Math.Sqrt(count + 1));
         return (columns, 1000 / columns);
     }
 
-    private static EntityStore BuildZones(int count, out EntityId root)
+    internal static EntityStore BuildZones(int count, out EntityId root)
     {
         var store = new EntityStore();
         root = Zones.Create(store, "root",
@@ -298,7 +176,7 @@ internal static class Program
         return store;
     }
 
-    private static ComponentCodecRegistry NewRegistry()
+    internal static ComponentCodecRegistry NewRegistry()
     {
         var registry = new ComponentCodecRegistry();
         _ = registry.Register(new BenchComponentCodec());
@@ -308,7 +186,7 @@ internal static class Program
     }
 
     /// <summary>Median microseconds of <paramref name="iterations"/> runs.</summary>
-    private static double MedianOf(
+    internal static double MedianOf(
         int iterations, int warmup, Action action)
     {
         for (var run = 0; run < warmup; run++)
@@ -328,7 +206,7 @@ internal static class Program
     }
 
     /// <summary>Restore needs a fresh store every run, built outside the timing.</summary>
-    private static double MedianOfRestore(string captured)
+    internal static double MedianOfRestore(string captured)
     {
         const int iterations = 10;
         var samples = new double[iterations];
@@ -347,7 +225,7 @@ internal static class Program
     }
 
     /// <summary>One more zone needs a fresh grid every run, built outside the timing.</summary>
-    private static double MedianOfCreateZones(int count, ZoneBounds extraBounds)
+    internal static double MedianOfCreateZones(int count, ZoneBounds extraBounds)
     {
         const int iterations = 10;
         var samples = new double[iterations];
@@ -369,7 +247,7 @@ internal static class Program
         return samples[samples.Length / 2];
     }
 
-    private static void Report(string label, double medianMicros, int operations)
+    internal static void Report(string label, double medianMicros, int operations)
     {
         var perOperation = medianMicros / operations;
         Console.WriteLine(
@@ -377,9 +255,12 @@ internal static class Program
             $"{perOperation,10:F3} µs/op");
     }
 
-    private sealed record BenchComponent(int Value) : IEntityComponent;
+    /// <summary>Kept so the measured loops are not optimised away.</summary>
+    internal static int _sink;
 
-    private sealed class BenchComponentCodec : IComponentCodec<BenchComponent>
+    internal sealed record BenchComponent(int Value) : IEntityComponent;
+
+    internal sealed class BenchComponentCodec : IComponentCodec<BenchComponent>
     {
         public ContentId Key { get; } = ContentId.Parse("bench.component");
 
@@ -394,7 +275,7 @@ internal static class Program
         }
     }
 
-    private sealed class NoOpSystem(ContentId id) : ISimulationSystem
+    internal sealed class NoOpSystem(ContentId id) : ISimulationSystem
     {
         public SystemDescriptor Descriptor { get; } = new(
             id,

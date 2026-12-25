@@ -21,19 +21,39 @@ public static class Interest
         WorldPosition point, long radiusCells)
     {
         ArgumentNullException.ThrowIfNull(store);
-        if (focus is not { } focusId)
-            return true;
+        return FocusPoint(store, focus) is not { } focusPoint
+            || IsNear(focusPoint, point, radiusCells);
+    }
 
-        var focusLocation = store.Get<Location>(focusId);
-        if (focusLocation.IsFailure)
-            return true;
-
-        // Decimal distances: a tampered capture with extreme long
-        // values must not overflow the filter into a crash.
-        var focusPoint = focusLocation.Value.Position;
-        var deltaX = Math.Abs((decimal)point.X - (decimal)focusPoint.X);
-        var deltaY = Math.Abs((decimal)point.Y - (decimal)focusPoint.Y);
+    /// <summary>
+    /// The same rule between two known points, for a caller that checks many
+    /// points against one focus: reading the focus from the store on every
+    /// call turned a walk over N entities into N extra component lookups.
+    /// Distances are decimal, like the store-based overload: a tampered
+    /// capture with extreme long values must not overflow the filter into a
+    /// crash.
+    /// </summary>
+    public static bool IsNear(
+        WorldPosition focus, WorldPosition point, long radiusCells)
+    {
+        var deltaX = Math.Abs((decimal)point.X - (decimal)focus.X);
+        var deltaY = Math.Abs((decimal)point.Y - (decimal)focus.Y);
         return Math.Max(deltaX, deltaY)
             <= Math.Max(0m, (decimal)radiusCells);
+    }
+
+    /// <summary>
+    /// Where the focus stands, or null when there is nothing to filter with:
+    /// no focus, or a focus without a readable location. Callers that test many
+    /// points read it once and pass the position to <see cref="IsNear"/>.
+    /// </summary>
+    public static WorldPosition? FocusPoint(EntityStore store, EntityId? focus)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (focus is not { } focusId)
+            return null;
+
+        var focusLocation = store.Get<Location>(focusId);
+        return focusLocation.IsSuccess ? focusLocation.Value.Position : null;
     }
 }
