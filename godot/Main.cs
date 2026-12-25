@@ -67,6 +67,7 @@ public partial class Main : Control
     private bool _customizeWasDown;
     private bool _appearanceTest;
     private bool _appearanceTestRan;
+    private bool _spriteTest;
 
     // First3D activity (ROADMAP: première activité 3D): a stone entity in
     // the camp, pickable with E, mirrored by a2D square and a3D box. Host
@@ -194,6 +195,11 @@ public partial class Main : Control
                 {
                     _collisionTest = true;
                     Log("hook de test : zones de collision et objets");
+                }
+                else if (argument == "--sprite-test")
+                {
+                    _spriteTest = true;
+                    Log("hook de test : sprites CHAR-001 et avatar 2D");
                 }
             }
 
@@ -344,6 +350,8 @@ public partial class Main : Control
             ApplyPlayerAppearance();
             LoadWorkshopAppearance();
             KeepStatusOnTop();
+            if (_spriteTest)
+                RunSpriteTest();
             Log($"personnage {PlayerName} : identité, tenue {OutfitLabel(CurrentOutfitIndex())} et vues 2D/3D prêtes");
 
             Log($"session {_session.Id} initialisée - tick 0");
@@ -1321,6 +1329,36 @@ public partial class Main : Control
         UpdatePlayerVisual();
         Log($"CHAR-001 : corps {body}, {avatar.LayerCount} couches"
             + $", {avatar.ShadowCount} ombres, sprites dans {sprites.SpriteRoot}");
+    }
+
+    /// <summary>
+    /// Headless proof for --sprite-test: the manifest is read, the avatar is
+    /// built from the engine's appearance, then every direction and every
+    /// column of the sheet is selected once. Textures decode on the CPU, so
+    /// this runs without a GPU and without looking at the screen, which is
+    /// the only way the sprite path can be checked in CI.
+    /// </summary>
+    private void RunSpriteTest()
+    {
+        if (_avatar is null)
+        {
+            Log("test sprites : aucun avatar construit, voir la ligne précédente");
+            return;
+        }
+
+        var sprites = _sprites;
+        Log($"test sprites : corps {_avatar.Body}, {_avatar.LayerCount} couches,"
+            + $" {_avatar.ShadowCount} ombres,"
+            + $" sprites dans {sprites?.SpriteRoot ?? "(racine inconnue)"}");
+
+        for (var direction = 0; direction < WorkshopSpriteSet.Rows; direction++)
+            _avatar.SetCell(direction, 1);
+        for (var column = 0; column < WorkshopSpriteSet.Columns; column++)
+            _avatar.SetCell(_direction, column);
+        _avatar.Idle();
+
+        Log($"test sprites : {WorkshopSpriteSet.Rows} directions et"
+            + $" {WorkshopSpriteSet.Columns} colonnes parcourues sans erreur");
     }
 
     /// <summary>

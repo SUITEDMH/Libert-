@@ -67,6 +67,52 @@ public sealed class Char001AssetsTests
         Assert.Equal(ExpectedLayers, layers);
     }
 
+    /// <summary>
+    /// The other direction: no sprite on disk may be absent from the
+    /// manifest. A regeneration that drops a body or a layer leaves the old
+    /// files behind, and the first test would still pass because it only
+    /// walks the manifest. An orphan weights down the repository and, worse,
+    /// tells the next reader that a body exists when it does not.
+    /// </summary>
+    [Fact]
+    public void NoSpriteOnDiskIsMissingFromTheManifest()
+    {
+        var manifest = RepositoryFile(RelativeManifest);
+        var assetFolder = Path.GetDirectoryName(manifest)!;
+        var spriteFolder = Path.Combine(assetFolder, "sprites");
+        Assert.True(Directory.Exists(spriteFolder),
+            $"dossier de sprites absent : {spriteFolder}");
+
+        using var document = JsonDocument.Parse(File.ReadAllText(manifest));
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var body in document.RootElement
+            .GetProperty("entries").EnumerateObject())
+        {
+            foreach (var layer in body.Value.GetProperty("layers").EnumerateObject())
+                declared.Add(Normalise(layer.Value.GetProperty("file").GetString()!));
+        }
+
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(
+            spriteFolder, "*.webp", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(assetFolder, path);
+            found.Add(Normalise(relative));
+        }
+
+        var orphans = new List<string>();
+        foreach (var path in found)
+        {
+            if (!declared.Contains(path))
+                orphans.Add(path);
+        }
+
+        Assert.True(orphans.Count == 0,
+            $"{orphans.Count} sprite(s) absent(s) du manifeste, par exemple : "
+            + string.Join(", ", orphans.Take(5)));
+        Assert.Equal(declared.Count, found.Count);
+    }
+
     [Fact]
     public void TheManifestDescribesTheBodiesTheWorkshopExports()
     {
@@ -107,6 +153,13 @@ public sealed class Char001AssetsTests
 
     private static string Sha256(byte[] bytes)
         => Convert.ToHexString(SHA256.HashData(bytes));
+
+    /// <summary>
+    /// Forward slashes and no leading separator, so a manifest path written
+    /// on one system compares equal to a path built by System.IO on another.
+    /// </summary>
+    private static string Normalise(string relative)
+        => relative.Replace('\\', '/').TrimStart('/');
 
     /// <summary>A WebP file is a RIFF container whose form type is WEBP.</summary>
     private static bool IsWebp(byte[] bytes)

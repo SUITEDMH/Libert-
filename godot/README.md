@@ -60,3 +60,11 @@ godot --headless --path godot --quit-after 300
 ```
 
 Sortie attendue : `[Libert] session … initialisée - tick 0` puis `premier tick exécuté`.
+
+`--sprite-test` vérifie l'habillage sans écran : le manifeste est lu, l'avatar est construit depuis l'apparence du moteur, puis les huit directions et les neuf colonnes de la planche sont parcourues. Le journal doit afficher le corps, le nombre de couches et d'ombres, et la racine des sprites :
+
+```bash
+godot --headless --path godot --quit-after 120 -- --sprite-test
+```
+
+Attendu : `test sprites : corps sapiens-homme-adulte, 8 couches, 4 ombres …` puis `test sprites : 8 directions et 9 colonnes parcourues sans erreur`. Si le hook répond `aucun avatar construit`, c'est le chargement des sprites ou l'apparence qu'il faut regarder, pas le rendu.
