@@ -21,7 +21,7 @@ chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -
 
 ## 2. Ce qui est prouvé, et comment
 
-1033 tests, tous verts en Release et en Debug, répartis ainsi :
+1037 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
@@ -30,7 +30,7 @@ chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -
 | `Libert.Robustness.Tests` | 140 |
 | `Libert.Characters.Tests` | 128 |
 | `Libert.Persistence.Tests` | 73 |
-| `Libert.Core.Tests` | 71 |
+| `Libert.Core.Tests` | 75 |
 | `Libert.Composition.Tests` | 60 |
 | `Libert.AI.Tests` | 49 |
 | `Libert.World.Tests` | 64 |
@@ -116,6 +116,18 @@ Troisième passe faite sur les frontières du déplacement, et deux défauts tro
 Le hook `--collision-test` a été relu pour cette règle : il place déjà le joueur en
 case adjacente avant chaque pas, donc il prouve toujours ce qu'il annonce.
 
-Ce qui reste à fouiller : les hooks de test eux-mêmes, qui manipulent un vrai monde et
-pourraient le laisser dans un état faux sans le dire, et la salle 3D (réconciliation de
-position à la sortie).
+Quatrième passe faite sur les hooks de test et la sortie de la salle 3D :
+
+6. **La sortie de la salle 3D écrivait la position réconciliée sans vérifier la
+   collision.** Ça passe aujourd'hui parce que la salle est plus petite que le camp,
+   et c'est exactement pourquoi la vérification devait y être : une salle plus large
+   ferait revenir le joueur dans un mur sans rien dire. Corrigé : `Steps.IsCellFree`,
+   la même règle que le pas sans la question de l'adjacence, et la position 2D est
+   conservée quand la case rendue est occupée.
+
+7. **Les hooks annonçaient leurs preuves sans les vérifier.** Un hook cassé écrivait
+   exactement la même chose qu'un hook qui marche. `HookReport` (dans `Libert.Core`,
+   testé) transforme chaque attente en oui ou non, et `--collision-test` comme
+   `--resume-test` sortent maintenant avec le code 0 ou 1 selon le résultat. Les
+   autres hooks écrivent encore sans vérifier : c'est le prochain chantier, et c'est
+   écrit dans la liste de vérification.

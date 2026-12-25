@@ -36,10 +36,10 @@ public static class Steps
                 $"A step goes to an adjacent cell, not from ({from.X}, {from.Y}) "
                 + $"to ({to.X}, {to.Y}).");
 
-        var arrival = Zones.IsBlocked(store, to);
+        var arrival = IsCellFree(store, to);
         if (arrival.IsFailure)
             return Result<bool>.Failure(arrival.Error!);
-        if (arrival.Value)
+        if (!arrival.Value)
             return Result<bool>.Success(false);
 
         if (dx == 0 || dy == 0)
@@ -53,16 +53,31 @@ public static class Steps
                      new WorldPosition(from.X, to.Y)
                  })
         {
-            var blocked = Zones.IsBlocked(store, side);
-            if (blocked.IsFailure)
-                return Result<bool>.Failure(blocked.Error!);
-            if (blocked.Value)
+            var free = IsCellFree(store, side);
+            if (free.IsFailure)
+                return Result<bool>.Failure(free.Error!);
+            if (!free.Value)
                 return Failure("world.corner_blocked",
                     $"The diagonal step from ({from.X}, {from.Y}) to ({to.X}, {to.Y}) "
                     + $"crosses the blocked cell ({side.X}, {side.Y}).");
         }
 
         return Result<bool>.Success(true);
+    }
+
+    /// <summary>
+    /// True when a cell may be occupied at all, without asking how one gets there.
+    /// The 3D room hands back a position taken somewhere else; it must pass the same
+    /// rule as a step, or a player could come back into a wall.
+    /// </summary>
+    public static Result<bool> IsCellFree(EntityStore store, WorldPosition cell)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        var blocked = Zones.IsBlocked(store, cell);
+        if (blocked.IsFailure)
+            return Result<bool>.Failure(blocked.Error!);
+        return Result<bool>.Success(!blocked.Value);
     }
 
     /// <summary>

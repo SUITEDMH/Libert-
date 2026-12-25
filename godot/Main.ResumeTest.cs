@@ -118,18 +118,25 @@ public partial class Main
 
         await restoredSession.StopAsync();
 
+        foreach (var problem in problems)
+            _hooks.Check(false, problem);
         if (problems.Count == 0)
+            _hooks.Check(true, "le personnage, le camp, l'horloge et les PNJ");
+
+        if (_hooks.Passed)
         {
-            Log("reprise-test : RÉUSSI, le personnage, le camp, l'horloge et les PNJ"
-                + " sont ceux de la sauvegarde");
+            Log($"reprise-test : RÉUSSI, {_hooks.Summary()}");
             SetNotice("Reprise vérifiée : état identique après restauration.");
+            GetTree().Quit(0);
             return;
         }
 
         _resumeTestFailed = true;
         foreach (var problem in problems)
             Log($"reprise-test : ÉCHEC, {problem}");
+        Log($"reprise-test : {_hooks.Summary()}");
         SetNotice($"Reprise en échec : {problems[0]}");
+        GetTree().Quit(1);
     }
 
     /// <summary>
@@ -165,8 +172,10 @@ public partial class Main
     private void Fail(string reason)
     {
         _resumeTestFailed = true;
+        _hooks.Check(false, reason);
         Log($"reprise-test : ÉCHEC, {reason}");
         SetNotice($"Reprise en échec : {reason}");
+        GetTree().Quit(1);
     }
 
     /// <summary>What a player would notice about the character, as one comparable line.</summary>

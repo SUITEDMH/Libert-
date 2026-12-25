@@ -34,13 +34,29 @@ chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 - [ ] relancer avec `--no-saves` : `sauvegardes : désactivées par --no-saves`, le jeu
       tourne normalement et rien n'est écrit
 
+## 4 bis. Les hooks de collision, qui rendent maintenant un code de sortie
+
+- [ ] lancer avec `--collision-test`
+- [ ] le journal finit par `collision : N vérification(s), toutes tenues`
+- [ ] le processus sort avec le code 0 ; un échec sort avec 1, et le journal dit
+      laquelle des vérifications a cédé
+- [ ] les preuves couvrent : l'étape dans l'eau refusée, l'étape sur la pierre
+      refusée, l'étape libre acceptée, la diagonale entre deux cases bloquées refusée
+      (avec un rocher d'une case créé puis retiré), un saut de quatre cases refusé, et
+      la marche qui s'arrête au bord de l'eau
+
+Les autres hooks (`--transition-test`, `--appearance-test`, `--economy-test`,
+`--events-test`, `--sprite-test`, `--task-test`, `--editor-test`) écrivent encore leurs
+preuves dans le journal sans les vérifier : les passer au même rapport est le prochain
+chantier de la chasse.
+
 ## 5. La preuve automatique de la reprise
 
 - [ ] lancer avec `--resume-test`
 - [ ] le journal affiche `reprise-test : avant, <nom> en (x, y), faim ..., énergie ...`
 - [ ] puis `reprise-test : après, ...` avec **exactement la même ligne**
-- [ ] puis `reprise-test : RÉUSSI, le personnage, le camp, l'horloge et les PNJ sont
-      ceux de la sauvegarde`
+- [ ] puis `reprise-test : RÉUSSI, <nombre de vérifications>`
+- [ ] le processus sort avec le code 0, ou 1 et le journal dit laquelle a cédé
 - [ ] en cas d'échec, la ligne `reprise-test : ÉCHEC, ...` dit laquelle des
       comparaisons a échoué : envoie-la telle quelle
 

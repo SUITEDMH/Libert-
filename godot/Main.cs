@@ -5,6 +5,7 @@ using Libert.Composition;
 using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Diagnostics;
 using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
@@ -100,6 +101,7 @@ public partial class Main : Control
     private bool _editorShot;
     private bool _noSaves;
     private bool _saveWasDown;
+    private readonly HookReport _hooks = new();
     private bool _newGame;
     private ContentEditorPanel? _contentPanel;
     private bool _contentToggleWasDown;

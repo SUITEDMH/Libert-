@@ -246,6 +246,31 @@ public partial class Main
             return;
 
         var reconciled = _room.GetWorldPosition();
+
+        // The room hands back a position taken while it ran. It must pass the same
+        // rule as a step: the camp is free today, so this never fires, and that is
+        // exactly why it has to be here, where a wider room would not break it
+        // silently.
+        var free = Steps.IsCellFree(_store, reconciled);
+        var stoneHere = _store.Get<Location>(_stone);
+        var takenByStone = !_carried && _stone != default && stoneHere.IsSuccess
+            && stoneHere.Value.Position == reconciled;
+        if (free.IsFailure || !free.Value || takenByStone)
+        {
+            var why = free.IsFailure ? free.Error?.Code
+                : takenByStone ? "pierre au sol"
+                : "collision";
+            SetNotice("Sortie de la salle refusée : impossible de reprendre cette position.");
+            Log($"retour vers 2D : position réconciliée ({reconciled.X}, {reconciled.Y})"
+                + $" refusée ({why}), la position 2D est conservée");
+            _room.QueueFree();
+            _room = null;
+            Show2D();
+            _moveFraction = Vector2.Zero;
+            UpdatePlayerVisual();
+            return;
+        }
+
         var stored = _store.Set(_habitant, new Location(reconciled));
         if (stored.IsSuccess)
         {
