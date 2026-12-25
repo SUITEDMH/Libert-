@@ -86,7 +86,14 @@ switch (command)
             return 1;
         }
 
-        var fetched = catalog.Value.Get(ContentId.Parse(arguments[2]));
+        if (!ContentId.TryParse(arguments[2], out var shownId))
+        {
+            Console.Error.WriteLine(
+                $"content.invalid_id - '{arguments[2]}' n'est pas un identifiant de contenu.");
+            return 1;
+        }
+
+        var fetched = catalog.Value.Get(shownId);
         if (fetched.IsFailure)
         {
             Console.Error.WriteLine(
@@ -123,6 +130,14 @@ switch (command)
         var eraIndex = Array.IndexOf(arguments, "--era");
         if (eraIndex >= 0 && eraIndex + 1 < arguments.Length)
             era = arguments[eraIndex + 1];
+        if (!arguments.Contains("--force") && editor.Contains(arguments[2]))
+        {
+            Console.Error.WriteLine(
+                $"content.entry_exists - '{arguments[2]}' existe deja ; "
+                + "--force pour la remplacer (les parametres non repris sont perdus).");
+            return 1;
+        }
+
         var added = editor.UpsertEntry(arguments[2], arguments[3], era);
         if (added.IsFailure)
         {
@@ -174,7 +189,7 @@ static int Usage()
         + " <fichier> [arguments]");
     Console.Error.WriteLine("  set-param <fichier> <id> <cle> <valeur>");
     Console.Error.WriteLine(
-        "  add-entry <fichier> <id> <categorie> [--era <id>]");
+        "  add-entry <fichier> <id> <categorie> [--era <id>] [--force]");
     Console.Error.WriteLine("  remove-entry <fichier> <id>");
     return 1;
 }

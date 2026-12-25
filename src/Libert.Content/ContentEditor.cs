@@ -13,9 +13,18 @@ namespace Libert.Content;
 /// file. A refused save leaves the file exactly as it was: the editor
 /// can produce an invalid intermediate state in memory, never on disk
 /// (docs/README § Règles documentaires).
+/// The write itself is atomic: the document is written beside the target and
+/// moved onto it, so an interrupted save leaves the previous version intact
+/// instead of a truncated file the game cannot load. The bytes it produces do
+/// not depend on the machine: line feeds only, and a final newline.
 /// </summary>
 public sealed class ContentEditor
 {
+    private static readonly JsonSerializerOptions EditorOptions = new()
+    {
+        WriteIndented = true
+    };
+
     private readonly JsonNode _root;
 
     private ContentEditor(JsonNode root)
@@ -30,8 +39,12 @@ public sealed class ContentEditor
         {
             root = JsonNode.Parse(json);
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException
+            or ArgumentException or NotSupportedException)
         {
+            // JsonNode refuses duplicate property names with an
+            // ArgumentException, not a JsonException: a hostile document must
+            // come back as a refusal, never as an exception escaping the editor.
             return Result<ContentEditor>.Failure(new Error(
                 "content.invalid_document", exception.Message,
                 ErrorSeverity.Error));
@@ -50,12 +63,13 @@ public sealed class ContentEditor
     }
 
     /// <summary>The document as indented JSON, whatever its current
-    /// state is; call <see cref="Validate"/> before trusting it.</summary>
+    /// state is; call <see cref="Validate"/> before trusting it.
+    /// The bytes are the same on every machine: line feeds only, and a final
+    /// newline, like the file the project keeps under version control. Without
+    /// that, one save on Windows would turn the whole document into a diff of
+    /// line endings and strip its last newline.</summary>
     public string Serialize()
-        => _root.ToJsonString(new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
+        => _root.ToJsonString(EditorOptions).Replace("\r\n", "\n") + "\n";
 
     /// <summary>Runs every catalog rule over the current state.</summary>
     public Result Validate()
@@ -75,13 +89,21 @@ public sealed class ContentEditor
         if (validation.IsFailure)
             return validation;
 
+        // Written beside the document, then moved onto it: a crash, a full
+        // disk or a game holding the file open leaves the previous version
+        // intact instead of a truncated document the game cannot load.
+        var target = Path.GetFullPath(path);
+        var temporary = target + ".tmp";
         try
         {
-            File.WriteAllText(path, Serialize());
+            File.WriteAllText(temporary, Serialize());
+            File.Move(temporary, target, overwrite: true);
         }
         catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException)
+            or UnauthorizedAccessException or NotSupportedException
+            or ArgumentException)
         {
+            Delete(temporary);
             return Failure("content.save_failed", exception.Message);
         }
 
@@ -113,7 +135,7 @@ public sealed class ContentEditor
         for (var index = 0; index < contents.Count; index++)
         {
             if (contents[index] is JsonObject existing
-                && existing["id"]?.GetValue<string>() == entryId.Value)
+                && IdOf(existing) == entryId.Value)
             {
                 contents[index] = replacement;
                 return Result.Success();
@@ -135,7 +157,7 @@ public sealed class ContentEditor
         for (var index = 0; index < contents.Count; index++)
         {
             if (contents[index] is JsonObject existing
-                && existing["id"]?.GetValue<string>() == entryId.Value)
+                && IdOf(existing) == entryId.Value)
             {
                 contents.RemoveAt(index);
                 return Result.Success();
@@ -146,8 +168,10 @@ public sealed class ContentEditor
             $"'{entryId}' is not in the document.");
     }
 
-    /// <summary>Sets one parameter value on an entry: numbers parse as
-    /// numbers, everything else stays a string.</summary>
+    /// <summary>Sets one parameter value on an entry: a value that reads as a
+    /// JSON number becomes a number, everything else stays the text that was
+    /// typed. The reading is invariant (no comma decimal, no group separator),
+    /// so the same input gives the same document on every machine.</summary>
     public Result SetParameter(string id, string key, string value)
     {
         if (string.IsNullOrWhiteSpace(key))
@@ -173,13 +197,13 @@ public sealed class ContentEditor
             parameters[key] = parameter;
         }
 
-        // Only the value moves: the bounds of the parameter stay put.
-        parameter["value"] = long.TryParse(value, out var whole)
-            ? whole
-            : decimal.TryParse(value, System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.InvariantCulture, out var number)
-                ? number
-                : value;
+        // Only the value moves: the bounds of the parameter stay put. A number
+        // is read the way JSON writes it, in the invariant culture and without a
+        // group separator, so "1,000" stays the text "1,000" instead of quietly
+        // becoming 1000, and the result does not depend on the machine locale.
+        parameter["value"] = TryParseNumber(value, out var number)
+            ? JsonValue.Create(number)
+            : JsonValue.Create(value);
         return Result.Success();
     }
 
@@ -194,13 +218,53 @@ public sealed class ContentEditor
         foreach (var node in contents)
         {
             if (node is JsonObject existing
-                && existing["id"]?.GetValue<string>() == entryId.Value)
+                && IdOf(existing) == entryId.Value)
                 return Result<JsonObject>.Success(existing);
         }
 
         return Result<JsonObject>.Failure(
             new Error("content.not_found", $"'{entryId}' is not in the document.",
                 ErrorSeverity.Error));
+    }
+
+    /// <summary>True when the document holds an entry with this id. A question,
+    /// so it never adds the collection it is asked about.</summary>
+    public bool Contains(string id)
+        => ContentId.TryParse(id, out var entryId)
+            && _root["contents"] is JsonArray contents
+            && contents.Any(node => node is JsonObject entry
+                && IdOf(entry) == entryId.Value);
+
+    /// <summary>
+    /// Id of an entry, or null when the node does not carry a string id. Reading
+    /// it without throwing keeps a malformed document a refusal instead of an
+    /// exception, even if the editor is handed a state the catalog never saw.
+    /// </summary>
+    private static string? IdOf(JsonObject entry)
+        => entry["id"] is JsonValue value && value.TryGetValue<string>(out var id)
+            ? id
+            : null;
+
+    /// <summary>
+    /// Reads a number exactly as JSON writes one: invariant culture, exponent
+    /// allowed, no group separator.
+    /// </summary>
+    private static bool TryParseNumber(string text, out decimal number)
+        => decimal.TryParse(text, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out number);
+
+    private static void Delete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException)
+        {
+            // Best effort: a leftover temporary file is harmless, the document
+            // itself was never touched.
+        }
     }
 
     private JsonArray Contents()
