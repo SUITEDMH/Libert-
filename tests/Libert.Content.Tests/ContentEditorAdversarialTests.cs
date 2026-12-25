@@ -106,7 +106,12 @@ public sealed class ContentEditorAdversarialTests
         Assert.Equal("Réglage sans nom", ContentVocabulary.ParameterName("___"));
         Assert.Equal("Catégorie sans nom", ContentVocabulary.CategoryName("***"));
         Assert.Equal("Sans nom", ContentVocabulary.EntryName("prehistoire."));
-        Assert.Equal("Pierre", ContentVocabulary.EntryName("prehistoire.item.stone", "***"));
+
+        // A label with nothing readable in it is dropped, and the identifier is
+        // what is left. This document's identifiers are English words, so "Stone"
+        // is the honest answer: giving it a French name here would be inventing a
+        // name the document does not carry. Naming an entry is the label's job.
+        Assert.Equal("Stone", ContentVocabulary.EntryName("prehistoire.item.stone", "***"));
     }
 
     [Fact]

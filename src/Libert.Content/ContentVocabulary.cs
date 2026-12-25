@@ -191,7 +191,9 @@ public static class ContentVocabulary
             text = text[(lastDot + 1)..];
 
         var words = text.Replace('_', ' ').Replace('-', ' ').Trim();
-        if (words.Length == 0)
+        // Nothing to read means no name: "***" or an emoji is not something to
+        // show in a list, and the callers each have a fallback that says so.
+        if (!HasSomethingToRead(words))
             return string.Empty;
 
         return char.ToUpperInvariant(words[0]) + words[1..];
