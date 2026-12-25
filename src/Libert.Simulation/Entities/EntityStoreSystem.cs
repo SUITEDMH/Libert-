@@ -197,6 +197,12 @@ public sealed class EntityStoreSystem
                 return Failure("entity.restore_invalid_state",
                     "A captured entity needs a valid id.");
             var id = new EntityId(guid);
+            // An empty id is refused by the store when it is applied, which would
+            // stop the restore in the middle of filling the store: the reading
+            // pass has to refuse it first, so that a refusal leaves nothing behind.
+            if (id.IsEmpty)
+                return Failure("entity.restore_invalid_state",
+                    "A captured entity cannot have an empty id.");
             if (!seenIds.Add(id))
                 return Failure("entity.restore_duplicate_id",
                     $"Entity '{id}' appears twice in the capture.");
