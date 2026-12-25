@@ -7,7 +7,8 @@
       "category": "era",
       "parameters": {
         "interaction_reach_cells": { "value": 2, "min": 0, "max": 10 },
-        "wander_speed_per_second": { "value": 8, "min": 1, "max": 100 }
+        "wander_speed_per_second": { "value": 8, "min": 1, "max": 100 },
+        "lifespan_years": { "value": 40, "min": 1, "max": 200 }
       },
       "references": [
         "prehistoire.item.stone",
@@ -17,7 +18,8 @@
         "prehistoire.appearance.outfit_green",
         "prehistoire.appearance.outfit_yellow",
         "prehistoire.simulation.needs",
-        "prehistoire.simulation.wander"
+        "prehistoire.simulation.wander",
+        "prehistoire.simulation.aging"
       ]
     },
     {
@@ -101,6 +103,12 @@
       "category": "simulation",
       "era": "prehistoire.era.base",
       "parameters": { "system_id": { "value": "ai.wander" } }
+    },
+    {
+      "id": "prehistoire.simulation.aging",
+      "category": "simulation",
+      "era": "prehistoire.era.base",
+      "parameters": { "system_id": { "value": "ai.aging" } }
     }
   ]
 }

@@ -126,6 +126,25 @@ public sealed class HealthSystemTests
     }
 
     [Fact]
+    public void Execute_ARecordedDeath_NeverRecovers()
+    {
+        var store = new EntityStore();
+        // A full, unstressed corpse: without the life-cycle guard the
+        // coupling would raise it from0 back to1 on this very run.
+        var dead = CharacterFactory.Create(store, "Gone",
+            new SimulationInstant(0), health: 0).Value;
+        Assert.True(store.Set(dead, new Needs(0, 100)).IsSuccess);
+        Assert.True(History.Add(store, dead, new SimulationInstant(0),
+            AgingSystem.DeathKind).IsSuccess);
+        var system = new HealthSystem(store);
+
+        var result = system.Execute(default);
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.Equal(0, store.Get<VitalAttributes>(dead).Value.Health);
+    }
+
+    [Fact]
     public void Descriptor_DeclaresTheNeedsSystemAsItsDependency()
     {
         var system = new HealthSystem(new EntityStore());

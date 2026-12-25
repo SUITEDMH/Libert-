@@ -58,6 +58,7 @@ public partial class Main : Control
     private readonly List<string> _eraSystems = [];
     private long _interactionReach;
     private long _wanderSpeed;
+    private int _lifespanYears;
     private string _stoneLabel = "la pierre";
     private Color _stoneColor = new(0.55f, 0.52f, 0.48f, 1f);
     private bool _customizeWasDown;
@@ -210,6 +211,10 @@ public partial class Main : Control
                     case "ai.wander":
                         registered = scheduler.Register(
                             new WanderSystem(_store, randomness));
+                        break;
+                    case "ai.aging":
+                        registered = scheduler.Register(
+                            new AgingSystem(_store, _lifespanYears));
                         break;
                     default:
                         throw new InvalidOperationException(
@@ -364,6 +369,7 @@ public partial class Main : Control
         var era = RequireEntry(EraId);
         _interactionReach = (long)RequireNumber(era, "interaction_reach_cells");
         _wanderSpeed = (long)RequireNumber(era, "wander_speed_per_second");
+        _lifespanYears = (int)RequireNumber(era, "lifespan_years");
 
         var outfitFeature = RequireEntry(OutfitFeatureId);
         _outfitFeature = outfitFeature.Id;
@@ -391,7 +397,8 @@ public partial class Main : Control
 
         Log($"catalogue de contenus : {_catalog.Count} entrées, ère préhistoire"
             + $" (portée {_interactionReach}, errance {_wanderSpeed},"
-            + $" tenues {_outfits.Count}, {_stoneLabel},"
+            + $" longévité {_lifespanYears} ans, tenues {_outfits.Count},"
+            + $" {_stoneLabel},"
             + $" systèmes {string.Join(", ", _eraSystems)})");
     }
 

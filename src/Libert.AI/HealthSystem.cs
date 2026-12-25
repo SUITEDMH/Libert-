@@ -64,6 +64,24 @@ public sealed class HealthSystem : ISimulationSystem
                 return SystemExecutionResult.Failed(needs.Error!);
 
             var current = vitals.Value.Health;
+
+            // A recorded death is final: the needs coupling may not revive
+            // it (the life-cycle rules of AgingSystem own that boundary).
+            var history = History.Entries(_store, id);
+            if (history.IsFailure)
+                return SystemExecutionResult.Failed(history.Error!);
+            if (history.Value.Any(entry => entry.Kind == AgingSystem.DeathKind))
+            {
+                if (current != 0)
+                {
+                    var pinned = _store.Set(id, new VitalAttributes(0));
+                    if (pinned.IsFailure)
+                        return SystemExecutionResult.Failed(pinned.Error!);
+                }
+
+                continue;
+            }
+
             var next = Math.Clamp(
                 stressed
                     ? current - HealthLostPerRun
