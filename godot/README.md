@@ -34,6 +34,15 @@ L'hôte cherche `donnees.json` et `sprites/` dans `assets/characters/CHAR-001` (
 
 Fidélité à l'atelier : les couches d'ombre (`ombre:`) passent sous les couches teintées à l'alpha de l'atelier (0,34). Le contour sombre de l'atelier n'est pas repris : il est obtenu en décalant la planche entière quatre fois, ce qui suppose un canevas. Un contour par shader est une décision séparée.
 
+Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 192 px, douze planches décodées coûtaient environ 127 Mo de mémoire vidéo pour une figure dessinée à 23 px de haut. La réduction se fait par divisions successives, et l'avatar lit la taille de cellule dans l'image chargée plutôt que de la supposer.
+
+## Limites connues
+
+- **Export et Android :** les sprites vivent hors du projet Godot, donc hors de `res://`. Un APK construit aujourd'hui afficherait le carré de remplacement. Il faudra une étape d'export qui copie `donnees.json` et `sprites/` dans le projet, et une lecture par `FileAccess` plutôt que par les chemins du système.
+- **Tenue du catalogue :** la touche `P` change la couleur du cube 3D, mais pas l'avatar 2D, parce que les couches de l'atelier ne portent pas la tenue du catalogue. Le journal le dit explicitement depuis le 2026-12-22.
+- **Sauvegardes :** l'hôte ne restaure pas encore de session. Le jour où il le fera, l'apparence par défaut ne devra pas être réappliquée par-dessus celle restaurée.
+- **Marche sur place :** pousser contre un mur joue le cycle de marche sans avancer. C'est le comportement habituel d'un jeu, mais rien ne l'a décidé explicitement.
+
 ## Architecture
 
 - `Libert.Host.csproj` - SDK `Godot.NET.Sdk/4.8.0`, références **directes** aux bibliothèques du moteur (`../src/…`) : même arbre, mêmes commits.
