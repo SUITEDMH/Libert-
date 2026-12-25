@@ -70,6 +70,16 @@ public sealed class WanderSystem : ISimulationSystem
     {
         var random = _randomness.ForSystem(Descriptor.Id);
 
+        // Read once per tick: the focus is the same for every walker, and the
+        // per-walker read turned one component lookup into one per entity.
+        var focusPoint = Interest.FocusPoint(_store, _focus);
+
+        // Same idea for the hierarchy: asking the store per step allocated an
+        // ancestor set per candidate zone, for every walker, on every step
+        // (ARCH-007 §3.3). A refused hierarchy keeps the old per-step path, so
+        // the behaviour on a broken save is the one it always had.
+        var zoneIndex = ZoneIndex.Read(_store);
+
         foreach (var id in _store.With<Walker>())
         {
             var walker = _store.Get<Walker>(id);
@@ -89,7 +99,8 @@ public sealed class WanderSystem : ISimulationSystem
 
             // Out of the focus area: frozen this run, no step and no new
             // goal, exactly like a zone the player cannot see yet.
-            if (!Interest.IsNear(_store, _focus, position, _radiusCells))
+            if (focusPoint is { } focus
+                && !Interest.IsNear(focus, position, _radiusCells))
                 continue;
 
             var target = walker.Value.Target;
@@ -122,9 +133,21 @@ public sealed class WanderSystem : ISimulationSystem
                 if (walked.IsFailure)
                     return SystemExecutionResult.Failed(walked.Error!);
 
-                var blocked = walked.Value.Position == position
-                    ? Result<bool>.Success(false)
-                    : Zones.IsBlocked(_store, walked.Value.Position);
+                Result<bool> blocked;
+                if (walked.Value.Position == position)
+                {
+                    blocked = Result<bool>.Success(false);
+                }
+                else if (zoneIndex.IsSuccess)
+                {
+                    blocked = Result<bool>.Success(
+                        zoneIndex.Value.IsBlocked(walked.Value.Position));
+                }
+                else
+                {
+                    blocked = Zones.IsBlocked(_store, walked.Value.Position);
+                }
+
                 if (blocked.IsFailure || blocked.Value)
                 {
                     // A step into a collision zone (or an unreadable

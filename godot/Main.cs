@@ -118,6 +118,19 @@ public partial class Main : Control
     private WorldPosition _lastRefusedCell = NoCell;
     private readonly List<string> _log = [];
     private EntityId _campZone;
+
+    // Bounds of the camp zone, read once when the camp is created: the room
+    // used to ask Zones.At for every NPC on every frame, which allocates and
+    // walks every zone in the store just to compare one rectangle.
+    private ZoneBounds _campBounds;
+
+    // Reused between frames: the visible NPC list is rebuilt, not reallocated.
+    private readonly List<WorldPosition> _visibleNpcPositions = [];
+
+    // The status label is text: rebuilding it on every frame allocates a dozen
+    // strings for a value that changes a few times per second.
+    private const int HudRefreshMs = 200;
+    private ulong _hudRefreshedMs;
     private bool _enterWasDown;
     private bool _escapeWasDown;
     private string? _noticeText;
@@ -337,7 +350,8 @@ public partial class Main : Control
             if (!plain.IsSuccess)
                 throw new InvalidOperationException(
                     $"Création de la zone impossible : {plain.Error?.Code} - {plain.Error?.Message}");
-            var camp = Zones.Create(_store, "camp", new ZoneBounds(10, 10, 40, 40), plain.Value);
+            _campBounds = new ZoneBounds(10, 10, 40, 40);
+            var camp = Zones.Create(_store, "camp", _campBounds, plain.Value);
             if (!camp.IsSuccess)
                 throw new InvalidOperationException(
                     $"Création du camp impossible : {camp.Error?.Code} - {camp.Error?.Message}");
@@ -800,10 +814,16 @@ public partial class Main : Control
 
         if (_carried)
         {
-            var synced = _store.Set(_stone,
-                new Location(EffectivePlayerPosition()));
-            if (synced.IsFailure)
-                Log($"suivi refusé : {synced.Error?.Code}");
+            // Written only when it moves: the stone used to be rewritten on
+            // every frame while carried, for the same position.
+            var carried = new Location(EffectivePlayerPosition());
+            if (_store.Get<Location>(_stone) is not { IsSuccess: true } current
+                || current.Value != carried)
+            {
+                var synced = _store.Set(_stone, carried);
+                if (synced.IsFailure)
+                    Log($"suivi refusé : {synced.Error?.Code}");
+            }
         }
 
         var stone = _store.Get<Location>(_stone);
@@ -847,28 +867,31 @@ public partial class Main : Control
         // Only the wanderers standing in the camp belong to the room.
         // Passing every wanderer put green boxes outside the walls, since
         // the plain is far larger than the camp it is shown as.
-        var positions = new List<WorldPosition>(_npcs.Count);
+        // Two rules meet here, and both must hold: the room only shows the
+        // camp (boxes outside the walls were a defect), and only what is
+        // close to the player stays loaded and simulated (ARCH-007).
+        // Both tests are now constant time per NPC: the camp keeps no sub-zone
+        // today, so its rectangle is the deepest zone of anything it contains.
+        var focusPoint = Interest.FocusPoint(_store, _habitant);
+        _visibleNpcPositions.Clear();
         foreach (var (id, _) in _npcs)
         {
             var location = _store.Get<Location>(id);
             if (!location.IsSuccess)
                 continue;
 
-            // Two rules meet here, and both must hold: the room only shows the
-            // camp (boxes outside the walls were a defect), and only what is
-            // close to the player stays loaded and simulated (ARCH-007).
-            var zone = Zones.At(_store, location.Value.Position);
-            if (!zone.IsSuccess || zone.Value != _campZone)
+            var position = location.Value.Position;
+            if (!_campBounds.Contains(position))
                 continue;
 
-            if (!Interest.IsNear(_store, _habitant, location.Value.Position,
-                    _simulationRadius))
+            if (focusPoint is { } focus
+                && !Interest.IsNear(focus, position, _simulationRadius))
                 continue;
 
-            positions.Add(location.Value.Position);
+            _visibleNpcPositions.Add(position);
         }
 
-        _room.SetNpcs(positions);
+        _room.SetNpcs(_visibleNpcPositions);
     }
 
     /// <summary>Logs where the stone is and whether it is carried.</summary>
@@ -1350,6 +1373,10 @@ public partial class Main : Control
             return;
 
         _visibleNpcs = 0;
+
+        // One focus read per frame instead of one per NPC: the player did not
+        // move between two iterations of the same loop.
+        var focusPoint = Interest.FocusPoint(_store, _habitant);
         foreach (var (id, visual) in _npcs)
         {
             var location = _store.Get<Location>(id);
@@ -1361,8 +1388,9 @@ public partial class Main : Control
 
             // On-demand view: only the NPCs around the player keep a
             // square on the map (ARCH-007 §3.3).
-            if (!Interest.IsNear(_store, _habitant,
-                    location.Value.Position, _simulationRadius))
+            if (focusPoint is { } focus
+                && !Interest.IsNear(focus, location.Value.Position,
+                    _simulationRadius))
             {
                 visual.Hide();
                 continue;
@@ -1770,6 +1798,41 @@ public partial class Main : Control
     private static long ClampWorld(long value)
         => value < WorldMin ? WorldMin : value > WorldMax ? WorldMax : value;
 
+    /// <summary>
+    /// The whole status panel as one string: only <see cref="_Process"/> calls
+    /// it, and only every <see cref="HudRefreshMs"/> milliseconds.
+    /// </summary>
+    private string BuildStatusText(string noticeLine)
+    {
+        if (_session is null || _store is null)
+            return string.Empty;
+
+        var needs = _store.Get<Needs>(_habitant);
+        return "Libert - hôte Godot\n"
+            + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "-"}\n"
+            + $"Horloge : {_session.Clock.CurrentInstant.Ticks} ticks"
+            + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
+            + (needs.IsSuccess
+                ? $"Habitant - faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
+                : $"Lecture des besoins impossible : {needs.Error?.Code}")
+            + "\n"
+            + PositionSummary()
+            + $"\n{PlayerLine()}"
+            + $"\nPNJ en errance : {_npcs.Count}"
+                + $" (visibles : {_visibleNpcs})"
+            + $"\n{JobLine()} - {StockLineText()}"
+            + $"\n{ClimateLine()}"
+            + "\nDéplacement : ZQSD / WASD / flèches"
+            + " - P : changer la tenue"
+            + (InteractionHint() is { } interaction
+                ? $" - {interaction}"
+                : string.Empty)
+            + (_room is not null
+                ? " - Échap : sortie 3D"
+                : " - Entrée : salle 3D du camp")
+            + noticeLine;
+    }
+
     private string PositionSummary()
     {
         if (_store is null)
@@ -1861,32 +1924,16 @@ public partial class Main : Control
                     UpdateStoneState();
                     UpdateRoomNpcs();
 
-                    var needs = _store.Get<Needs>(_habitant);
-                    var positionText = PositionSummary();
-                    _status.Text =
-                        "Libert - hôte Godot\n"
-                        + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "-"}\n"
-                        + $"Horloge : {_session.Clock.CurrentInstant.Ticks} ticks"
-                        + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
-                        + (needs.IsSuccess
-                            ? $"Habitant - faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
-                            : $"Lecture des besoins impossible : {needs.Error?.Code}")
-                        + "\n"
-                        + positionText
-                        + $"\n{PlayerLine()}"
-                        + $"\nPNJ en errance : {_npcs.Count}"
-                            + $" (visibles : {_visibleNpcs})"
-                        + $"\n{JobLine()} - {StockLineText()}"
-                        + $"\n{ClimateLine()}"
-                        + "\nDéplacement : ZQSD / WASD / flèches"
-                        + " - P : changer la tenue"
-                        + (InteractionHint() is { } interaction
-                            ? $" - {interaction}"
-                            : string.Empty)
-                        + (_room is not null
-                            ? " - Échap : sortie 3D"
-                            : " - Entrée : salle 3D du camp")
-                        + noticeLine;
+                    // The label is rebuilt a few times per second, not on every
+                    // frame: the text, the needs it reads and the position line
+                    // cost a dozen allocations for a value the eye cannot tell
+                    // apart between two frames.
+                    var nowMs = Time.GetTicksMsec();
+                    if (nowMs - _hudRefreshedMs >= HudRefreshMs)
+                    {
+                        _hudRefreshedMs = nowMs;
+                        _status.Text = BuildStatusText(noticeLine);
+                    }
                 }
                 else
                 {

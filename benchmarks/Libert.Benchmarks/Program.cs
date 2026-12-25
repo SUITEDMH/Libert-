@@ -33,6 +33,7 @@ internal static class Program
         SchedulerBenchmarks();
         ZonesBenchmarks();
         LocomotionBenchmarks();
+        ViewBenchmarks();
     }
 
     private static void StoreBenchmarks()
@@ -200,6 +201,167 @@ internal static class Program
         }
 
         Console.WriteLine();
+    }
+
+    /// <summary>
+    /// What the host does between two frames, engine side (ARCH-007 §3.3):
+    /// deciding who stays on screen, and rebuilding the status lines. Both
+    /// shapes are measured side by side, so the numbers say what the change
+    /// bought instead of assuming it.
+    /// </summary>
+    private static void ViewBenchmarks()
+    {
+        Console.WriteLine("Vue (travail hote par image, N PNJ, par PNJ)");
+        foreach (var count in new[] { 100, 1_000, 10_000 })
+        {
+            var store = BuildCrowd(count, out var focus, out var campBounds,
+                out var ids);
+            AssertReadable(store, focus);
+            var focusPoint = Interest.FocusPoint(store, focus)!.Value;
+
+            Report($"  filtre, foyer relu par PNJ N={count,6}",
+                MedianOf(50, 5, () =>
+                {
+                    var visible = 0;
+                    foreach (var id in ids)
+                    {
+                        var location = store.Get<Location>(id);
+                        if (location.IsFailure)
+                            continue;
+                        if (!Interest.IsNear(store, focus,
+                                location.Value.Position, 12))
+                            continue;
+                        visible++;
+                    }
+
+                    _sink += visible;
+                }), count);
+
+            Report($"  filtre, foyer lu une fois N={count,6}",
+                MedianOf(50, 5, () =>
+                {
+                    var visible = 0;
+                    foreach (var id in ids)
+                    {
+                        var location = store.Get<Location>(id);
+                        if (location.IsFailure)
+                            continue;
+                        if (!Interest.IsNear(focusPoint,
+                                location.Value.Position, 12))
+                            continue;
+                        visible++;
+                    }
+
+                    _sink += visible;
+                }), count);
+
+            Report($"  salle, Zones.At par PNJ   N={count,6}",
+                MedianOf(20, 3, () =>
+                {
+                    var shown = 0;
+                    foreach (var id in ids)
+                    {
+                        var location = store.Get<Location>(id);
+                        if (location.IsFailure)
+                            continue;
+                        var zone = Zones.At(store, location.Value.Position);
+                        if (!zone.IsSuccess || !campBounds.Contains(
+                                location.Value.Position))
+                            continue;
+                        shown++;
+                    }
+
+                    _sink += shown;
+                }), count);
+
+            Report($"  salle, bornes du camp     N={count,6}",
+                MedianOf(50, 5, () =>
+                {
+                    var shown = 0;
+                    foreach (var id in ids)
+                    {
+                        var location = store.Get<Location>(id);
+                        if (location.IsFailure)
+                            continue;
+                        if (!campBounds.Contains(location.Value.Position))
+                            continue;
+                        shown++;
+                    }
+
+                    _sink += shown;
+                }), count);
+        }
+
+        var hudStore = BuildCrowd(1_000, out var hudFocus, out _, out _);
+        AssertReadable(hudStore, hudFocus);
+        Report("  HUD, panneau complet      ",
+            MedianOf(200, 20, () => _sink += HudText(hudStore, hudFocus).Length), 1);
+
+        Console.WriteLine();
+    }
+
+    /// <summary>
+    /// One tile map with a camp inside it and N wanderers spread over the
+    /// whole plain, plus the player standing in the camp: the shape the host
+    /// really walks, not a copy of the code under test.
+    /// </summary>
+    private static EntityStore BuildCrowd(
+        int count, out EntityId focus, out ZoneBounds campBounds,
+        out EntityId[] ids)
+    {
+        var store = new EntityStore();
+        var plain = Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 1_000, 1_000)).Value;
+        campBounds = new ZoneBounds(10, 10, 40, 40);
+        _ = Zones.Create(store, "camp", campBounds, plain);
+
+        focus = store.Create().Value;
+        _ = store.Set(focus, new Location(new WorldPosition(25, 25)));
+
+        ids = new EntityId[count];
+        for (var index = 0; index < count; index++)
+        {
+            var position = new WorldPosition(index % 997, index * 7 % 997);
+            var id = store.Create().Value;
+            _ = store.Set(id, new Location(position));
+            _ = store.Set(id, new Walker(
+                new WorldPosition(0, 0), SpeedPerSecond: 1, CarryUnitTicks: 0));
+            ids[index] = id;
+        }
+
+        return store;
+    }
+
+    private static void AssertReadable(EntityStore store, EntityId focus)
+    {
+        if (store.Get<Location>(focus).IsFailure)
+            throw new InvalidOperationException("focus illisible");
+    }
+
+    /// <summary>Roughly what <c>BuildStatusText</c> costs: the position line
+    /// (a zone lookup) and a handful of interpolations.</summary>
+    private static string HudText(EntityStore store, EntityId focus)
+    {
+        var location = store.Get<Location>(focus);
+        if (location.IsFailure)
+            return "Position inconnue";
+
+        var zone = Zones.At(store, location.Value.Position);
+        var needs = store.Get<Needs>(focus);
+        return "Libert - hôte Godot\n"
+            + $"Tick : 42\n"
+            + $"Horloge : {1_234_567} ticks (vitesse 1×)\n"
+            + (needs.IsSuccess
+                ? $"Habitant - faim {needs.Value.Hunger}/100, énergie {needs.Value.Energy}/100"
+                : "Lecture des besoins impossible")
+            + "\n"
+            + $"Position : ({location.Value.Position.X}, {location.Value.Position.Y})"
+            + (zone.IsSuccess ? $" - zone {zone.Value}" : string.Empty)
+            + "\nJoueur : BOUBA - tenue tunique"
+            + "\nPNJ en errance : 1000 (visibles : 3)"
+            + "\nMétier : cueilleur - Réserve : 12"
+            + "\nSaison : pluies - Météo : clair"
+            + "\nDéplacement : ZQSD / WASD / flèches - P : changer la tenue";
     }
 
     private static void LocomotionBenchmarks()
@@ -376,6 +538,9 @@ internal static class Program
             $"{label}  {medianMicros,10:F2} µs total  " +
             $"{perOperation,10:F3} µs/op");
     }
+
+    /// <summary>Kept so the measured loops are not optimised away.</summary>
+    private static int _sink;
 
     private sealed record BenchComponent(int Value) : IEntityComponent;
 
