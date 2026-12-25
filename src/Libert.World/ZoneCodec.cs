@@ -37,7 +37,8 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
             ["maxX"] = component.Bounds.MaxX,
             ["maxY"] = component.Bounds.MaxY,
             ["parent"] = component.Parent?.Value.ToString("D"),
-            ["blocksMovement"] = component.BlocksMovement
+            ["blocksMovement"] = component.BlocksMovement,
+            ["terrain"] = component.Terrain.ToString()
         }.ToJsonString();
     }
 
@@ -98,8 +99,21 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
             blocksMovement = parsedBlocks;
         }
 
+        // The terrain is optional too: an older save reads as plain ground rather
+        // than failing, like the collision flag before it. A name this build does
+        // not know is refused, because guessing what water is would be worse.
+        var terrain = TerrainKind.Plain;
+        if (obj["terrain"] is { } terrainNode)
+        {
+            if (terrainNode is not JsonValue terrainValue
+                || !terrainValue.TryGetValue<string>(out var terrainText)
+                || !Enum.TryParse<TerrainKind>(terrainText, ignoreCase: true, out terrain)
+                || !Enum.IsDefined(terrain))
+                return Invalid("The zone terrain is not one this build knows.");
+        }
+
         return Result<Zone>.Success(
-            new Zone(name.Trim(), bounds, parent, blocksMovement));
+            new Zone(name.Trim(), bounds, parent, blocksMovement, terrain));
     }
 
     private static bool TryReadLong(

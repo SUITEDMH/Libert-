@@ -1,28 +1,28 @@
 # Où en est le moteur
 
-État relevé sur `main`, au commit de ce document. Les
-chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
+État relevé sur l’arbre fusionné, avant promotion vers `main`. Les chiffres sont
+mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 
 ## 1. Ce qui tourne, module par module
 
 | Module | Taille | Ce qu'il porte |
 |---|---|---|
-| `Libert.Core` | 800 lignes, 19 fichiers | Identifiants de contenu, entités et composants, résultats et erreurs, événements de domaine, temps simulé, contexte de thread principal |
-| `Libert.Simulation` | 3 104 lignes, 40 fichiers | Horloge, boucle, ordonnanceur, sessions (ouverture, arrêt, ticks, sauvegardes), aléatoire reproductible, store d'entités et sa capture |
+| `Libert.Core` | 956 lignes, 21 fichiers | Identifiants de contenu, entités et composants, résultats et erreurs, événements de domaine, temps simulé, contexte de thread principal |
+| `Libert.Simulation` | 3 155 lignes, 40 fichiers | Horloge, boucle, ordonnanceur, sessions (ouverture, arrêt, ticks, sauvegardes), aléatoire reproductible, store d'entités et sa capture |
 | `Libert.AI` | 1 003 lignes, 10 fichiers | Besoins, santé, errance, vieillissement, météo, incidents, intérêt et chargement à la demande |
 | `Libert.Characters` | 2 546 lignes, 41 fichiers | Identité, attributs vitaux, apparence, compétences, personnalité, lignée, familles, histoires de vie, métiers, recherche par nom |
-| `Libert.World` | 800 lignes, 13 fichiers | Positions abstraites, zones hiérarchisées, collisions, recherche par nom |
-| `Libert.Economy` | 313 lignes, 4 fichiers | Stocks et échanges |
+| `Libert.World` | 933 lignes, 15 fichiers | Positions abstraites, zones hiérarchisées avec terrain, collisions, recherche par nom |
+| `Libert.Economy` | 556 lignes, 8 fichiers | Stocks, échanges, gisements à récolter et repousse |
 | `Libert.Content` | 1 373 lignes, 8 fichiers | Document de contenu versionné, catalogue et ses refus, éditeur, brouillon, vocabulaire français |
 | `Libert.Persistence` | 564 lignes, 4 fichiers | SQLite : schéma et migrations, sauvegardes, rétention |
-| `Libert.Composition` | 722 lignes, 5 fichiers | Le lien entre simulation et disque : codecs, payload de capture, écrivain, lecteur, décision de reprise |
-| `godot/` (hôte) | 2 900 lignes, 18 fichiers | Scène, HUD, carte, salle 3D, déplacement, apparence, éditeur de contenu, sauvegardes, reprise, hooks de test |
+| `Libert.Composition` | 718 lignes, 5 fichiers | Le lien entre simulation et disque : codecs, payload de capture, écrivain, lecteur, décision de reprise |
+| `godot/` (hôte) | 6 237 lignes, 24 fichiers | Scène, HUD, carte et gisements, salle 3D, déplacement, apparence et sprites, éditeur de contenu, sauvegardes, reprise, hooks de test |
 | `tools/ContentEditor.Cli` | CLI | `validate`, `list`, `show`, `set-param`, `add-entry`, `remove-entry`, `set-date`, `repair` |
-| `tools/HookCampaign` | outil | lance les sept hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
+| `tools/HookCampaign` | outil | lance les huit hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
 
 ## 2. Ce qui est prouvé, et comment
 
-1045 tests, tous verts en Release et en Debug, répartis ainsi :
+1071 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
@@ -35,7 +35,7 @@ chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -
 | `Libert.Composition.Tests` | 60 |
 | `Libert.AI.Tests` | 49 |
 | `Libert.World.Tests` | 64 |
-| `Libert.Economy.Tests` | 16 |
+| `Libert.Economy.Tests` | 42 |
 | `Libert.HookCampaign.Tests` | 8 |
 
 Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
@@ -57,7 +57,7 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 
 | Sujet | État |
 |---|---|
-| Fichiers au-dessus de 300 lignes | `Main.Bootstrap.cs` 499, `ContentEditorPanel.cs` 474, `SqliteSessionSnapshotStore.cs` 460, `Main.cs` 467, `ContentEditor.cs` 437, `WorkshopAppearance.cs` 385, `ContentEditorPanel.Create.cs` 374, `ContentCatalog.cs` 361, `SessionCapturePayload.cs` 345, `BackgroundTaskProbe.cs` 344. Aucun au-dessus de 500, ce qui reste la règle. |
+| Fichiers au-dessus de 300 lignes | `Main.World.cs` 532 et `Main.Bootstrap.cs` 517 dépassent la limite de 500 ; puis `Main.cs` 491, `ContentEditorPanel.cs` 474, `SqliteSessionSnapshotStore.cs` 460, `ContentEditor.cs` 437, `WorkshopAppearance.cs` 385, `ContentEditorPanel.Create.cs` 374, `ContentCatalog.cs` 361, `SessionCapturePayload.cs` 345, `BackgroundTaskProbe.cs` 344, `Main.SelfTests.cs` 330, `WanderSystem.cs` 320, `EntityStoreSystem.cs` 313 et `WorkshopSpriteSet.cs` 310. La fraction des deux fichiers au-dessus de 500 reste à faire. |
 | La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
 | Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
 | `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
@@ -66,13 +66,47 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 
 ## 5. Où en est la feuille de route
 
-- Phases 0 à 4 : faites.
+- Phases 0 à 4 et 4 bis : faites.
 - Phase 5 : l'éditeur de contenu est fait (bibliothèque, CLI, panneau en jeu) ; les
   sauvegardes ont gagné la cadence, la fermeture et la reprise ; restent les systèmes
   sociaux avancés, les univers supplémentaires, et la restauration partielle par
   zones.
 - Avant la fusion vers `main` : la validation Windows (`build`, `test`, jeu, panneau
   photographié) et la fusion elle-même, que tu valides.
+
+## 5 bis. L'ordre des chantiers, argumenté
+
+Cinq chantiers restent ouverts. L'ordre proposé, avec ce qui le justifie et ce qu'il
+coûte.
+
+**1. Le monde vivant (le moins cher, le plus révélateur).** Tout est là pour que le jeu
+tourne seul : besoins, santé, vieillissement, climat, incidents, métiers, stocks,
+familles, sauvegardes. Personne ne l'a laissé tourner mille ticks. Les défauts qui
+coûtent cher ne se voient pas en dix secondes : une santé qui passe sous zéro, un
+stock qui vide une réserve, une famille qui double à chaque saison, un aléatoire qui
+dérive, une sauvegarde qui grossit sans fin. Coût : un hook de longue course et des
+invariants vérifiés en chemin, pas de contenu neuf. Ce que ça rapporte : la confiance
+que le socle tient, avant d'empiler un monde plus riche dessus.
+
+**2. Le modèle du monde, suite.** Les terrains par zone, les gisements à récolter et
+leur repousse sont en place. Restent les zones multi-échelles et leur décision de
+modèle, puis leur extension du document de contenu. C'est le chantier qui transformera
+le prototype en univers plus vaste, et qui rendra les métiers et l'économie moins
+limités à la préhistoire.
+
+**3. Les systèmes sociaux avancés.** Ils n'ont de sens qu'une fois qu'il y a des
+ressources à se disputer et des lieux à occuper : familles élargies, alliances,
+conflits, autorité. Les poser avant le monde donnerait des règles sans sol.
+
+**4. Un deuxième univers.** Il éprouve le système de contenus sur autre chose que la
+préhistoire, et il est bien plus convaincant quand le monde (2) et les systèmes (3)
+existent : un univers n'est intéressant que s'il a quelque chose à contenir.
+
+**5. La restauration partielle par zones.** Elle attend les régions multi-zones du
+chantier 2 : restaurer par morceau suppose qu'il y ait des morceaux.
+
+Avant tout cela, un point d'arrêt : la fusion vers `main`, quand la validation Windows
+sera passée. Ce n'est pas un chantier, c'est une porte.
 
 ## 6. La chasse aux bugs, première passe
 

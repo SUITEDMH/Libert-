@@ -123,6 +123,11 @@ public partial class Main
                 _resumeTest = true;
                 Log("hook de test : reprise après sauvegarde");
             }
+            else if (argument == "--world-test")
+            {
+                _worldTest = true;
+                Log("hook de test : terrain et gisements");
+            }
             else if (argument == "--new-game")
             {
                 _newGame = true;
@@ -232,6 +237,9 @@ public partial class Main
                         new IncidentSystem(store, randomness, _events,
                             _stormIncidentChance));
                     break;
+                case "world.regrowth":
+                    registered = scheduler.Register(new RegrowthSystem(store));
+                    break;
                 default:
                     throw new InvalidOperationException(
                         $"Système inconnu dans l'ère préhistoire : {systemId}");
@@ -300,12 +308,15 @@ public partial class Main
         // First map: one plain and a camp nested inside it. Zones are
         // engine entities, created through Libert.World, not hard-coded
         // rectangles in the view.
-        var plain = Zones.Create(store, "plaine", new ZoneBounds(WorldMin, WorldMin, WorldMax, WorldMax));
+        var plain = Zones.Create(store, "plaine",
+            new ZoneBounds(WorldMin, WorldMin, WorldMax, WorldMax),
+            terrain: TerrainKind.Plain);
         if (!plain.IsSuccess)
             throw new InvalidOperationException(
                 $"Création de la zone impossible : {plain.Error?.Code} - {plain.Error?.Message}");
         _campBounds = new ZoneBounds(10, 10, 40, 40);
-        var camp = Zones.Create(store, "camp", _campBounds, plain.Value);
+        var camp = Zones.Create(store, "camp", _campBounds, plain.Value,
+            terrain: TerrainKind.Camp);
         if (!camp.IsSuccess)
             throw new InvalidOperationException(
                 $"Création du camp impossible : {camp.Error?.Code} - {camp.Error?.Message}");
@@ -315,7 +326,7 @@ public partial class Main
         // steps into it, neither the player nor the wandering NPCs.
         var water = Zones.Create(store, "eau",
             new ZoneBounds(90, 20, 96, 80), plain.Value,
-            blocksMovement: true);
+            blocksMovement: true, terrain: TerrainKind.Water);
         if (!water.IsSuccess)
             throw new InvalidOperationException(
                 $"Création de la zone d'eau impossible : {water.Error?.Code} - {water.Error?.Message}");
@@ -345,7 +356,7 @@ public partial class Main
         foreach (var (name, bounds) in borders)
         {
             var border = Zones.Create(store, name, bounds, plain.Value,
-                blocksMovement: true);
+                blocksMovement: true, terrain: TerrainKind.Rock);
             if (!border.IsSuccess)
                 throw new InvalidOperationException(
                     $"Création de la bordure impossible ({name}) : "
@@ -379,6 +390,7 @@ public partial class Main
         {
             SpawnNpcs();
             SpawnStone();
+            SpawnBush();
         }
 
         // Zone overlays and NPC squares were added after the player:
@@ -433,6 +445,12 @@ public partial class Main
             _outfits.Add(RequireEntry(reference));
         _outfits.Sort((left, right) => RequireNumber(left, "order")
             .CompareTo(RequireNumber(right, "order")));
+
+        // The bush yields what the era says it yields: the first item of the document
+        // that is not the stone, or nothing if there is none.
+        _fruitId = _catalog!.OfCategory(ContentCategory.Item)
+            .Select(entry => entry.Id)
+            .FirstOrDefault(id => id.Value != StoneId);
 
         var stone = RequireEntry(StoneId);
         _stoneLabel = RequireText(stone, "label");

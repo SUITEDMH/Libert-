@@ -1,0 +1,79 @@
+# La campagne de hooks Godot, sans fenêtre.
+#
+# Séparée de la CI principale et déclenchée à la main, pour une raison honnête : ce
+# fichier n'a jamais pu être exécuté là où il a été écrit. Il télécharge Godot, compile
+# l'hôte, lance les huit hooks par tools/HookCampaign et rend un verdict. Tant qu'il n'a
+# pas tourné une fois au vert, il ne doit pas bloquer les Pull Requests : quand il aura
+# fait ses preuves, ajouter `pull_request:` et `push:` sous `on:` le branchera sur la CI.
+name: Campagne de hooks
+
+on:
+  workflow_dispatch:
+    inputs:
+      godot_version:
+        description: "Version de Godot (mono, linux)"
+        required: false
+        default: "4.8-stable"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hooks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hooks:
+    name: Hooks sans fenêtre
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      GODOT_VERSION: ${{ inputs.godot_version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache de Godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-mono-${{ env.GODOT_VERSION }}
+
+      - name: Télécharger Godot
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot"
+          if [ ! -x "$HOME/godot/Godot_v${GODOT_VERSION}_mono_linux_x86_64/Godot_v${GODOT_VERSION}_mono_linux.x86_64" ]; then
+            name="Godot_v${GODOT_VERSION}_mono_linux_x86_64"
+            url="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${name}.zip"
+            curl -fsSL "$url" -o /tmp/godot.zip
+            unzip -q -o /tmp/godot.zip -d "$HOME/godot"
+          fi
+          godot="$HOME/godot/Godot_v${GODOT_VERSION}_mono_linux_x86_64/Godot_v${GODOT_VERSION}_mono_linux.x86_64"
+          chmod +x "$godot"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          "$godot" --version
+
+      - name: Compiler l'hôte
+        run: |
+          set -euo pipefail
+          # L'éditeur Godot charge l'assembly Debug ; Release reste aussi vérifié.
+          dotnet build godot/Libert.Host.csproj --configuration Debug
+          dotnet build godot/Libert.Host.csproj --configuration Release
+
+      - name: Importer le projet (une fois, sans fenêtre)
+        run: |
+          set -euo pipefail
+          timeout 300 "$GODOT" --headless --path godot --import
+          ls -a godot | head
+
+      - name: Campagne
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/HookCampaign --configuration Release -- \
+            --godot "$GODOT" --project godot

@@ -27,6 +27,9 @@ public sealed class ProcessHookRunner(string executable, string projectPath) : I
         };
 
         // The host reads OS.GetCmdlineUserArgs(), so the hook goes after "--".
+        // Do not add --quit-after: a frame limit can end Godot with code 0 before
+        // the hook reaches its verdict. The campaign timeout kills a hook that
+        // forgets to quit instead.
         foreach (var argument in new[]
                  {
                      "--headless", "--path", projectPath, "--",

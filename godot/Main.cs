@@ -68,6 +68,17 @@ public partial class Main : Control
     private int _lifespanYears;
     private string _stoneLabel = "la pierre";
     private Color _stoneColor = new(0.55f, 0.52f, 0.48f, 1f);
+
+    /// <summary>Units a freshly grown bush carries, and how many are left.</summary>
+    private const int BushUnits = 3;
+
+    private readonly List<EntityId> _bushes = [];
+    private readonly Dictionary<EntityId, ColorRect> _bushVisuals = [];
+
+    /// <summary>The fruit of the document, read once at startup; null when it has none.</summary>
+    private ContentId? _fruitId;
+
+    private ContentId? FruitId => _fruitId;
     private bool _customizeWasDown;
     private bool _appearanceTest;
     private bool _appearanceTestRan;
@@ -207,6 +218,23 @@ public partial class Main : Control
     }
 
     /// <summary>Draws one overlay per zone, deepest last, then the player.</summary>
+    /// <summary>
+    /// What the ground looks like. The terrain decides it now: water reads as water
+    /// even when a river is walkable, because "what is this made of" and "may I walk
+    /// on it" are two different questions.
+    /// </summary>
+    private static Color TerrainColour(Zone zone, int depth)
+        => zone.Terrain switch
+        {
+            TerrainKind.Water => new Color(0.2f, 0.35f, 0.62f, 0.55f),
+            TerrainKind.Forest => new Color(0.18f, 0.42f, 0.22f, 0.55f),
+            TerrainKind.Rock => new Color(0.45f, 0.45f, 0.47f, 0.65f),
+            TerrainKind.Camp => new Color(0.52f, 0.45f, 0.32f, 0.6f),
+            _ => depth == 0
+                ? new Color(0.25f, 0.35f, 0.45f, 0.35f)
+                : new Color(0.45f, 0.55f, 0.35f, 0.55f)
+        };
+
     private void DrawMap()
     {
         if (_store is null)
@@ -228,11 +256,7 @@ public partial class Main : Control
                 Size = new Vector2(
                     (bounds.MaxX - bounds.MinX + 1) * PixelsPerUnit,
                     (bounds.MaxY - bounds.MinY + 1) * PixelsPerUnit),
-                Color = zone.Value.BlocksMovement
-                    ? new Color(0.2f, 0.35f, 0.62f, 0.55f)
-                    : depth == 0
-                        ? new Color(0.25f, 0.35f, 0.45f, 0.35f)
-                        : new Color(0.45f, 0.55f, 0.35f, 0.55f),
+                Color = TerrainColour(zone.Value, depth),
                 MouseFilter = MouseFilterEnum.Ignore
             };
             _overlays.Add(overlay);
