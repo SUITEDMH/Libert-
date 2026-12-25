@@ -315,12 +315,17 @@ public partial class Main
         {
             _testEntered = true;
             TryEnterRoom();
+            _hooks.Check(_room is not null, "la salle 3D doit s'ouvrir au tick demandé");
+            Log($"transition : entrée tentée au tick {tick}, salle ouverte = {_room is not null}");
         }
 
         if (_testExitAtTick is { } exitAt && !_testExited && tick >= exitAt)
         {
             _testExited = true;
             ExitRoom();
+            _hooks.Check(_room is null, "la salle doit se fermer au tick demandé");
+            Log($"transition : {_hooks.Summary()}");
+            GetTree().Quit(_hooks.Passed ? 0 : 1);
         }
 
         // --activity-test: walk the whole loop through the same methods the
@@ -342,6 +347,15 @@ public partial class Main
             else
                 TryInteract();
             _activityStep++;
+
+            // The sequence is: pick up, enter the room, drop, pick up again. Each
+            // step is checked for the carrying state it must leave behind.
+            var expectedCarried = _activityStep is 1 or 4;
+            _hooks.Check(_carried == expectedCarried,
+                $"activité étape {_activityStep} : portée = {_carried},"
+                + $" attendu {expectedCarried}");
+            if (_activityStep == 4)
+                Log($"activité : {_hooks.Summary()}");
             DumpStone($"activité étape {_activityStep}");
         }
 

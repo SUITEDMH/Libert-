@@ -139,6 +139,7 @@ public partial class Main
             var staged = _contentPanel.StageValue(
                 "prehistoire.era.base", "wander_speed_per_second", "9");
             Log($"éditeur : valeur9 épinglée = {staged}");
+            _hooks.Check(staged, "la valeur doit être épinglée dans le panneau");
         }
 
         if (_editorTest && _frameCount == 60
@@ -154,6 +155,10 @@ public partial class Main
             var onDisk = File.Exists(copy)
                 && File.ReadAllText(copy).Contains("\"value\": 9");
             Log($"éditeur : valeur9 sur le disque = {onDisk}");
+            _hooks.Check(saved.IsSuccess, "l'enregistrement doit passer les règles");
+            _hooks.Check(onDisk, "la valeur 9 doit être sur le disque après écriture");
+            Log($"éditeur : {_hooks.Summary()}");
+            GetTree().Quit(_hooks.Passed ? 0 : 1);
         }
     }
 }

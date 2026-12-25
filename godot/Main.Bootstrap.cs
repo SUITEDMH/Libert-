@@ -165,7 +165,11 @@ public partial class Main
         _events = new DomainEventDispatcher();
         _eventSubscriptions.Add(_events.Subscribe<CharacterBorn>(
             "host.log", 0,
-            born => Log($"naissance : {born.Name}")));
+                born =>
+                {
+                    Log($"naissance : {born.Name}");
+                    _heardBirth = true;
+                }));
         _eventSubscriptions.Add(_events.Subscribe<CharacterDied>(
             "host.log", 0,
             died => Log($"décès : {died.Name} à {died.AgeYears} ans")));

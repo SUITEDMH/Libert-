@@ -27,11 +27,34 @@ public partial class Main
     /// follow the same component.</summary>
     private void RunAppearanceTest()
     {
+        var before = FeaturesLine();
         DumpFeatures("avant");
         CycleOutfit();
         CycleOutfit();
+        var after = FeaturesLine();
         DumpFeatures("après deux changements");
+
+        _hooks.Check(before.Length > 0 && after.Length > 0,
+            "la tenue du joueur doit avoir des caractéristiques lisibles");
+        _hooks.Check(before != after,
+            "deux changements de tenue doivent changer les caractéristiques");
+
         TryEnterRoom();
+        _hooks.Check(_room is not null, "la salle 3D doit s'ouvrir depuis le camp");
+        Log($"apparence : {_hooks.Summary()}");
+        GetTree().Quit(_hooks.Passed ? 0 : 1);
+    }
+
+    /// <summary>The appearance features as one comparable line, for the hook above.</summary>
+    private string FeaturesLine()
+    {
+        if (_store is null)
+            return string.Empty;
+        var features = Appearances.FeaturesOf(_store, _habitant);
+        if (features.IsFailure)
+            return string.Empty;
+        return string.Join(", ",
+            features.Value.Select(feature => $"{feature.Feature.Value}={feature.Value}"));
     }
     /// <summary>Logs every recorded appearance feature of the player.</summary>
     private void DumpFeatures(string moment)
@@ -79,6 +102,8 @@ public partial class Main
                 var stocked = Stocks.Add(_store, _habitant, fruit, 3);
                 Log($"économie : métier cueilleur assigné = {assigned},"
                     + $" stock fruit à3 = {stocked.IsSuccess}");
+                _hooks.Check(assigned, "le métier cueilleur doit être assigné");
+                _hooks.Check(stocked.IsSuccess, "le stock doit accepter trois fruits");
                 break;
             }
             case 3:
@@ -95,11 +120,14 @@ public partial class Main
                 var theirs = Stocks.Quantity(_store, npc, fruit).Value;
                 Log($"économie : échange accepté = {given.IsSuccess},"
                     + $" joueur {mine}, pnj {theirs}");
+                _hooks.Check(given.IsSuccess, "l'échange d'un fruit doit être accepté");
+                _hooks.Check(mine == 2 && theirs == 1,
+                    $"après l'échange, joueur 2 et pnj 1 (vu {mine} et {theirs})");
                 break;
             }
             case 4:
-                Log("économie : preuves terminées");
-                GetTree().Quit();
+                Log($"économie : {_hooks.Summary()}");
+                GetTree().Quit(_hooks.Passed ? 0 : 1);
                 break;
         }
     }
@@ -126,11 +154,14 @@ public partial class Main
                     events: _events,
                     sessionId: _session?.Id ?? SessionId.New());
                 Log($"événements : naissance déclarée = {born.IsSuccess}");
+                _hooks.Check(born.IsSuccess, "la naissance doit être enregistrée");
                 break;
             }
             case 3:
-                Log("événements : preuves terminées");
-                GetTree().Quit();
+                _hooks.Check(_heardBirth,
+                    "l'abonné du journal doit avoir entendu la naissance");
+                Log($"événements : {_hooks.Summary()}");
+                GetTree().Quit(_hooks.Passed ? 0 : 1);
                 break;
         }
     }
@@ -285,5 +316,10 @@ public partial class Main
 
         Log($"test sprites : {WorkshopSpriteSet.Rows} directions et"
             + $" {WorkshopSpriteSet.Columns} colonnes parcourues sans erreur");
+        _hooks.Check(_avatar.LayerCount > 0, "l'avatar doit avoir au moins une couche");
+        _hooks.Check(_sprites is not null, "le jeu de sprites doit être chargé");
+        _hooks.Check(WorkshopSpriteSet.Rows > 0 && WorkshopSpriteSet.Columns > 0,
+            "le jeu de sprites doit annoncer ses directions et ses colonnes");
+        Log($"sprites : {_hooks.Summary()}");
     }
 }

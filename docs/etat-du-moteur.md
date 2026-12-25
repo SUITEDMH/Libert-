@@ -129,5 +129,7 @@ Quatrième passe faite sur les hooks de test et la sortie de la salle 3D :
    exactement la même chose qu'un hook qui marche. `HookReport` (dans `Libert.Core`,
    testé) transforme chaque attente en oui ou non, et `--collision-test` comme
    `--resume-test` sortent maintenant avec le code 0 ou 1 selon le résultat. Les
-   autres hooks écrivent encore sans vérifier : c'est le prochain chantier, et c'est
-   écrit dans la liste de vérification.
+   autres hooks ont été passés au même rapport dans la passe suivante : transition,
+   apparence, économie, événements, éditeur, activité et sprites rendent maintenant un
+   verdict, et un échec fait sortir le processus en 1. Seul `--task-test` écrit encore
+   son verdict dans le journal, parce que sa sonde n'expose pas de résultat.
