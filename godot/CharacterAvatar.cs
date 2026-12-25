@@ -25,20 +25,17 @@ namespace Libert.Host;
 /// </summary>
 public sealed class CharacterAvatar
 {
-    /// <summary>Size of one cell of the sheet, in pixels.</summary>
-    public const int CellSize = WorkshopSpriteSet.CellSize;
-
     /// <summary>Eight walk frames, in columns 1 to 8.</summary>
     public const int WalkFrameCount = WorkshopSpriteSet.Columns - 1;
 
     // The figure inside a cell is not the whole cell: the workshop shows it
-    // through the window (24, 21, 144, 162), so its centre is at (96, 102).
-    // The avatar is anchored there rather than on the feet: with the world
-    // border two units thick, a centred figure stays inside the drawn map
-    // instead of poking above the top wall.
-    private const float FigureCenterX = 96f;
-    private const float FigureCenterY = 102f;
-    private const float FigureHeightCells = 162f;
+    // through the window (24, 21, 144, 162) of a 192 pixel cell. Everything
+    // below is a ratio of the real cell size, read from the texture, so a
+    // workshop that exports another cell size still lands on the same spot
+    // instead of shifting the figure or slicing the wrong region.
+    private const float FigureCenterXRatio = 96f / WorkshopSpriteSet.CellSize;
+    private const float FigureCenterYRatio = 102f / WorkshopSpriteSet.CellSize;
+    private const float FigureHeightRatio = 162f / WorkshopSpriteSet.CellSize;
     private const float ShadowAlpha = 0.34f;
     private const float TargetHeightPixels = 23f;
     private const double WalkFramesPerSecond = 8d;
@@ -47,18 +44,20 @@ public sealed class CharacterAvatar
     private const string ShadowPrefix = "ombre:";
 
     private readonly List<AtlasTexture> _regions;
+    private readonly int _cellSize;
     private int _direction;
     private int _column;
 
     private CharacterAvatar(Control root, List<AtlasTexture> regions,
-        string body, int layerCount, int shadowCount)
+        string body, int cellSize, int layerCount, int shadowCount)
     {
         Root = root;
         _regions = regions;
         Body = body;
+        _cellSize = cellSize;
         LayerCount = layerCount;
         ShadowCount = shadowCount;
-        var scale = TargetHeightPixels / FigureHeightCells;
+        var scale = TargetHeightPixels / (cellSize * FigureHeightRatio);
         Root.Scale = new Vector2(scale, scale);
     }
 
@@ -93,38 +92,56 @@ public sealed class CharacterAvatar
         if (!sprites.HasBody(body) || layers.Count == 0)
             return null;
 
+        // Resolve every texture first: the cell size is read from the image
+        // itself, so nothing is placed until the sheet shape is known.
+        var shadows = new List<Texture2D>();
+        foreach (var (name, _) in layers)
+        {
+            var shadow = sprites.Texture(body, ShadowPrefix + name);
+            if (shadow is not null)
+                shadows.Add(shadow);
+        }
+
+        var composed = new List<(Texture2D Texture, Color Tint)>();
+        foreach (var (name, color) in layers)
+        {
+            var texture = sprites.Texture(body, name);
+            if (texture is not null)
+                composed.Add((texture, ParseHexColor(color)));
+        }
+
+        if (composed.Count == 0)
+            return null;
+
+        var cellSize = CellSizeOf(composed[0].Texture);
         var root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         var regions = new List<AtlasTexture>();
 
         // Pass one: every shadow layer, in the workshop order, before any
         // tinted layer. Shadows are drawn untinted and translucent.
-        var shadows = 0;
-        foreach (var (name, _) in layers)
-        {
-            var shadow = sprites.Texture(body, ShadowPrefix + name);
-            if (shadow is null)
-                continue;
-            AddLayer(root, regions, shadow, new Color(1f, 1f, 1f, ShadowAlpha));
-            shadows++;
-        }
+        foreach (var shadow in shadows)
+            AddLayer(root, regions, shadow,
+                new Color(1f, 1f, 1f, ShadowAlpha), cellSize);
 
-        // Pass two: the composed layers themselves, tinted by the color the
-        // engine holds. A layer whose file is missing is skipped, so a body
-        // without a beard simply draws no beard.
-        var drawn = 0;
-        foreach (var (name, color) in layers)
-        {
-            var texture = sprites.Texture(body, name);
-            if (texture is null)
-                continue;
-            AddLayer(root, regions, texture, ParseHexColor(color));
-            drawn++;
-        }
+        // Pass two: the composed layers, tinted by the color the engine
+        // holds. A layer whose file is missing is skipped, so a body without
+        // a beard simply draws no beard.
+        foreach (var (texture, tint) in composed)
+            AddLayer(root, regions, texture, tint, cellSize);
 
-        if (drawn == 0)
-            return null;
+        return new CharacterAvatar(root, regions, body, cellSize,
+            composed.Count, shadows.Count);
+    }
 
-        return new CharacterAvatar(root, regions, body, drawn, shadows);
+    /// <summary>
+    /// Cell size of a sheet: one ninth of its width, since the workshop
+    /// always exports nine columns. A degenerate width falls back to the
+    /// documented 192 so a broken image cannot produce an empty region.
+    /// </summary>
+    private static int CellSizeOf(Texture2D texture)
+    {
+        var cell = texture.GetWidth() / WorkshopSpriteSet.Columns;
+        return cell > 0 ? cell : WorkshopSpriteSet.CellSize;
     }
 
     /// <summary>
@@ -141,7 +158,7 @@ public sealed class CharacterAvatar
         _direction = row;
         _column = col;
         var region = new Rect2(
-            col * CellSize, row * CellSize, CellSize, CellSize);
+            col * _cellSize, row * _cellSize, _cellSize, _cellSize);
         foreach (var atlas in _regions)
             atlas.Region = region;
     }
@@ -165,7 +182,9 @@ public sealed class CharacterAvatar
     /// <summary>Centres the figure on a point of the 2D map.</summary>
     public void PlaceAt(Vector2 mapPoint)
         => Root.Position = mapPoint
-            - new Vector2(FigureCenterX, FigureCenterY) * Root.Scale;
+            - new Vector2(
+                _cellSize * FigureCenterXRatio,
+                _cellSize * FigureCenterYRatio) * Root.Scale;
 
     /// <summary>
     /// Maps a movement step to the workshop row order. World X grows east
@@ -220,18 +239,18 @@ public sealed class CharacterAvatar
     };
 
     private static void AddLayer(Control root, List<AtlasTexture> regions,
-        Texture2D texture, Color modulate)
+        Texture2D texture, Color modulate, int cellSize)
     {
         var atlas = new AtlasTexture
         {
             Atlas = texture,
-            Region = new Rect2(0f, 0f, CellSize, CellSize)
+            Region = new Rect2(0f, 0f, cellSize, cellSize)
         };
         var rect = new TextureRect
         {
             Texture = atlas,
             Position = Vector2.Zero,
-            Size = new Vector2(CellSize, CellSize),
+            Size = new Vector2(cellSize, cellSize),
             Modulate = modulate,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,

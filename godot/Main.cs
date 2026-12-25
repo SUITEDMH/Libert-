@@ -48,6 +48,9 @@ public partial class Main : Control
     // personnalisation partagée 2D/3D): one engine component, two views.
     // Every constant below comes from the shipped prehistoric document
     // once LoadContentCatalog has accepted it (phase 4).
+    /// <summary>Only the content version this host knows how to read.</summary>
+    private const int AppearanceDocumentVersion = 1;
+
     private const string PlayerName = "habitant";
     private const string EraId = "prehistoire.era.base";
     private const string OutfitFeatureId = "prehistoire.appearance.outfit";
@@ -93,6 +96,11 @@ public partial class Main : Control
     private CharacterAvatar? _avatar;
     private int _direction = 4;
     private double _walkSeconds;
+
+    // Last cell whose step was refused, so a key held against a wall writes
+    // one journal line instead of one per frame.
+    private static readonly WorldPosition NoCell = new(long.MinValue, long.MinValue);
+    private WorldPosition _lastRefusedCell = NoCell;
     private readonly List<string> _log = [];
     private EntityId _campZone;
     private bool _enterWasDown;
@@ -335,6 +343,7 @@ public partial class Main : Control
             ShowPlayer();
             ApplyPlayerAppearance();
             LoadWorkshopAppearance();
+            KeepStatusOnTop();
             Log($"personnage {PlayerName} : identité, tenue {OutfitLabel(CurrentOutfitIndex())} et vues 2D/3D prêtes");
 
             Log($"session {_session.Id} initialisée - tick 0");
@@ -1151,7 +1160,7 @@ public partial class Main : Control
         var state = ReadWorkshopState("res://content/appearance-default.json");
         if (state is null)
         {
-            Log("état d'apparence illisible : carré de secours");
+            Log("apparence par défaut inutilisable : carré de secours");
             return;
         }
 
@@ -1168,29 +1177,53 @@ public partial class Main : Control
 
     /// <summary>
     /// Text of the workshop state inside a versioned content document, or
-    /// null when the document is absent or malformed. The document wraps
-    /// its state under "state" so that "version" and "date" stay beside it,
-    /// like every other content file of the project.
+    /// null with a reason in the journal. The document wraps its state under
+    /// "state" so that "version" and "date" stay beside it, like every other
+    /// content file of the project, and an unknown version is refused rather
+    /// than guessed (ARCH-001 section 11).
     /// </summary>
-    private static string? ReadWorkshopState(string path)
+    private string? ReadWorkshopState(string path)
     {
         using var file = Godot.FileAccess.Open(
             path, Godot.FileAccess.ModeFlags.Read);
         if (file is null)
+        {
+            Log($"contenu absent : {path}");
             return null;
+        }
 
         var text = file.GetAsText();
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(text);
             var root = document.RootElement;
-            if (root.ValueKind == System.Text.Json.JsonValueKind.Object
-                && root.TryGetProperty("state", out var state))
-                return state.GetRawText();
-            return null;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                Log($"contenu qui n'est pas un objet : {path}");
+                return null;
+            }
+
+            if (!root.TryGetProperty("version", out var version)
+                || version.ValueKind != System.Text.Json.JsonValueKind.Number
+                || !version.TryGetInt32(out var number)
+                || number != AppearanceDocumentVersion)
+            {
+                Log($"version de contenu inconnue (attendu {AppearanceDocumentVersion}) : {path}");
+                return null;
+            }
+
+            if (!root.TryGetProperty("state", out var state)
+                || state.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                Log($"contenu sans état d'atelier : {path}");
+                return null;
+            }
+
+            return state.GetRawText();
         }
         catch (System.Text.Json.JsonException)
         {
+            Log($"contenu illisible : {path}");
             return null;
         }
     }
@@ -1253,9 +1286,17 @@ public partial class Main : Control
             return;
         }
 
-        var body = age is "nouveau_ne" or "quatre_pattes"
-            ? age
-            : $"{lineage}-{sex}-{age}";
+        // A body key is either a baby age stage on its own, or lineage, sex
+        // and age stage together. Anything else would build a key such as
+        // "-homme-adulte" that no manifest entry carries.
+        var isBaby = age is "nouveau_ne" or "quatre_pattes";
+        if (!isBaby && (lineage is null || sex is null))
+        {
+            Log("apparence sans lignée ou sans sexe : carré de secours");
+            return;
+        }
+
+        var body = isBaby ? age : $"{lineage}-{sex}-{age}";
         var avatar = CharacterAvatar.Build(sprites, body, layers);
         if (avatar is null)
         {
@@ -1275,6 +1316,17 @@ public partial class Main : Control
         UpdatePlayerVisual();
         Log($"CHAR-001 : corps {body}, {avatar.LayerCount} couches"
             + $", {avatar.ShadowCount} ombres, sprites dans {sprites.SpriteRoot}");
+    }
+
+    /// <summary>
+    /// The status label belongs above the map. The scene declares it before
+    /// the host adds the zone overlays, the NPC squares and the avatar, so
+    /// without this the semi-transparent overlays paint over the text.
+    /// </summary>
+    private void KeepStatusOnTop()
+    {
+        if (_status is not null && _status.GetParent() == this)
+            MoveChild(_status, GetChildCount() - 1);
     }
 
     /// <summary>Shows the inhabitant in the 2D views: the avatar when the
@@ -1351,7 +1403,7 @@ public partial class Main : Control
         if (blocked.IsFailure || blocked.Value)
         {
             SetNotice("Impossible d'y entrer.");
-            Log($"déplacement refusé : collision sur ({next.X}, {next.Y})");
+            LogRefusal(next, "déplacement refusé : collision sur");
             return false;
         }
 
@@ -1361,18 +1413,33 @@ public partial class Main : Control
             if (stone.IsSuccess && stone.Value.Position == next)
             {
                 SetNotice("La pierre bloque le passage.");
-                Log($"déplacement refusé : obstacle sur ({next.X}, {next.Y})");
+                LogRefusal(next, "déplacement refusé : obstacle sur");
                 return false;
             }
         }
 
         if (_store.Set(_habitant, new Location(next)).IsSuccess)
         {
+            _lastRefusedCell = NoCell;
             UpdatePlayerVisual();
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Records one refusal line per refused cell, not one per frame. Holding
+    /// a key against a wall used to write sixty lines a second, and every
+    /// line rewrites the whole journal file, so the cost grew with the log.
+    /// </summary>
+    private void LogRefusal(WorldPosition cell, string reason)
+    {
+        if (_lastRefusedCell == cell)
+            return;
+
+        _lastRefusedCell = cell;
+        Log($"{reason} ({cell.X}, {cell.Y})");
     }
 
     private void UpdatePlayerVisual()
@@ -1548,11 +1615,18 @@ public partial class Main : Control
         _taskProbe?.Dispose();
     }
 
+    // The journal is rewritten in full on every line, so it stays bounded:
+    // a later session step that logs a lot would otherwise turn each write
+    // into a copy of everything logged since the start.
+    private const int MaxLogEntries = 400;
+
     private void Log(string line)
     {
         var entry = $"{DateTimeOffset.Now:O} {line}";
         GD.Print($"[Libert] {line}");
         _log.Add(entry);
+        if (_log.Count > MaxLogEntries)
+            _log.RemoveRange(0, _log.Count - MaxLogEntries);
         try
         {
             using var file = Godot.FileAccess.Open(
