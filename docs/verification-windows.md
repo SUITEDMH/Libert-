@@ -76,7 +76,18 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 
 Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
-## 5. La preuve automatique de la reprise## 5. La preuve automatique de la reprise
+## 4 quater. La campagne dans la CI (facultatif, déclenchement manuel)
+
+- [ ] depuis l'onglet Actions, lancer le workflow « Campagne de hooks » à la main
+- [ ] il télécharge Godot, compile l'hôte, et lance les sept hooks sans fenêtre
+- [ ] s'il est vert une première fois, on peut le brancher sur les Pull Requests en
+      ajoutant `pull_request:` sous `on:` dans `.github/workflows/godot-hooks.yml`
+
+Il est en déclenchement manuel parce qu'il n'a jamais pu être exécuté là où il a été
+écrit : le brancher sur la CI avant de l'avoir vu vert une fois bloquerait des Pull
+Requests pour un fichier non éprouvé.
+
+## 5. La preuve automatique de la reprise
 
 - [ ] lancer avec `--resume-test`
 - [ ] le journal affiche `reprise-test : avant, <nom> en (x, y), faim ..., énergie ...`
