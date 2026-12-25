@@ -59,7 +59,9 @@ public partial class Main
         if (testStore is null)
             return;
 
-        var written = await new SqliteSessionCaptureWriter(testStore, gameVersion: "resume-test")
+        var written = await new SqliteSessionCaptureWriter(
+            testStore, gameVersion: "resume-test",
+            contentVersions: _catalog?.DefinitionVersions)
             .WriteAsync(captured.Value, CancellationToken.None);
         if (written.IsFailure)
         {

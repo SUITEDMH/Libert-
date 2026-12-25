@@ -83,3 +83,17 @@ inconnus, les versions invalides et les localisations invalides. L’éditeur
 conserve les métadonnées lors d’un remplacement de champs de jeu et permet de
 les modifier ou de les retirer explicitement avec `SetMetadata`. La validation
 d’une source et d’un texte reste une responsabilité humaine de l’auteur du contenu.
+
+### Versions de contenus dans les sauvegardes
+
+Le payload d’une capture peut porter `contentVersions`, un tableau d’entrées
+`{ "id": "...", "version": 1 }`. L’hôte remplit ce tableau avec
+`ContentCatalog.DefinitionVersions` : la version de `metadata` lorsque celle-ci
+existe, sinon la version du document. Les versions sont positives et les identifiants
+ne peuvent pas être dupliqués.
+
+À la reprise, `SessionResume` refuse un désaccord entre les versions enregistrées et
+le catalogue courant avec `composition.content_version_mismatch`. Une capture legacy
+sans `contentVersions` reste lisible pour ne pas casser les sauvegardes existantes ;
+l’hôte le signale dans le journal comme une sauvegarde legacy. Les graines aléatoires
+et les versions de contrats des systèmes restent portées séparément par le payload.

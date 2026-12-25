@@ -81,6 +81,18 @@ public sealed record SessionCapturePayload(
                 }
                 : null
         };
+
+        if (capture.ContentVersions is { } contentVersions)
+        {
+            document["contentVersions"] = new JsonArray(contentVersions
+                .OrderBy(pair => pair.Key.Value, StringComparer.Ordinal)
+                .Select(pair => (JsonNode?)new JsonObject
+                {
+                    ["id"] = pair.Key.Value,
+                    ["version"] = pair.Value
+                }).ToArray());
+        }
+
         return document.ToJsonString();
     }
 
@@ -104,8 +116,16 @@ public sealed record SessionCapturePayload(
                 "pendingDurationTicks", "pendingFractionalTicks", "systems",
                 "randomness"
             };
+            var contentVersionsSeen = false;
             foreach (var property in document.RootElement.EnumerateObject())
             {
+                if (property.Name == "contentVersions")
+                {
+                    if (contentVersionsSeen)
+                        return Failure("Capture payload field 'contentVersions' appears twice.");
+                    contentVersionsSeen = true;
+                    continue;
+                }
                 if (!expectedFields.Remove(property.Name))
                     return Failure($"Unknown capture payload field '{property.Name}'.");
             }
@@ -114,6 +134,35 @@ public sealed record SessionCapturePayload(
                 return Failure($"Capture payload is missing field '{expectedFields.First()}'.");
 
             var root = document.RootElement;
+            ImmutableDictionary<ContentId, int>? contentVersions = null;
+            if (root.TryGetProperty("contentVersions", out var versionsElement))
+            {
+                if (versionsElement.ValueKind != JsonValueKind.Array)
+                    return Failure("Capture payload field 'contentVersions' must be an array.");
+
+                var versions = ImmutableDictionary.CreateBuilder<ContentId, int>();
+                foreach (var element in versionsElement.EnumerateArray())
+                {
+                    if (element.ValueKind != JsonValueKind.Object)
+                        return Failure("Each content version must be a JSON object.");
+
+                    var fields = new HashSet<string> { "id", "version" };
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        if (!fields.Remove(property.Name))
+                            return Failure($"Unknown content version field '{property.Name}'.");
+                    }
+                    if (fields.Count > 0)
+                        return Failure($"Content version is missing '{fields.First()}'.");
+
+                    if (!ContentId.TryParse(GetString(element, "id"), out var contentId))
+                        return Failure("A content version has an invalid content ID.");
+                    var version = element.GetProperty("version").GetInt32();
+                    if (version <= 0 || !versions.TryAdd(contentId, version))
+                        return Failure("Content versions must be positive and unique.");
+                }
+                contentVersions = versions.ToImmutable();
+            }
             if (!Guid.TryParseExact(GetString(root, "sessionId"), "D", out var sessionId))
                 return Failure("Capture payload has an invalid session ID.");
             if (!TryParseEnum(root, "kind", out SnapshotKind kind))
@@ -272,7 +321,8 @@ public sealed record SessionCapturePayload(
                 pendingFractionalTicks)
             {
                 Systems = systems.ToImmutable(),
-                Randomness = randomness
+                Randomness = randomness,
+                ContentVersions = contentVersions
             });
         }
         catch (Exception exception) when (

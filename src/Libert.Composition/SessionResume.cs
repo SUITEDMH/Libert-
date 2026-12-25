@@ -42,8 +42,21 @@ public sealed record ResumeDecision(
 /// </remarks>
 public static class SessionResume
 {
+    public static ValueTask<ResumeDecision> DecideAsync(
+        SqliteSessionSnapshotStore store,
+        CancellationToken cancellationToken = default)
+        => DecideAsync(store, expectedContentVersions: null,
+            cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// Reads the saves and, when expected versions are supplied, refuses a capture
+    /// whose declared content versions differ from the current catalog. A legacy
+    /// capture without the optional field remains readable; the host can report
+    /// that limitation explicitly.
+    /// </summary>
     public static async ValueTask<ResumeDecision> DecideAsync(
         SqliteSessionSnapshotStore store,
+        IReadOnlyDictionary<ContentId, int>? expectedContentVersions,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -69,7 +82,8 @@ public static class SessionResume
         if (capture.IsFailure)
             return Refused(capture.Error, newest);
 
-        var checkedCapture = Check(capture.Value);
+        var checkedCapture = Check(capture.Value)
+            ?? CheckContentVersions(capture.Value, expectedContentVersions);
         return checkedCapture is null
             ? new ResumeDecision(ResumeOutcome.Resumable, capture.Value, newest, null)
             : Refused(checkedCapture, newest);
@@ -93,6 +107,25 @@ public static class SessionResume
             return new Error("session.invalid_capture",
                 $"A capture taken in state '{capture.State}' cannot be resumed.",
                 ErrorSeverity.Error);
+
+        return null;
+    }
+
+    private static Error? CheckContentVersions(
+        SessionCapture capture,
+        IReadOnlyDictionary<ContentId, int>? expected)
+    {
+        if (expected is null || capture.ContentVersions is not { } actual)
+            return null;
+
+        if (actual.Count != expected.Count || actual.Any(pair =>
+            !expected.TryGetValue(pair.Key, out var version) || version != pair.Value))
+        {
+            return new Error(
+                "composition.content_version_mismatch",
+                "The save and the current content catalog declare different versions.",
+                ErrorSeverity.Error);
+        }
 
         return null;
     }

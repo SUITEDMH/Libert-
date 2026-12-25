@@ -60,7 +60,9 @@ public partial class Main
         }
 
         _saves = store;
-        _writer = new SqliteSessionCaptureWriter(store, gameVersion: SaveGameVersion);
+        _writer = new SqliteSessionCaptureWriter(
+            store, gameVersion: SaveGameVersion,
+            contentVersions: _catalog?.DefinitionVersions);
 
         var existing = await store.ListAsync();
         Log(existing.IsSuccess
@@ -78,7 +80,13 @@ public partial class Main
         if (_saves is null)
             return;
 
-        _resume = await SessionResume.DecideAsync(_saves);
+        _resume = await SessionResume.DecideAsync(
+            _saves, _catalog?.DefinitionVersions);
+        if (_resume.Outcome == ResumeOutcome.Resumable
+            && _resume.Capture?.ContentVersions is null && _catalog is not null)
+        {
+            Log("reprise : versions de contenus absentes (sauvegarde legacy)");
+        }
         switch (_resume.Outcome)
         {
             case ResumeOutcome.Fresh:

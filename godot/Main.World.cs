@@ -52,8 +52,9 @@ public partial class Main
 
         if (_catalog is null)
             throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        var stoneDefinition = ContentId.Parse(StoneId);
         var created = _store.Create(
-            ContentId.Parse(StoneId), _catalog.Version);
+            stoneDefinition, _catalog.DefinitionVersions[stoneDefinition]);
         if (!created.IsSuccess)
             throw new InvalidOperationException(
                 $"Création de la pierre impossible : {created.Error?.Code} - {created.Error?.Message}");
@@ -87,7 +88,7 @@ public partial class Main
         }
 
 
-        var created = store.Create(fruit, _catalog.Version);
+        var created = store.Create(fruit, _catalog.DefinitionVersions[fruit]);
         if (!created.IsSuccess)
             throw new InvalidOperationException(
                 $"Création du buisson impossible : {created.Error?.Code}");

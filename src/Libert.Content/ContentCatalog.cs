@@ -48,6 +48,16 @@ public sealed class ContentCatalog
 
     public int Count => _order.Length;
 
+    /// <summary>
+    /// Definition versions to stamp on runtime entities and saves. A declared
+    /// metadata version wins; legacy entries use the document version, which is
+    /// already the version stored on their runtime entities.
+    /// </summary>
+    public ImmutableDictionary<ContentId, int> DefinitionVersions
+        => _entries.ToImmutableDictionary(
+            pair => pair.Key,
+            pair => pair.Value.Metadata?.Version ?? Version);
+
     /// <summary>Validates a JSON document and builds the catalog.</summary>
     public static Result<ContentCatalog> Load(string json)
     {
