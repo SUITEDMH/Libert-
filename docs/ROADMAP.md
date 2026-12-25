@@ -53,7 +53,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 
 ## Phase 5 — Extension et outillage
 
-- [ ] Éditeur de contenu interne.
+- [x] Éditeur de contenu interne (fait le 2026-12-24) : bibliothèque ContentEditor (ouvre uniquement un document que le catalogue accepte, upsert et suppression d'entrée, paramètre écrit dans son objet en gardant les bornes, sauvegarde qui revalide TOUTES les règles du catalogue avant d'écrire : un refus ne touche jamais le fichier) + CLI tools/ContentEditor.Cli (validate, list, show, set-param, add-entry, remove-entry, codes de sortie0/1 scriptables) ; preuves : borne respectée, retrait d'une entrée référencée refusé, fichier inchangé sur refus ;7 tests,699/699 ; l'interface Godot viendra par-dessus cette bibliothèque
 - [ ] Systèmes sociaux, politiques et économiques avancés.
 - [ ] Univers et époques supplémentaires.
 - [x] Chargement à la demande : socle de simulation (fait le 2026-12-24, ARCH-007 §3.3) : service Interest (distance de Chebyshev autour d'un focus, ouverture totale sans focus lisible, rayon négatif = la seule case du focus), l'errance gèle les marcheurs hors du rayon (ni pas ni nouvelle cible), le hôte n'affiche plus les PNJ loin du joueur (statut « visibles : N », cubes3D de la salle filtrés aussi), rayon lu dans l'ère simulation_radius_cells (12) et journalisé au démarrage ; la restauration partielle par zones, le chargement et le déchargement des zones selon la position restent à faire avec les régions multi-zones, et le gel ou la simulation des zones éloignées reste la question de gameplay tranchée alors
