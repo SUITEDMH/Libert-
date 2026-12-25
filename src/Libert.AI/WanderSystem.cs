@@ -35,12 +35,25 @@ public sealed class WanderSystem : ISimulationSystem
     private readonly EntityStore _store;
     private readonly SimulationRandomness _randomness;
 
-    public WanderSystem(EntityStore store, SimulationRandomness randomness)
+    private readonly EntityId? _focus;
+    private readonly long _radiusCells;
+
+    /// <summary>
+    /// With a focus and a radius, walkers outside the area freeze: they
+    /// are neither moved nor re-targeted until the focus comes back
+    /// (ARCH-007 §3.3). The defaults simulate everyone, which keeps the
+    /// rule explicit for tests and small fixtures.
+    /// </summary>
+    public WanderSystem(
+        EntityStore store, SimulationRandomness randomness,
+        EntityId? focus = null, long radiusCells = long.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(randomness);
         _store = store;
         _randomness = randomness;
+        _focus = focus;
+        _radiusCells = radiusCells;
     }
 
     public SystemDescriptor Descriptor { get; } = new(
@@ -73,6 +86,12 @@ public sealed class WanderSystem : ISimulationSystem
                     : location.Error!);
 
             var position = location.Value.Position;
+
+            // Out of the focus area: frozen this run, no step and no new
+            // goal, exactly like a zone the player cannot see yet.
+            if (!Interest.IsNear(_store, _focus, position, _radiusCells))
+                continue;
+
             var target = walker.Value.Target;
             var speed = walker.Value.SpeedPerSecond;
             var carry = walker.Value.CarryUnitTicks;

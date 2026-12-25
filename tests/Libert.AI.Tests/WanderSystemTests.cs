@@ -255,3 +255,75 @@ public sealed class WanderSystemTests
         => new(SessionId.New(), tick, new SimulationInstant(tick * deltaTicks),
             new SimulationDuration(deltaTicks));
 }
+
+/// <summary>
+/// On-demand simulation (ARCH-007 §3.3): a walker outside the focus
+/// area freezes, one on the border still walks.
+/// </summary>
+public sealed class WanderFocusTests
+{
+    [Fact]
+    public void Execute_AWalkerOutsideTheFocusArea_IsFrozen()
+    {
+        var store = new EntityStore();
+        Assert.True(Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 100, 100)).IsSuccess);
+        var focus = store.Create().Value;
+        Assert.True(store.Set(focus,
+            new Location(new WorldPosition(0, 0))).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(
+            new WorldPosition(50, 50))).IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(60, 60), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(5),
+            focus, radiusCells: 10);
+
+        for (var tick = 0; tick < 4; tick++)
+        {
+            Assert.Equal(SystemExecutionStatus.Completed,
+                system.Execute(Step(tick: tick)).Status);
+            var position = store.Get<Location>(id).Value.Position;
+            Assert.Equal(new WorldPosition(50, 50), position);
+        }
+    }
+
+    [Fact]
+    public void Execute_AWalkerOnTheFocusBorder_StillWalks()
+    {
+        var store = new EntityStore();
+        Assert.True(Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 100, 100)).IsSuccess);
+        var focus = store.Create().Value;
+        Assert.True(store.Set(focus,
+            new Location(new WorldPosition(0, 0))).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(
+            new WorldPosition(10, 0))).IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(30, 0), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(5),
+            focus, radiusCells: 10);
+
+        Assert.Equal(SystemExecutionStatus.Completed,
+            system.Execute(Step(tick: 0)).Status);
+        var position = store.Get<Location>(id).Value.Position;
+        Assert.NotEqual(new WorldPosition(10, 0), position);
+    }
+
+    private static SimulationStepContext Step(int tick)
+        => new(Libert.Core.Identity.SessionId.New(), tick,
+            new Libert.Core.Time.SimulationInstant(
+                (long)tick * TimeSpan.TicksPerSecond),
+            new Libert.Core.Time.SimulationDuration(
+                TimeSpan.TicksPerSecond));
+
+    private static SimulationRandomness StartedRandomness(ulong seed)
+    {
+        var randomness = new SimulationRandomness(seed);
+        randomness.StartSession();
+        return randomness;
+    }
+}

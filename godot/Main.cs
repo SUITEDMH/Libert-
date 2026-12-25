@@ -86,6 +86,8 @@ public partial class Main : Control
     private EntityId _climate;
     private int _daysPerSeason = 3;
     private double _stormIncidentChance = 0.5;
+    private long _simulationRadius = 12;
+    private int _visibleNpcs;
     private bool _eventsTest;
     private long _eventsLastTick = -1;
     private int _activityStep;
@@ -265,7 +267,8 @@ public partial class Main : Control
                         break;
                     case "ai.wander":
                         registered = scheduler.Register(
-                            new WanderSystem(_store, randomness));
+                            new WanderSystem(_store, randomness,
+                                _habitant, _simulationRadius));
                         break;
                     case "ai.aging":
                         registered = scheduler.Register(
@@ -438,6 +441,8 @@ public partial class Main : Control
         _daysPerSeason = (int)RequireNumber(era, "days_per_season");
         _stormIncidentChance = (double)RequireNumber(era,
             "storm_incident_chance");
+        _simulationRadius = (long)RequireNumber(era,
+            "simulation_radius_cells");
 
         var outfitFeature = RequireEntry(OutfitFeatureId);
         _outfitFeature = outfitFeature.Id;
@@ -469,6 +474,8 @@ public partial class Main : Control
             + $" saisons {_daysPerSeason} j, tenues {_outfits.Count},"
             + $" {_stoneLabel},"
             + $" systèmes {string.Join(", ", _eraSystems)})");
+        Log($"portée de simulation : {_simulationRadius} cases"
+            + " autour du joueur");
     }
 
     private ContentEntry RequireEntry(string rawId)
@@ -784,7 +791,8 @@ public partial class Main : Control
         foreach (var (id, _) in _npcs)
         {
             var location = _store.Get<Location>(id);
-            if (location.IsSuccess)
+            if (location.IsSuccess && Interest.IsNear(_store, _habitant,
+                    location.Value.Position, _simulationRadius))
                 positions.Add(location.Value.Position);
         }
 
@@ -1269,12 +1277,27 @@ public partial class Main : Control
         if (_store is null)
             return;
 
+        _visibleNpcs = 0;
         foreach (var (id, visual) in _npcs)
         {
             var location = _store.Get<Location>(id);
             if (!location.IsSuccess)
+            {
+                visual.Hide();
                 continue;
+            }
 
+            // On-demand view: only the NPCs around the player keep a
+            // square on the map (ARCH-007 §3.3).
+            if (!Interest.IsNear(_store, _habitant,
+                    location.Value.Position, _simulationRadius))
+            {
+                visual.Hide();
+                continue;
+            }
+
+            visual.Show();
+            _visibleNpcs++;
             visual.Position = MapOrigin + new Vector2(
                     location.Value.Position.X * PixelsPerUnit,
                     location.Value.Position.Y * PixelsPerUnit)
@@ -1490,6 +1513,7 @@ public partial class Main : Control
                         + positionText
                         + $"\n{PlayerLine()}"
                         + $"\nPNJ en errance : {_npcs.Count}"
+                            + $" (visibles : {_visibleNpcs})"
                         + $"\n{JobLine()} - {StockLineText()}"
                         + $"\n{ClimateLine()}"
                         + "\nDéplacement : ZQSD / WASD / flèches"
