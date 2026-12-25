@@ -121,6 +121,11 @@ public partial class Main
                 _resumeTest = true;
                 Log("hook de test : reprise après sauvegarde");
             }
+            else if (argument == "--world-test")
+            {
+                _worldTest = true;
+                Log("hook de test : terrain et gisements");
+            }
             else if (argument == "--new-game")
             {
                 _newGame = true;
@@ -240,6 +245,9 @@ public partial class Main
                     registered = scheduler.Register(
                         new IncidentSystem(store, randomness, _events,
                             _stormIncidentChance));
+                    break;
+                case "world.regrowth":
+                    registered = scheduler.Register(new RegrowthSystem(store));
                     break;
                 default:
                     throw new InvalidOperationException(

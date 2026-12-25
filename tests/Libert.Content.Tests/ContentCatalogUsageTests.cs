@@ -39,7 +39,7 @@ public sealed class ContentCatalogUsageTests
 
         var users = catalog.UsedBy(era);
 
-        Assert.Equal(15, users.Length);
+        Assert.Equal(16, users.Length);
         Assert.All(users, entry => Assert.Equal(era, entry.Era));
     }
 

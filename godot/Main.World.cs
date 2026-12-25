@@ -92,19 +92,34 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Création du buisson impossible : {created.Error?.Code}");
 
-        _bush = created.Value;
-        var position = new WorldPosition(35, 12);
-        if (!store.Set(_bush, new Location(position)).IsSuccess
-            || !store.Set(_bush, new ResourceNode(fruit, BushUnits)).IsSuccess)
-            throw new InvalidOperationException("Équipement du buisson impossible");
+        // Three nodes, not one: two in the camp and one out on the plain, so the
+        // ground has more than a single thing to find.
+        var spots = new (long X, long Y, int Units)[]
+        {
+            (35, 12, BushUnits), (16, 33, BushUnits), (70, 45, BushUnits)
+        };
+        foreach (var (x, y, units) in spots)
+        {
+            var node = store.Create(fruit, _catalog.Version);
+            if (!node.IsSuccess)
+                throw new InvalidOperationException(
+                    $"Création d'un buisson impossible : {node.Error?.Code}");
 
-        AddBushVisual(position);
-        Log($"buisson posé à ({position.X}, {position.Y}) : {BushUnits} fruits");
+            var position = new WorldPosition(x, y);
+            if (!store.Set(node.Value, new Location(position)).IsSuccess
+                || !store.Set(node.Value,
+                    new ResourceNode(fruit, units, BushUnits)).IsSuccess)
+                throw new InvalidOperationException("Équipement d'un buisson impossible");
+
+            _bushes.Add(node.Value);
+            AddBushVisual(node.Value, position);
+            Log($"buisson posé à ({x}, {y}) : {units} fruits, capacité {BushUnits}");
+        }
     }
 
-    private void AddBushVisual(WorldPosition position)
+    private void AddBushVisual(EntityId id, WorldPosition position)
     {
-        _bushVisual = new ColorRect
+        var visual = new ColorRect
         {
             Size = new Vector2(12, 12),
             Color = new Color(0.35f, 0.6f, 0.25f, 1f),
@@ -113,7 +128,35 @@ public partial class Main
                 + new Vector2(position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
                 - new Vector2(6, 6)
         };
-        AddChild(_bushVisual);
+        AddChild(visual);
+        _bushVisuals[id] = visual;
+    }
+
+    /// <summary>The closest node a hand can reach, or null when the ground is empty there.</summary>
+    private EntityId? NearestNode()
+    {
+        if (_store is null)
+            return null;
+
+        var position = EffectivePlayerPosition();
+        EntityId? best = null;
+        var bestDistance = long.MaxValue;
+        foreach (var id in _store.With<ResourceNode>())
+        {
+            var location = _store.Get<Location>(id);
+            if (location.IsFailure || !IsWithinReach(position, location.Value.Position))
+                continue;
+            var distance = Math.Max(
+                Math.Abs(position.X - location.Value.Position.X),
+                Math.Abs(position.Y - location.Value.Position.Y));
+            if (distance < bestDistance)
+            {
+                best = id;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -122,14 +165,10 @@ public partial class Main
     /// </summary>
     private bool TryHarvest()
     {
-        if (_store is null || _bush == default)
+        if (_store is null || NearestNode() is not { } handler)
             return false;
 
-        var position = EffectivePlayerPosition();
-        var bush = _store.Get<Location>(_bush);
-        if (bush.IsFailure || !IsWithinReach(position, bush.Value.Position))
-            return false;
-
+        var _bush = handler;
         var gathered = Harvesting.Take(_store, _habitant, _bush);
         if (gathered.IsFailure)
         {
@@ -146,11 +185,11 @@ public partial class Main
             ? "Buisson vide : il disparaît."
             : $"Récolté. Il reste {left} sur le buisson.");
 
-        if (left == 0 && _bushVisual is not null)
+        if (left == 0)
         {
-            _bushVisual.QueueFree();
-            _bushVisual = null;
-            _bush = default;
+            if (_bushVisuals.Remove(_bush, out var visual))
+                visual.QueueFree();
+            _bushes.Remove(_bush);
         }
 
         return true;
@@ -467,5 +506,10 @@ public partial class Main
         // to the host's own subscriber.
         if (_eventsTest)
             RunEventsTest(tick);
+
+        // --world-test: the terrain of each zone, a node gathered dry, and a node
+        // left alone that fills up again.
+        if (_worldTest)
+            RunWorldTest(tick);
     }
 }

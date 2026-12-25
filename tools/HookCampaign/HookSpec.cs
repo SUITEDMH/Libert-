@@ -22,6 +22,9 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
             "une naissance est enregistree et l'abonne du journal l'entend"),
         new("editor", "--editor-test",
             "une valeur epinglee, enregistree, se retrouve sur le disque"),
+        new("world", "--world-test",
+            "le terrain de chaque zone, un gisement vide qui quitte le sol, et un gisement "
+            + "laisse qui repousse"),
         new("resume", "--resume-test",
             "personnage, besoins, camp, horloge, tick et PNJ identiques apres restauration")
     ];

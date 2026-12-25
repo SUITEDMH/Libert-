@@ -91,11 +91,8 @@ public partial class Main
             if (location.IsFailure)
                 continue;
 
-            if (_bush == default)
-            {
-                _bush = id;
-                AddBushVisual(location.Value.Position);
-            }
+            _bushes.Add(id);
+            AddBushVisual(id, location.Value.Position);
 
             Log($"reprise : buisson retrouvé en ({location.Value.Position.X},"
                 + $" {location.Value.Position.Y}) avec"

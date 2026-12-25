@@ -26,7 +26,8 @@ public sealed class ResourceNodeCodec : IComponentCodec<ResourceNode>
         return new JsonObject
         {
             ["item"] = component.Item.Value,
-            ["quantity"] = component.Quantity
+            ["quantity"] = component.Quantity,
+            ["capacity"] = component.FullCapacity
         }.ToJsonString();
     }
 
@@ -56,7 +57,21 @@ public sealed class ResourceNodeCodec : IComponentCodec<ResourceNode>
             return Invalid(
                 $"A resource node holds between 1 and {ResourceNode.MaxQuantity}.");
 
-        return Result<ResourceNode>.Success(new ResourceNode(item, quantity));
+        // The capacity is optional: a node saved before it existed can hold what it
+        // carries and no more, instead of failing to load.
+        var capacity = quantity;
+        if (obj["capacity"] is { } capacityNode)
+        {
+            if (capacityNode is not JsonValue capacityValue
+                || !capacityValue.TryGetValue<int>(out capacity)
+                || capacity is <= 0 or > ResourceNode.MaxQuantity
+                || capacity < quantity)
+                return Invalid(
+                    "A resource node capacity is between what it holds and "
+                    + $"{ResourceNode.MaxQuantity}.");
+        }
+
+        return Result<ResourceNode>.Success(new ResourceNode(item, quantity, capacity));
     }
 
     private static Result<ResourceNode> Invalid(string message)

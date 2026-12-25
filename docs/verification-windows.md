@@ -59,6 +59,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--economy-test` | métier assigné, stock de trois fruits, échange accepté, quantités 2 et 1 après l'échange | code 0 ou 1 |
 | `--events-test` | la naissance est enregistrée, et l'abonné du journal l'a entendue | code 0 ou 1 |
 | `--editor-test` | la valeur est épinglée, l'enregistrement passe les règles, la valeur est sur le disque | code 0 ou 1 |
+| `--world-test` | le terrain de chaque zone, un gisement vidé qui quitte le sol, un gisement laissé qui repousse | code 0 ou 1 |
 | `--resume-test` | personnage, besoins, camp, horloge, tick et PNJ identiques après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | reporté au code de sortie commun |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
@@ -67,9 +68,9 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
 - [ ] elle lance la collision, la transition, l'apparence, l'économie, les événements,
-      l'éditeur et la reprise, un par un, en mode sans fenêtre
+      l'éditeur, le monde et la reprise, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 7 hook(s), tous verts`
+      `campagne : 8 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide

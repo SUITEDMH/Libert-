@@ -72,8 +72,8 @@ public partial class Main : Control
     /// <summary>Units a freshly grown bush carries, and how many are left.</summary>
     private const int BushUnits = 3;
 
-    private EntityId _bush;
-    private ColorRect? _bushVisual;
+    private readonly List<EntityId> _bushes = [];
+    private readonly Dictionary<EntityId, ColorRect> _bushVisuals = [];
 
     /// <summary>The fruit of the document, read once at startup; null when it has none.</summary>
     private ContentId? _fruitId;
