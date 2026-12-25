@@ -32,7 +32,10 @@ public sealed class SessionCaptureContractTests
 
     private static async Task<Result> RestoreIntoAFreshSessionAsync(SessionCapture capture)
     {
-        var target = new TestWorld(seed: 5ul);
+        // The target is empty but carries the capture's identity: without the
+        // same id, the session mismatch answers first and the fact would only
+        // ever prove that check instead of the one it names.
+        var target = new TestWorld(seed: 5ul, id: capture.SessionId);
         return await target.Session.InitializeRestoredAsync(capture);
     }
 
@@ -44,8 +47,10 @@ public sealed class SessionCaptureContractTests
         var source = await SavedWorldAsync(41ul);
         var capture = source.Writer.Last!;
 
-        var refused = await RestoreIntoAFreshSessionAsync(
-            capture with { SessionId = SessionId.New() });
+        // A target with its own identity, so the capture belongs to somebody
+        // else: this is the one fact where the ids must differ.
+        var target = new TestWorld(seed: 5ul);
+        var refused = await target.Session.InitializeRestoredAsync(capture);
 
         Assert.True(refused.IsFailure);
         Assert.Equal("session.capture_mismatch", refused.Error!.Code);

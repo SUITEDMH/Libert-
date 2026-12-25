@@ -30,13 +30,14 @@ internal sealed class TestWorld
     public SimulationScheduler Scheduler { get; }
     public RecordingWriter Writer { get; }
 
-    public TestWorld(ulong? seed = null, EntityStore? store = null)
+    public TestWorld(
+        ulong? seed = null, EntityStore? store = null, SessionId? id = null)
     {
         _store = store ?? new EntityStore();
         Writer = new RecordingWriter();
         Scheduler = new SimulationScheduler();
         RegisterSystems(Scheduler, _store, seed ?? 1ul);
-        _session = NewSession(seed ?? 1ul, SessionId.New());
+        _session = NewSession(seed ?? 1ul, id ?? SessionId.New());
     }
 
     public async Task InitializeAsync()

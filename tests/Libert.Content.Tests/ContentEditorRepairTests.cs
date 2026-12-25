@@ -62,8 +62,8 @@ public sealed class ContentEditorRepairTests
 
         Assert.True(opened.IsSuccess);
         Assert.True(opened.Value.IsRepair);
-        Assert.Equal(1, opened.Value.Problems.Length);
-        Assert.Equal("content.out_of_range", opened.Value.Problems[0].Code);
+        var problem = Assert.Single(opened.Value.Problems);
+        Assert.Equal("content.out_of_range", problem.Code);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public sealed class ContentEditorRepairTests
             "la fixture doit etre refusee par le catalogue");
 
         var opened = ContentEditor.LoadForRepair(broken).Value;
-        Assert.Equal(1, opened.Problems.Length);
+        Assert.Single(opened.Problems);
 
         Assert.True(opened.RemoveEntry("prehistoire.job.repair").IsSuccess);
         Assert.True(opened.Save(target).IsSuccess,
