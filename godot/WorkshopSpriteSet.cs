@@ -121,11 +121,19 @@ public sealed class WorkshopSpriteSet
             var path = ResolveFile(relative);
             if (path is not null)
             {
+                // In Godot 4.8 the from-buffer decoder is an instance
+                // method that fills the image and reports through Error;
+                // older documentation shows it as a static factory. Filling
+                // a fresh Image is the shape this SDK binds.
                 try
                 {
-                    var image = Image.LoadWebpFromBuffer(File.ReadAllBytes(path));
-                    if (image is not null && !image.IsEmpty())
+                    var image = new Image();
+                    var error = image.LoadWebpFromBuffer(File.ReadAllBytes(path));
+                    if (error == Error.Ok && !image.IsEmpty())
                         texture = ImageTexture.CreateFromImage(image);
+                    else if (error != Error.Ok)
+                        GD.PushWarning(
+                            $"[Libert] CHAR-001 : sprite illisible {path} ({error})");
                 }
                 catch (Exception exception)
                 {
