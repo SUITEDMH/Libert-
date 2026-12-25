@@ -31,6 +31,7 @@ public partial class Main
             LoadContentCatalog();
             BuildStore();
             BuildEventLog();
+            await OpenSavesAsync();
             await BuildSessionAsync();
             CreateInhabitant();
             BuildWorldZones();
@@ -105,6 +106,11 @@ public partial class Main
             {
                 _editorTest = true;
                 Log("hook de test : éditeur de contenu");
+            }
+            else if (argument == "--no-saves")
+            {
+                _noSaves = true;
+                Log("hook de test : sauvegardes désactivées");
             }
             else if (argument == "--editor-shot")
             {
@@ -224,7 +230,7 @@ public partial class Main
         }
 
         _session = new SessionCoordinator(SessionId.New(), scheduler,
-            randomness: randomness);
+            randomness: randomness, saveOptions: SaveOptions());
         Log("initialisation de la session…");
         var initialized = await _session.InitializeAsync();
         if (!initialized.IsSuccess)
