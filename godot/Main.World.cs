@@ -361,4 +361,19 @@ public partial class Main
         if (_eventsTest)
             RunEventsTest(tick);
     }
+
+    /// <summary>Creates the climate only for a new world.</summary>
+    private void CreateInitialClimate()
+    {
+        var store = RequireStore();
+        var climate = store.Create();
+        if (!climate.IsSuccess)
+            throw new InvalidOperationException(
+                $"Création du climat impossible : {climate.Error?.Code}");
+        _climate = climate.Value;
+        if (!store.Set(_climate,
+                new Climate(Season.Spring, WeatherKind.Clear)).IsSuccess)
+            throw new InvalidOperationException("Initialisation du climat impossible");
+        Log($"saison initiale : {SeasonLabel(Season.Spring)}");
+    }
 }

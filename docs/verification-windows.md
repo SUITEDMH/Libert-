@@ -1,14 +1,14 @@
 # Vérification sous Windows
 
-À faire une fois sur la branche `feature/char001-sprites-committed`, dans l'ordre. Ce
+À faire une fois sur `main`, après fusion de la branche de reprise, dans l'ordre. Ce
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
 ## 1. Récupérer et compiler
 
-- [ ] `git pull` sur `feature/char001-sprites-committed`
+- [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (992 tests au dernier passage)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (1037 tests au dernier passage)
 - [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi
 
 ## 2. Le jeu démarre et sauvegarde
@@ -24,6 +24,7 @@ chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 - [ ] l'avis `Partie reprise, sauvegarde du ...` s'affiche puis s'efface
 - [ ] le statut affiche `Origine : partie reprise`
 - [ ] le personnage est **là où tu l'avais laissé**, avec les mêmes besoins
+- [ ] l'apparence et la tenue sont celles de la sauvegarde, pas celles du défaut
 - [ ] les PNJ errent, la pierre est là où tu l'avais laissée
 - [ ] bouger : le personnage répond, la colline et le camp se comportent comme avant
 
@@ -55,6 +56,8 @@ chantier de la chasse.
 - [ ] lancer avec `--resume-test`
 - [ ] le journal affiche `reprise-test : avant, <nom> en (x, y), faim ..., énergie ...`
 - [ ] puis `reprise-test : après, ...` avec **exactement la même ligne**
+- [ ] les lignes `reprise-test : apparence avant, ...` et `reprise-test : apparence après, ...`
+      sont identiques
 - [ ] puis `reprise-test : RÉUSSI, <nombre de vérifications>`
 - [ ] le processus sort avec le code 0, ou 1 et le journal dit laquelle a cédé
 - [ ] en cas d'échec, la ligne `reprise-test : ÉCHEC, ...` dit laquelle des

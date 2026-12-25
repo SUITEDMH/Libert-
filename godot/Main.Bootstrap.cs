@@ -32,7 +32,9 @@ public partial class Main
             BuildStore();
             await OpenSavesAsync();
             await DecideResumeAsync();
-            BuildEventLog(createClimate: RestorableCapture() is null);
+            BuildEventLog();
+            if (RestorableCapture() is null)
+                CreateInitialClimate();
             await BuildSessionAsync();
             if (!_restored)
             {
@@ -138,7 +140,7 @@ public partial class Main
             }
         }
     }
-    /// <summary>The log subscriptions and the climate entity the world starts with.</summary>
+    /// <summary>Subscribes the host log to the domain events.</summary>
     /// <summary>
     /// The store, once the startup has built it. Each step asks for it instead of
     /// reading the field, so the compiler sees what the order of the calls
@@ -159,9 +161,8 @@ public partial class Main
     /// <summary>The store every other piece is built on.</summary>
     private void BuildStore() => _store = new EntityStore();
 
-    private void BuildEventLog(bool createClimate)
+    private void BuildEventLog()
     {
-        var store = RequireStore();
         _events = new DomainEventDispatcher();
         _eventSubscriptions.Add(_events.Subscribe<CharacterBorn>(
             "host.log", 0,
@@ -182,19 +183,6 @@ public partial class Main
                     + $" {struck.Magnitude} points");
                 SetNotice("Une tempête vous frappe !");
             }));
-
-        if (createClimate)
-        {
-            var climate = store.Create();
-            if (!climate.IsSuccess)
-                throw new InvalidOperationException(
-                    $"Création du climat impossible : {climate.Error?.Code}");
-            _climate = climate.Value;
-            if (!store.Set(_climate,
-                    new Climate(Season.Spring, WeatherKind.Clear)).IsSuccess)
-                throw new InvalidOperationException("Initialisation du climat impossible");
-            Log($"saison initiale : {SeasonLabel(Season.Spring)}");
-        }
     }
     /// <summary>The scheduler, the systems the era declares, and the session they run in.</summary>
     /// <summary>
@@ -399,7 +387,10 @@ public partial class Main
 
         ShowPlayer();
         ApplyPlayerAppearance();
-        LoadWorkshopAppearance();
+        if (_restored)
+            BuildAvatar();
+        else
+            LoadWorkshopAppearance();
         KeepStatusOnTop();
         if (_spriteTest)
             RunSpriteTest();

@@ -40,7 +40,7 @@ Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 1
 
 - **Export et Android :** les sprites vivent hors du projet Godot, donc hors de `res://`. Un APK construit aujourd'hui afficherait le carré de remplacement. Il faudra une étape d'export qui copie `donnees.json` et `sprites/` dans le projet, et une lecture par `FileAccess` plutôt que par les chemins du système.
 - **Tenue du catalogue :** la touche `P` change la couleur du cube 3D, mais pas l'avatar 2D, parce que les couches de l'atelier ne portent pas la tenue du catalogue. Le journal le dit explicitement depuis le 2026-12-22.
-- **Sauvegardes :** l'hôte ne restaure pas encore de session. Le jour où il le fera, deux règles s'appliquent. L'apparence par défaut ne devra pas être réappliquée par-dessus celle restaurée. Et le magasin d'entités doit être vide avant la restauration : `EntityStoreSystem.RestoreState` refuse un magasin déjà peuplé (`entity.restore_invalid_state`), donc le personnage du joueur ne doit pas être créé avant le chargement de la partie.
+- **Sauvegardes :** au démarrage, la dernière sauvegarde lisible est restaurée dans un magasin vide. Le climat n'est créé que pour une partie neuve et l'avatar restauré lit les caractéristiques de la sauvegarde, sans réappliquer l'apparence par défaut. `--new-game` ignore la sauvegarde et `--no-saves` désactive la sauvegarde.
 - **Codecs :** la liste des codecs vient de `SessionCodecs.Build()` (`Libert.Composition`), pas de l'hôte. Un module qui ajoute un composant ajoute son codec là, sinon la première sauvegarde après l'apparition de ce composant est refusée pour toute la session.
 - **Marche sur place :** pousser contre un mur joue le cycle de marche sans avancer. C'est le comportement habituel d'un jeu, mais rien ne l'a décidé explicitement.
 
@@ -57,10 +57,10 @@ Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 1
 
 ```bash
 dotnet build godot/Libert.Host.csproj -c Debug
-godot --headless --path godot --quit-after 300
+godot --headless --path godot --quit-after 300 -- --no-saves
 ```
 
-Sortie attendue : `[Libert] session … initialisée - tick 0` puis `premier tick exécuté`.
+Sortie attendue avec `--no-saves` : `[Libert] session … initialisée - tick 0` puis `premier tick exécuté`.
 
 `--sprite-test` vérifie l'habillage sans écran : le manifeste est lu, l'avatar est construit depuis l'apparence du moteur, puis les huit directions et les neuf colonnes de la planche sont parcourues. Le journal doit afficher le corps, le nombre de couches et d'ombres, et la racine des sprites :
 

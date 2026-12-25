@@ -16,8 +16,8 @@ namespace Libert.Host;
 /// <summary>
 /// The resume hook: save the running session, then open a second session on the
 /// capture, on a fresh store, with the same composition. What is compared is what
-/// the player would notice: where the character stands, what it needs, and when the
-/// world was.
+/// the player would notice: where the character stands, what it needs, its appearance,
+/// and when the world was.
 /// </summary>
 /// <remarks>
 /// The second session uses a brand new store, because a restore refuses to fill a
@@ -41,7 +41,9 @@ public partial class Main
         var session = RequireSession();
 
         var before = Describe(store, _habitant);
+        var appearanceBefore = DescribeAppearance(store, _habitant);
         Log($"reprise-test : avant, {before}");
+        Log($"reprise-test : apparence avant, {appearanceBefore}");
 
         // A capture that writes nothing: the player's database is not touched by a
         // test hook. It is then written into the hook's own database, so that the
@@ -91,11 +93,15 @@ public partial class Main
         }
 
         var after = Describe(restoredStore, player.Value);
+        var appearanceAfter = DescribeAppearance(restoredStore, player.Value);
         Log($"reprise-test : après, {after}");
+        Log($"reprise-test : apparence après, {appearanceAfter}");
 
         var problems = new List<string>();
         if (before != after)
             problems.Add("l'état du personnage diffère");
+        if (appearanceBefore != appearanceAfter)
+            problems.Add("l'apparence restaurée diffère");
 
         var camp = Zones.Named(restoredStore, "camp");
         if (camp.IsFailure)
@@ -121,7 +127,7 @@ public partial class Main
         foreach (var problem in problems)
             _hooks.Check(false, problem);
         if (problems.Count == 0)
-            _hooks.Check(true, "le personnage, le camp, l'horloge et les PNJ");
+            _hooks.Check(true, "le personnage, l'apparence, le camp, l'horloge et les PNJ");
 
         if (_hooks.Passed)
         {
@@ -176,6 +182,17 @@ public partial class Main
         Log($"reprise-test : ÉCHEC, {reason}");
         SetNotice($"Reprise en échec : {reason}");
         GetTree().Quit(1);
+    }
+
+    /// <summary>Every appearance feature, sorted for an exact comparison.</summary>
+    private static string DescribeAppearance(EntityStore store, EntityId id)
+    {
+        var features = Appearances.FeaturesOf(store, id);
+        if (features.IsFailure)
+            return $"apparence illisible ({features.Error?.Code})";
+        return string.Join("; ", features.Value
+            .Select(feature => $"{feature.Feature.Value}={feature.Value}")
+            .OrderBy(feature => feature, StringComparer.Ordinal));
     }
 
     /// <summary>What a player would notice about the character, as one comparable line.</summary>

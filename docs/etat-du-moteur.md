@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-État relevé sur `feature/char001-sprites-committed`, au commit de ce document. Les
+État relevé sur `main`, au commit de ce document. Les
 chiffres sont mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 
 ## 1. Ce qui tourne, module par module
@@ -43,20 +43,19 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 
 ## 3. Ce qui n'est pas prouvé, et pourquoi
 
-- **Tout ce qui demande une fenêtre** : rendu de la carte, de la salle 3D, du panneau
-  de contenu, placement du personnage et de la pierre après une reprise. Il n'y a pas
-  de Godot dans le bac à sable. Ces chemins ne sont vérifiés que par le compilateur et
-  par les tests moteur ; c'est exactement ce que couvre
-  `docs/verification-windows.md`.
-- **La reprise sur une vraie partie** : décidée, branchée, et prouvable par
-  `--resume-test`, mais jamais exécutée contre un vrai moteur ici.
+- **Le rendu sous Windows** : les hooks et les captures ont été exécutés sous Linux
+  avec `xvfb`, mais la fenêtre, le rendu et le panneau restent à valider sous Windows.
+  La checklist est `docs/verification-windows.md`.
+- **La reprise sur une vraie partie** : validée sous Linux contre une copie contrôlée
+  de la base, avec une tenue et une couleur de couche différentes du défaut. La
+  validation Windows reste à faire.
 - **Les performances** : mesurées dans ARCH-007 sur ce bac à sable uniquement.
 
 ## 4. Dettes et limites connues, dites au lieu d'être cachées
 
 | Sujet | État |
 |---|---|
-| Fichiers au-dessus de 300 lignes | `Main.Bootstrap.cs` 498, `ContentEditorPanel.cs` 474, `SqliteSessionSnapshotStore.cs` 460, `Main.cs` 441, `ContentEditor.cs` 437, `WorkshopAppearance.cs` 385, `ContentEditorPanel.Create.cs` 374, `ContentCatalog.cs` 361, `SessionCapturePayload.cs` 345, `BackgroundTaskProbe.cs` 344. Aucun au-dessus de 500, ce qui reste la règle. |
+| Fichiers au-dessus de 300 lignes | `Main.Bootstrap.cs` 495, `ContentEditorPanel.cs` 474, `SqliteSessionSnapshotStore.cs` 460, `Main.cs` 466, `ContentEditor.cs` 437, `WorkshopAppearance.cs` 385, `ContentEditorPanel.Create.cs` 374, `ContentCatalog.cs` 361, `SessionCapturePayload.cs` 345, `BackgroundTaskProbe.cs` 344. Aucun au-dessus de 500, ce qui reste la règle. |
 | La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
 | Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
 | `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
@@ -131,3 +130,13 @@ Quatrième passe faite sur les hooks de test et la sortie de la salle 3D :
    `--resume-test` sortent maintenant avec le code 0 ou 1 selon le résultat. Les
    autres hooks écrivent encore sans vérifier : c'est le prochain chantier, et c'est
    écrit dans la liste de vérification.
+
+Cinquième passe faite sur la reprise réelle :
+
+8. **Le climat était créé avant la restauration.** Le store n'était donc pas vide et
+   `entity.restore_invalid_state` bloquait le démarrage réel. La création est désormais
+   réservée à une partie neuve, dans `Main.World.cs`, et la reprise retrouve l'unique
+   climat restauré.
+9. **L'apparence par défaut était réappliquée après une reprise.** L'avatar restauré est
+   maintenant construit depuis les caractéristiques de la sauvegarde. Le hook
+   `--resume-test` compare aussi toutes ces caractéristiques avant et après la reprise.

@@ -127,6 +127,8 @@ public sealed class MainThreadContextTests
         worker.Start();
 
         Assert.True(senderArrived.Wait(TimeSpan.FromSeconds(5)), "le thread n'a pas démarré");
+        Assert.True(SpinWait.SpinUntil(() => context.PendingCount == 1,
+            TimeSpan.FromSeconds(5)), "le callback n'a pas été mis en file");
         context.Drain();
         Assert.True(senderDone.Wait(TimeSpan.FromSeconds(5)), "l'envoi n'a pas rendu la main");
         worker.Join(TimeSpan.FromSeconds(5));
