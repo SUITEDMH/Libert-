@@ -113,11 +113,7 @@ public partial class Main
             return;
         }
 
-
-        var created = store.Create(fruit, _catalog.DefinitionVersions[fruit]);
-        if (!created.IsSuccess)
-            throw new InvalidOperationException(
-                $"Création du buisson impossible : {created.Error?.Code}");
+        var definitionVersion = _catalog.DefinitionVersions[fruit];
 
         // Three nodes, not one: two in the camp and one out on the plain, so the
         // ground has more than a single thing to find.
@@ -127,7 +123,7 @@ public partial class Main
         };
         foreach (var (x, y, units) in spots)
         {
-            var node = store.Create(fruit, _catalog.Version);
+            var node = store.Create(fruit, definitionVersion);
             if (!node.IsSuccess)
                 throw new InvalidOperationException(
                     $"Création d'un buisson impossible : {node.Error?.Code}");

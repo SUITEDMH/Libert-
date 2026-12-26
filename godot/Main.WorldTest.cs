@@ -37,6 +37,7 @@ public partial class Main
                 CheckTerrain("camp", TerrainKind.Camp);
                 CheckTerrain("eau", TerrainKind.Water);
                 CheckTerrain("bord_nord", TerrainKind.Rock);
+                CheckBushDefinitions();
                 break;
 
             case 3:
@@ -145,6 +146,35 @@ public partial class Main
         }
 
         return false;
+    }
+
+    /// <summary>Every fruit entity must be a real node with the catalog's
+    /// definition version; a creation left without components is a ghost.</summary>
+    private void CheckBushDefinitions()
+    {
+        if (_store is null || _catalog is null || FruitId is not { } fruit)
+        {
+            _hooks.Check(false, "le catalogue et le fruit doivent être disponibles");
+            return;
+        }
+
+        var expectedVersion = _catalog.DefinitionVersions[fruit];
+        var fruitEntities = _store.All().Where(id =>
+            _store.GetEntity(id) is { IsSuccess: true } info
+            && info.Value.DefinitionId == fruit).ToArray();
+        _hooks.Check(fruitEntities.Length == _bushes.Count,
+            $"chaque buisson doit avoir une entité, sans création fantôme"
+            + $" (entités fruit {fruitEntities.Length}, buissons {_bushes.Count})");
+
+        foreach (var id in fruitEntities)
+        {
+            var info = _store.GetEntity(id).Value;
+            _hooks.Check(info.DefinitionVersion == expectedVersion,
+                $"le buisson {id} doit utiliser la définition v{expectedVersion}"
+                + $" (vu v{info.DefinitionVersion})");
+            _hooks.Check(_store.Get<ResourceNode>(id).IsSuccess,
+                $"chaque entité fruit doit porter un ResourceNode ({id})");
+        }
     }
 
     private void CheckTerrain(string zoneName, TerrainKind expected)
