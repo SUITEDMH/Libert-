@@ -178,13 +178,16 @@ public partial class Main
 
         if (_stone == default)
             return null;
-        if (_carried)
+        if (StoneCarriedByPlayer)
             return $"E : déposer {_stoneLabel}";
+        if (StoneCarried)
+            return $"{_stoneLabel} : portée par une autre entité";
 
         var stone = _store.Get<Location>(_stone);
         if (stone.IsFailure)
             return null;
-        return IsWithinReach(EffectivePlayerPosition(), stone.Value.Position)
+        return Interest.IsNear(EffectivePlayerPosition(), stone.Value.Position,
+                _interactionReach)
             ? $"E : ramasser {_stoneLabel}"
             : null;
     }

@@ -23,7 +23,6 @@ public static class PlayerSteps
         EntityStore store,
         EntityId player,
         EntityId? stone,
-        bool stoneCarried,
         WorldPosition next)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -38,11 +37,19 @@ public static class PlayerSteps
         if (!allowed.Value)
             return Result<PlayerStepStatus>.Success(PlayerStepStatus.Collision);
 
-        if (!stoneCarried && stone is { } stoneId)
+        if (stone is { } stoneId && store.Contains(stoneId))
         {
-            var stoneLocation = store.Get<Location>(stoneId);
-            if (stoneLocation.IsSuccess && stoneLocation.Value.Position == next)
-                return Result<PlayerStepStatus>.Success(PlayerStepStatus.StoneBlocked);
+            // A carried stone is not a ground obstacle, whatever entity carries
+            // it. An unknown stone keeps the old behavior: it cannot block a step.
+            var carried = StoneInteractions.IsCarriedBy(store, stoneId);
+            if (carried.IsFailure)
+                return Result<PlayerStepStatus>.Failure(carried.Error!);
+            if (!carried.Value)
+            {
+                var stoneLocation = store.Get<Location>(stoneId);
+                if (stoneLocation.IsSuccess && stoneLocation.Value.Position == next)
+                    return Result<PlayerStepStatus>.Success(PlayerStepStatus.StoneBlocked);
+            }
         }
 
         var stored = store.Set(player, new Location(next));

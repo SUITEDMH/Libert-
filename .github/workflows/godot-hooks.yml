@@ -14,7 +14,6 @@ on:
         description: "Version de Godot (mono, linux)"
         required: false
         default: "4.8-stable"
-
 permissions:
   contents: read
 

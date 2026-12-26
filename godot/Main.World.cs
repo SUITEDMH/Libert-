@@ -52,8 +52,9 @@ public partial class Main
 
         if (_catalog is null)
             throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        var stoneDefinition = ContentId.Parse(StoneId);
         var created = _store.Create(
-            ContentId.Parse(StoneId), _catalog.Version);
+            stoneDefinition, _catalog.DefinitionVersions[stoneDefinition]);
         if (!created.IsSuccess)
             throw new InvalidOperationException(
                 $"Création de la pierre impossible : {created.Error?.Code} - {created.Error?.Message}");
@@ -70,6 +71,32 @@ public partial class Main
             + $" (définition {stoneInfo.Value.DefinitionId}"
             + $" v{stoneInfo.Value.DefinitionVersion})");
     }
+    /// <summary>The persistent carried state of the stone, read from the world
+    /// store rather than kept as a second host-only boolean.</summary>
+    private Result<bool> StoneCarriedResult
+    {
+        get
+        {
+            if (_store is null || _stone == default)
+                return Result<bool>.Success(false);
+            return StoneInteractions.IsCarriedBy(_store, _stone);
+        }
+    }
+
+    private Result<bool> StoneCarriedByPlayerResult
+    {
+        get
+        {
+            if (_store is null || _stone == default)
+                return Result<bool>.Success(false);
+            return StoneInteractions.IsCarriedBy(_store, _stone, _habitant);
+        }
+    }
+
+    private bool StoneCarried => StoneCarriedResult.IsSuccess && StoneCarriedResult.Value;
+    private bool StoneCarriedByPlayer
+        => StoneCarriedByPlayerResult.IsSuccess && StoneCarriedByPlayerResult.Value;
+
     /// <summary>
     /// A berry bush of the camp: a resource node the player can gather, three units
     /// to start with, gone from the ground once it is picked clean. The item comes
@@ -87,7 +114,7 @@ public partial class Main
         }
 
 
-        var created = store.Create(fruit, _catalog.Version);
+        var created = store.Create(fruit, _catalog.DefinitionVersions[fruit]);
         if (!created.IsSuccess)
             throw new InvalidOperationException(
                 $"Création du buisson impossible : {created.Error?.Code}");
@@ -144,7 +171,8 @@ public partial class Main
         foreach (var id in _store.With<ResourceNode>())
         {
             var location = _store.Get<Location>(id);
-            if (location.IsFailure || !IsWithinReach(position, location.Value.Position))
+            if (location.IsFailure || !Interest.IsNear(
+                    position, location.Value.Position, _interactionReach))
                 continue;
             var distance = Math.Max(
                 Math.Abs(position.X - location.Value.Position.X),
@@ -196,9 +224,9 @@ public partial class Main
     }
 
     /// <summary>
-    /// E: pick the stone up when it is close, or drop it where the player
-    /// stands. Every attempt writes the Location component, so both views
-    /// and any capture follow the same store.
+    /// E: ask the world to pick the stone up when it is close, or drop it where
+    /// the player stands. Godot supplies the effective position; the world owns
+    /// both the stone Location and the persistent CarriedBy component.
     /// </summary>
     private void TryInteract()
     {
@@ -212,46 +240,49 @@ public partial class Main
         if (_stone == default)
             return;
 
+        var carriedState = StoneCarriedResult;
+        var playerCarriedState = StoneCarriedByPlayerResult;
+        if (carriedState.IsFailure || playerCarriedState.IsFailure)
+        {
+            Log($"état porté de {_stoneLabel} illisible : "
+                + $"{carriedState.Error?.Code ?? playerCarriedState.Error?.Code}");
+            return;
+        }
+
+        if (carriedState.Value && !playerCarriedState.Value)
+        {
+            SetNotice($"{_stoneLabel} est portée par une autre entité.");
+            return;
+        }
+
         var playerPosition = EffectivePlayerPosition();
-
-        if (_carried)
+        var interaction = playerCarriedState.Value
+            ? StoneInteractions.TryDrop(_store, _habitant, _stone, playerPosition)
+            : StoneInteractions.TryPickUp(
+                _store, _habitant, _stone, playerPosition, _interactionReach);
+        if (interaction.IsFailure)
         {
-            var drop = _store.Set(_stone, new Location(playerPosition));
-            if (drop.IsFailure)
-            {
-                Log($"dépose refusée : {drop.Error?.Code}");
-                return;
-            }
-
-            _carried = false;
-            Log($"{_stoneLabel} déposée à ({playerPosition.X}, {playerPosition.Y})");
-            SetNotice($"Déposée : {_stoneLabel}.");
+            Log($"interaction avec {_stoneLabel} refusée : {interaction.Error?.Code}");
             return;
         }
 
-        var stone = _store.Get<Location>(_stone);
-        if (stone.IsFailure)
+        switch (interaction.Value)
         {
-            Log($"{_stoneLabel} illisible : {stone.Error?.Code}");
-            return;
+            case StoneInteractionStatus.PickedUp:
+                Log($"{_stoneLabel} ramassée à ({playerPosition.X}, {playerPosition.Y})");
+                SetNotice($"Ramassée : {_stoneLabel}.");
+                break;
+            case StoneInteractionStatus.Dropped:
+                Log($"{_stoneLabel} déposée à ({playerPosition.X}, {playerPosition.Y})");
+                SetNotice($"Déposée : {_stoneLabel}.");
+                break;
+            case StoneInteractionStatus.OutOfReach:
+                SetNotice("Rien à portée de main.");
+                break;
+            case StoneInteractionStatus.NotCarried:
+                Log($"{_stoneLabel} reste au sol : l'état porté est incohérent.");
+                break;
         }
-
-        if (!IsWithinReach(playerPosition, stone.Value.Position))
-        {
-            SetNotice("Rien à portée de main.");
-            return;
-        }
-
-        var take = _store.Set(_stone, new Location(playerPosition));
-        if (take.IsFailure)
-        {
-            Log($"ramassage refusé : {take.Error?.Code}");
-            return;
-        }
-
-        _carried = true;
-        Log($"{_stoneLabel} ramassée à ({stone.Value.Position.X}, {stone.Value.Position.Y})");
-        SetNotice($"Ramassée : {_stoneLabel}.");
     }
     /// <summary>Logs where the stone is and whether it is carried.</summary>
     private void DumpStone(string moment)
@@ -261,7 +292,7 @@ public partial class Main
         var stone = _store.Get<Location>(_stone);
         if (stone.IsSuccess)
             Log($"{_stoneLabel} ({moment}) : ({stone.Value.Position.X}, "
-                + $"{stone.Value.Position.Y}){(_carried ? ", portée" : ", au sol")}");
+                + $"{stone.Value.Position.Y}){(StoneCarried ? ", portée" : ", au sol")}");
     }
     /// <summary>
     /// Five walkers on the map: engine entities with a Location and a Walker,
@@ -385,7 +416,7 @@ public partial class Main
         // silently.
         var free = Steps.IsCellFree(_store, reconciled);
         var stoneHere = _store.Get<Location>(_stone);
-        var takenByStone = !_carried && _stone != default && stoneHere.IsSuccess
+        var takenByStone = !StoneCarried && _stone != default && stoneHere.IsSuccess
             && stoneHere.Value.Position == reconciled;
         if (free.IsFailure || !free.Value || takenByStone)
         {
@@ -461,15 +492,24 @@ public partial class Main
         }
 
         // --activity-test: walk the whole loop through the same methods the
-        // key uses: approach, pick up in2D, enter the room, drop in3D,
-        // pick up again while carrying. One attempt each, on tick gates.
+        // key uses: refuse a pick up out of reach, approach, pick up in 2D,
+        // enter the room, drop in 3D, then pick up again while carrying.
         if (_activityTest && !_activityMoved && tick >= 2)
         {
             _activityMoved = true;
             if (_store is not null)
+            {
+                TryInteract();
+                var stone = _store.Get<Location>(_stone);
+                _hooks.Check(!StoneCarried && stone.IsSuccess
+                    && stone.Value.Position == new WorldPosition(30, 30),
+                    "activité hors portée : pierre inchangée et non portée");
+                Log("hook de test : ramassage hors portée refusé");
+
                 _ = _store.Set(_habitant,
                     new Location(new WorldPosition(31, 30)));
-            Log("hook de test : joueur à (31, 30), à côté de la pierre");
+                Log("hook de test : joueur à (31, 30), à côté de la pierre");
+            }
         }
 
         if (_activityTest && _activityStep < 4 && tick >= 3 + _activityStep)
@@ -483,9 +523,9 @@ public partial class Main
             // The sequence is: pick up, enter the room, drop, pick up again. Each
             // step is checked for the carrying state it must leave behind.
             var expectedCarried = _activityStep is 1 or 2 or 4;
-            _hooks.Check(_carried == expectedCarried,
-                $"activité étape {_activityStep} : portée = {_carried},"
-                + $" attendu {expectedCarried}");
+            _hooks.Check(StoneCarriedByPlayer == expectedCarried,
+                $"activité étape {_activityStep} : portée par le joueur = "
+                + $"{StoneCarriedByPlayer}, attendu {expectedCarried}");
             if (_activityStep == 4)
                 Log($"activité : {_hooks.Summary()}");
             DumpStone($"activité étape {_activityStep}");

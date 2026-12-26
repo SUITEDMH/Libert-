@@ -47,3 +47,70 @@
 - Un lecteur refuse une version plus haute que celle qu'il connaît — jamais d'interprétation silencieuse, jamais de réécriture automatique d'un fichier versionné.
 - Toute migration de contenu est explicite, testée sur une fixture de la version précédente, et laisse le fichier source intact (copie ou journal avant écriture).
 - La version du **stockage** (`PRAGMA user_version`, ARCH-004) et la version des **contenus** sont indépendantes : elles évoluent séparément.
+
+### Métadonnées d’une définition de contenu
+
+Pendant la migration, une entrée peut porter un objet `metadata` optionnel. Les
+anciens documents sans cet objet restent lisibles, mais leur provenance et leurs
+textes localisés ne sont pas déclarés : ils ne doivent pas être présentés comme
+validés ou sourcés. Une entrée avec `metadata` doit fournir :
+
+```json
+{
+  "version": 1,
+  "status": "validated",
+  "provenance": {
+    "kind": "primary_source",
+    "source": "référence exacte à fournir par l’auteur"
+  },
+  "labels": {
+    "fr": "La pierre",
+    "en-US": "The stone"
+  }
+}
+```
+
+- `version` est un entier strictement positif, indépendant du `version` du
+  document JSON ;
+- `status` accepte `draft`, `proposed`, `validated` ou `obsolete` ;
+- `provenance.kind` accepte `primary_source`, `scientific_synthesis`, `debate`
+  ou `fiction`, et `source` doit être non vide ;
+- `labels` associe des clés de locale ASCII (`fr`, `en-US`, …) à des textes non
+  vides. Les identifiants techniques et les références ne changent pas de langue.
+
+Le chargeur refuse les métadonnées mal formées, les statuts ou types de source
+inconnus, les versions invalides et les localisations invalides. L’éditeur
+conserve les métadonnées lors d’un remplacement de champs de jeu et permet de
+les modifier ou de les retirer explicitement avec `SetMetadata`. La validation
+d’une source et d’un texte reste une responsabilité humaine de l’auteur du contenu.
+
+### Versions de contenus dans les sauvegardes
+
+Le payload d’une capture peut porter `contentVersions`, un tableau d’entrées
+`{ "id": "...", "version": 1 }`. L’hôte remplit ce tableau avec
+`ContentCatalog.DefinitionVersions` : la version de `metadata` lorsque celle-ci
+existe, sinon la version du document. Les versions sont positives et les identifiants
+ne peuvent pas être dupliqués.
+
+À la reprise, `SessionResume` refuse un désaccord entre les versions enregistrées et
+le catalogue courant avec `composition.content_version_mismatch`. Une capture legacy
+sans `contentVersions` reste lisible pour ne pas casser les sauvegardes existantes ;
+l’hôte le signale dans le journal comme une sauvegarde legacy. Les graines aléatoires
+et les versions de contrats des systèmes restent portées séparément par le payload.
+
+### Cas d’utilisation de la pierre
+
+`Libert.World.StoneInteractions` encapsule le ramassage, le dépôt et le suivi de
+la pierre. Godot fournit la position entière effective du joueur (cube 3D inclus) ;
+le service lit et écrit le `Location` de la pierre dans le store. La portée utilise
+`Interest.IsNear` (Chebyshev, borne inclusive). Un ramassage hors portée ou un dépôt
+sans pierre portée ne modifie pas la position. Le suivi d’une pierre au sol ne la
+déplace pas.
+
+Le composant `world.carried_by` porte l’identifiant du porteur et est présent
+uniquement pendant le transport. Il est sérialisé avec les captures et consulté
+aussi par `PlayerSteps` pour la collision : une pierre portée par un autre porteur
+n’est pas un obstacle au sol. Une capture legacy sans ce composant reste lisible
+et la pierre est considérée comme au sol. Le hook `--carried-resume-test` vérifie
+la conservation du porteur après restauration ; les tests de composition couvrent
+aussi le round-trip SQLite et cette lecture legacy.

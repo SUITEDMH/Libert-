@@ -27,6 +27,7 @@ namespace Libert.Host;
 public partial class Main
 {
     private bool _resumeTest;
+    private bool _carriedResumeTest;
     private bool _resumeTestDone;
     private bool _resumeTestFailed;
 
@@ -39,6 +40,9 @@ public partial class Main
         _resumeTestDone = true;
         var store = RequireStore();
         var session = RequireSession();
+
+        if (_carriedResumeTest && !PrepareCarriedStoneForResumeTest())
+            return;
 
         var before = Describe(store, _habitant);
         var appearanceBefore = DescribeAppearance(store, _habitant);
@@ -59,7 +63,9 @@ public partial class Main
         if (testStore is null)
             return;
 
-        var written = await new SqliteSessionCaptureWriter(testStore, gameVersion: "resume-test")
+        var written = await new SqliteSessionCaptureWriter(
+            testStore, gameVersion: "resume-test",
+            contentVersions: _catalog?.DefinitionVersions)
             .WriteAsync(captured.Value, CancellationToken.None);
         if (written.IsFailure)
         {
@@ -68,7 +74,14 @@ public partial class Main
         }
 
         var decision = await SessionResume.DecideAsync(testStore);
-        var capture = decision.Capture!;
+        if (decision.Outcome != ResumeOutcome.Resumable || decision.Capture is null)
+        {
+            Fail($"reprise de la sauvegarde de test refusée : "
+                + $"{decision.Reason?.Code ?? decision.Outcome.ToString()}");
+            return;
+        }
+
+        var capture = decision.Capture;
         var restoredStore = new EntityStore();
         var codecs = SessionCodecs.Build();
         var randomness = new SimulationRandomness();
@@ -102,6 +115,24 @@ public partial class Main
             problems.Add("l'état du personnage diffère");
         if (appearanceBefore != appearanceAfter)
             problems.Add("l'apparence restaurée diffère");
+
+        if (_carriedResumeTest)
+        {
+            var restoredStone = restoredStore.With<Location>()
+                .FirstOrDefault(id => restoredStore.GetEntity(id) is { IsSuccess: true } info
+                    && info.Value.DefinitionId?.Value == StoneId);
+            if (restoredStone == default)
+            {
+                problems.Add("pierre portée introuvable après restauration");
+            }
+            else
+            {
+                var carriedAfter = StoneInteractions.IsCarriedBy(
+                    restoredStore, restoredStone, player.Value);
+                if (carriedAfter.IsFailure || !carriedAfter.Value)
+                    problems.Add("le porteur de la pierre diffère après restauration");
+            }
+        }
 
         var camp = Zones.Named(restoredStore, "camp");
         if (camp.IsFailure)
@@ -145,6 +176,43 @@ public partial class Main
         GetTree().Quit(1);
     }
 
+    /// <summary>Puts the stone in the player's hands through the real use case,
+    /// so the resume proof covers the persistent carrier rather than a ground stone.</summary>
+    private bool PrepareCarriedStoneForResumeTest()
+    {
+        var store = RequireStore();
+        if (_stone == default)
+        {
+            Fail("aucune pierre disponible pour le test de reprise portée");
+            return false;
+        }
+
+        var stone = store.Get<Location>(_stone);
+        if (stone.IsFailure)
+        {
+            Fail($"position de la pierre illisible : {stone.Error?.Code}");
+            return false;
+        }
+
+        var placed = store.Set(_habitant, new Location(stone.Value.Position));
+        if (placed.IsFailure)
+        {
+            Fail($"placement du joueur pour le test porté refusé : {placed.Error?.Code}");
+            return false;
+        }
+
+        var picked = StoneInteractions.TryPickUp(
+            store, _habitant, _stone, stone.Value.Position, _interactionReach);
+        if (picked.IsFailure || picked.Value != StoneInteractionStatus.PickedUp)
+        {
+            Fail($"ramassage pour le test de reprise refusé : {picked.Error?.Code}");
+            return false;
+        }
+
+        Log("reprise-test : pierre ramassée avant la capture");
+        return true;
+    }
+
     /// <summary>
     /// The hook's own database, wiped at each run: what it proves must not depend on
     /// what a previous run left behind.
@@ -154,8 +222,11 @@ public partial class Main
         var path = ProjectSettings.GlobalizePath("user://test/resume-test.db");
         try
         {
-            if (File.Exists(path))
-                File.Delete(path);
+            foreach (var candidate in new[] { path, path + "-wal", path + "-shm" })
+            {
+                if (File.Exists(candidate))
+                    File.Delete(candidate);
+            }
         }
         catch (Exception exception)
         {

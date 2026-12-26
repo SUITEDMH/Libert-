@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Persistence.Snapshots;
@@ -21,6 +22,7 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly string _gameVersion;
     private readonly string? _universeContext;
+    private readonly ImmutableDictionary<ContentId, int>? _contentVersions;
 
     /// <param name="gameVersion">Version of the game writing the saves, non-empty
     /// (ARCH-001 §12). Defaults to "unknown" for prototypes: a production host
@@ -30,7 +32,8 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
         SqliteSessionSnapshotStore store,
         Func<DateTimeOffset>? utcNow = null,
         string gameVersion = "unknown",
-        string? universeContext = null)
+        string? universeContext = null,
+        IReadOnlyDictionary<ContentId, int>? contentVersions = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         ArgumentException.ThrowIfNullOrWhiteSpace(gameVersion);
@@ -39,6 +42,9 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
 
         _gameVersion = gameVersion;
         _universeContext = universeContext;
+        _contentVersions = contentVersions is null
+            ? null
+            : contentVersions.ToImmutableDictionary(pair => pair.Key, pair => pair.Value);
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -94,6 +100,29 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             }
         }
 
+        var captureToWrite = capture;
+        if (_contentVersions is not null)
+        {
+            if (capture.ContentVersions is { } existing
+                && !SameContentVersions(existing, _contentVersions))
+            {
+                return ValueTask.FromResult(Result.Failure(new Error(
+                    "composition.capture_mismatch",
+                    "The capture and writer declare different content versions.",
+                    ErrorSeverity.Error)));
+            }
+            captureToWrite = capture with { ContentVersions = _contentVersions };
+        }
+
+        if (captureToWrite.ContentVersions is { } versions
+            && !AreValidContentVersions(versions))
+        {
+            return ValueTask.FromResult(Result.Failure(new Error(
+                "composition.invalid_capture",
+                "The session capture contains invalid content versions.",
+                ErrorSeverity.Error)));
+        }
+
         var snapshot = new SessionSnapshot(
             SnapshotId.New(),
             capture.SessionId,
@@ -101,12 +130,23 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             SessionSnapshot.CurrentFormatVersion,
             capture.Instant,
             _utcNow(),
-            SessionCapturePayload.ToJson(capture),
+            SessionCapturePayload.ToJson(captureToWrite),
             _gameVersion,
             _universeContext,
             SessionSnapshot.IntegrityStatusComplete);
         return _store.SaveAsync(snapshot, cancellationToken);
     }
+
+    private static bool SameContentVersions(
+        ImmutableDictionary<ContentId, int> left,
+        ImmutableDictionary<ContentId, int> right)
+        => left.Count == right.Count && left.All(pair =>
+            right.TryGetValue(pair.Key, out var version) && version == pair.Value);
+
+    private static bool AreValidContentVersions(
+        ImmutableDictionary<ContentId, int> versions)
+        => versions.All(pair =>
+            ContentId.TryParse(pair.Key.Value, out _) && pair.Value > 0);
 
     /// <summary>
     /// Reads the capture a snapshot was written from, checking that the

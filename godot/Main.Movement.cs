@@ -37,10 +37,6 @@ public partial class Main
 
         return new WorldPosition(0, 0);
     }
-    /// <summary>Chebyshev reach of two whole cells, from the era rules of
-    /// the loaded prehistoric document.</summary>
-    private bool IsWithinReach(WorldPosition a, WorldPosition b)
-        => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= _interactionReach;
     /// <summary>
     /// The keys that ask for a step: WASD, the arrows, and ZQSD because the
     /// developer machine is on an AZERTY layout. Physical keys are read, so
@@ -119,7 +115,7 @@ public partial class Main
             return false;
 
         var step = PlayerSteps.TryStep(
-            _store, _habitant, _stone == default ? (EntityId?)null : _stone, _carried, next);
+            _store, _habitant, _stone == default ? (EntityId?)null : _stone, next);
         if (step.IsFailure)
         {
             LogRefusal(next, $"déplacement refusé ({step.Error?.Code}) sur");

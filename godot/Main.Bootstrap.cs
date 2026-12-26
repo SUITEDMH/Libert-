@@ -118,6 +118,12 @@ public partial class Main
                 _editorTest = true;
                 Log("hook de test : éditeur de contenu");
             }
+            else if (argument == "--carried-resume-test")
+            {
+                _resumeTest = true;
+                _carriedResumeTest = true;
+                Log("hook de test : reprise d'une pierre portée");
+            }
             else if (argument == "--resume-test")
             {
                 _resumeTest = true;

@@ -40,4 +40,11 @@ public sealed record SessionCapture(
     /// without randomness.
     /// </summary>
     public RandomnessCapture? Randomness { get; init; }
+
+    /// <summary>
+    /// Versions of the content definitions used by this capture, or null for a
+    /// legacy payload that predates this field. Keys are stable content ids and
+    /// values are positive definition versions.
+    /// </summary>
+    public ImmutableDictionary<ContentId, int>? ContentVersions { get; init; }
 }

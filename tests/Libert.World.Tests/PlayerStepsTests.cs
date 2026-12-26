@@ -26,7 +26,7 @@ public sealed class PlayerStepsTests
         var (store, player, stone) = World();
         var next = new WorldPosition(51, 50);
 
-        var result = PlayerSteps.TryStep(store, player, stone, stoneCarried: false, next);
+        var result = PlayerSteps.TryStep(store, player, stone, next);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(PlayerStepStatus.Moved, result.Value);
@@ -41,7 +41,7 @@ public sealed class PlayerStepsTests
         Assert.True(Zones.Create(store, "eau", new ZoneBounds(51, 50, 51, 50),
             plain.Value, blocksMovement: true).IsSuccess);
 
-        var result = PlayerSteps.TryStep(store, player, stone, stoneCarried: false,
+        var result = PlayerSteps.TryStep(store, player, stone,
             new WorldPosition(51, 50));
 
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -55,7 +55,7 @@ public sealed class PlayerStepsTests
         var (store, player, stone) = World();
         Assert.True(store.Set(stone, new Location(new WorldPosition(51, 50))).IsSuccess);
 
-        var result = PlayerSteps.TryStep(store, player, stone, stoneCarried: false,
+        var result = PlayerSteps.TryStep(store, player, stone,
             new WorldPosition(51, 50));
 
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -68,8 +68,9 @@ public sealed class PlayerStepsTests
     {
         var (store, player, stone) = World();
         Assert.True(store.Set(stone, new Location(new WorldPosition(51, 50))).IsSuccess);
+        Assert.True(store.Set(stone, new CarriedBy(player)).IsSuccess);
 
-        var result = PlayerSteps.TryStep(store, player, stone, stoneCarried: true,
+        var result = PlayerSteps.TryStep(store, player, stone,
             new WorldPosition(51, 50));
 
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -77,11 +78,40 @@ public sealed class PlayerStepsTests
     }
 
     [Fact]
+    public void AStoneCarriedByAnotherPlayer_DoesNotBlockAsAGroundObstacle()
+    {
+        var (store, player, stone) = World();
+        var other = store.Create().Value;
+        Assert.True(store.Set(stone, new Location(new WorldPosition(51, 50))).IsSuccess);
+        Assert.True(store.Set(stone, new CarriedBy(other)).IsSuccess);
+
+        var result = PlayerSteps.TryStep(store, player, stone,
+            new WorldPosition(51, 50));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(PlayerStepStatus.Moved, result.Value);
+        Assert.Equal(new WorldPosition(51, 50), store.Get<Location>(player).Value.Position);
+    }
+
+    [Fact]
+    public void AnUnknownStone_DoesNotBlockTheStep()
+    {
+        var (store, player, _) = World();
+
+        var result = PlayerSteps.TryStep(store, player, EntityId.New(),
+            new WorldPosition(51, 50));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(PlayerStepStatus.Moved, result.Value);
+        Assert.Equal(new WorldPosition(51, 50), store.Get<Location>(player).Value.Position);
+    }
+
+    [Fact]
     public void AnIllegalJump_ReturnsTheWorldRuleErrorAndDoesNotMoveThePlayer()
     {
         var (store, player, stone) = World();
 
-        var result = PlayerSteps.TryStep(store, player, stone, stoneCarried: false,
+        var result = PlayerSteps.TryStep(store, player, stone,
             new WorldPosition(52, 50));
 
         Assert.True(result.IsFailure);

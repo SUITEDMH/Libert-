@@ -48,6 +48,16 @@ public sealed class ContentCatalog
 
     public int Count => _order.Length;
 
+    /// <summary>
+    /// Definition versions to stamp on runtime entities and saves. A declared
+    /// metadata version wins; legacy entries use the document version, which is
+    /// already the version stored on their runtime entities.
+    /// </summary>
+    public ImmutableDictionary<ContentId, int> DefinitionVersions
+        => _entries.ToImmutableDictionary(
+            pair => pair.Key,
+            pair => pair.Value.Metadata?.Version ?? Version);
+
     /// <summary>Validates a JSON document and builds the catalog.</summary>
     public static Result<ContentCatalog> Load(string json)
     {
@@ -244,9 +254,13 @@ public sealed class ContentCatalog
             }
         }
 
+        var metadata = BuildMetadata(dto.Metadata);
+        if (metadata.IsFailure)
+            return Result<ContentEntry>.Failure(metadata.Error!);
+
         return Result<ContentEntry>.Success(new ContentEntry(
             id, category, era, parameters.ToImmutable(),
-            references.ToImmutable()));
+            references.ToImmutable(), metadata.Value));
     }
 
     private static Result<ContentParameter> BuildParameter(
@@ -296,6 +310,137 @@ public sealed class ContentCatalog
         return Result<ContentParameter>.Success(
             new ContentParameter(number, text, dto.Min, dto.Max));
     }
+
+    private static Result<ContentMetadata?> BuildMetadata(JsonElement raw)
+    {
+        // Metadata is optional while old content documents are migrated. An
+        // explicitly present null or scalar value is still a refusal: it must
+        // not be silently treated as an absent legacy field. A non-nullable
+        // JsonElement keeps Undefined (absent) distinct from Null.
+        if (raw.ValueKind == JsonValueKind.Undefined)
+            return Result<ContentMetadata?>.Success(null);
+        if (raw.ValueKind != JsonValueKind.Object)
+            return MetadataFailure<ContentMetadata?>("content.invalid_document",
+                "Les métadonnées d'une entrée doivent être un objet JSON.");
+        var element = raw;
+
+        MetadataDto? dto;
+        try
+        {
+            dto = element.Deserialize<MetadataDto>(JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            return MetadataFailure<ContentMetadata?>("content.invalid_document",
+                $"Métadonnées illisibles : {exception.Message}");
+        }
+
+        if (dto is null)
+            return MetadataFailure<ContentMetadata?>("content.invalid_document",
+                "Les métadonnées d'une entrée sont vides.");
+        if (dto.Version is not { } version || version < 1)
+            return MetadataFailure<ContentMetadata?>("content.invalid_document",
+                "La version d'une définition doit être un entier strictement positif.");
+
+        var status = ParseStatus(dto.Status);
+        if (status is not { } parsedStatus)
+            return MetadataFailure<ContentMetadata?>("content.invalid_document",
+                $"Statut de définition inconnu : '{dto.Status}'.");
+
+        var provenance = BuildProvenance(dto.Provenance);
+        if (provenance.IsFailure)
+            return Result<ContentMetadata?>.Failure(provenance.Error!);
+
+        var labels = ImmutableDictionary.CreateBuilder<string, string>(
+            StringComparer.OrdinalIgnoreCase);
+        if (dto.Labels is not null)
+        {
+            foreach (var (locale, label) in dto.Labels)
+            {
+                if (!IsLocaleKey(locale) || string.IsNullOrWhiteSpace(label))
+                    return MetadataFailure<ContentMetadata?>("content.invalid_document",
+                        $"Localisation invalide pour '{locale}'.");
+                if (!labels.TryAdd(locale, label))
+                    return MetadataFailure<ContentMetadata?>("content.invalid_document",
+                        $"Locale dupliquée : '{locale}'.");
+            }
+        }
+
+        return Result<ContentMetadata?>.Success(new ContentMetadata(
+            version, parsedStatus, provenance.Value, labels.ToImmutable()));
+    }
+
+    private static Result<ContentProvenance> BuildProvenance(JsonElement? raw)
+    {
+        if (raw is not { } element || element.ValueKind != JsonValueKind.Object)
+            return MetadataFailure<ContentProvenance>("content.invalid_document",
+                "La provenance d'une définition doit être un objet JSON.");
+
+        ProvenanceDto? dto;
+        try
+        {
+            dto = element.Deserialize<ProvenanceDto>(JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            return MetadataFailure<ContentProvenance>("content.invalid_document",
+                $"Provenance illisible : {exception.Message}");
+        }
+
+        var kind = ParseProvenanceKind(dto?.Kind);
+        if (kind is not { } parsedKind)
+            return MetadataFailure<ContentProvenance>("content.invalid_document",
+                $"Type de provenance inconnu : '{dto?.Kind}'.");
+        if (string.IsNullOrWhiteSpace(dto?.Source))
+            return MetadataFailure<ContentProvenance>("content.invalid_document",
+                "La provenance doit nommer sa source.");
+
+        return Result<ContentProvenance>.Success(new ContentProvenance(
+            parsedKind, dto.Source.Trim()));
+    }
+
+    private static ContentStatus? ParseStatus(string? value)
+        => value?.Trim().ToLowerInvariant() switch
+        {
+            "draft" => ContentStatus.Draft,
+            "proposed" => ContentStatus.Proposed,
+            "validated" => ContentStatus.Validated,
+            "obsolete" => ContentStatus.Obsolete,
+            _ => null
+        };
+
+    private static ContentProvenanceKind? ParseProvenanceKind(string? value)
+        => value?.Trim().ToLowerInvariant().Replace('-', '_') switch
+        {
+            "primary_source" => ContentProvenanceKind.PrimarySource,
+            "scientific_synthesis" => ContentProvenanceKind.ScientificSynthesis,
+            "debate" => ContentProvenanceKind.Debate,
+            "fiction" => ContentProvenanceKind.Fiction,
+            _ => null
+        };
+
+    private static bool IsLocaleKey(string locale)
+    {
+        if (string.IsNullOrWhiteSpace(locale) || locale != locale.Trim())
+            return false;
+
+        var segments = locale.Split('-');
+        if (segments.Length == 0 || segments.Any(segment => segment.Length == 0)
+            || !segments[0].All(IsAsciiLetter))
+            return false;
+
+        return segments.Skip(1).All(segment => segment.All(character =>
+            IsAsciiLetter(character) || IsAsciiDigit(character)));
+    }
+
+    private static bool IsAsciiLetter(char character)
+        => character is >= 'A' and <= 'Z' or >= 'a' and <= 'z';
+
+    private static bool IsAsciiDigit(char character)
+        => character is >= '0' and <= '9';
+
+    private static Result<T> MetadataFailure<T>(string code, string message)
+        => Result<T>.Failure(new Error(code, message, ErrorSeverity.Error));
 
     private static ContentId? FindCycleStart(
         ImmutableDictionary<ContentId, ContentEntry> entries,
@@ -355,7 +500,14 @@ public sealed class ContentCatalog
     private sealed record EntryDto(
         string? Id, string? Category, string? Era,
         Dictionary<string, ParameterDto?>? Parameters,
-        List<string?>? References);
+        List<string?>? References,
+        JsonElement Metadata);
 
     private sealed record ParameterDto(JsonElement? Value, decimal? Min, decimal? Max);
+
+    private sealed record MetadataDto(
+        int? Version, string? Status, JsonElement? Provenance,
+        Dictionary<string, string?>? Labels);
+
+    private sealed record ProvenanceDto(string? Kind, string? Source);
 }
