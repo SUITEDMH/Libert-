@@ -4,12 +4,16 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
+Préparation sur `feature/p0-data-contracts` : la référence locale au commit `44c5833`
+est de 1122 tests verts en Debug et en Release, builds Godot Debug/Release à 0/0 et
+hooks verts. Ces résultats ne cochent pas les étapes Windows ci-dessous.
+
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (1071 tests au dernier passage)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1122 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1122 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -26,6 +30,7 @@ chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 - [ ] le personnage est **là où tu l'avais laissé**, avec les mêmes besoins
 - [ ] l'apparence et la tenue sont celles de la sauvegarde, pas celles du défaut
 - [ ] les PNJ errent, la pierre est là où tu l'avais laissée
+- [ ] si la pierre était portée, elle reste portée par le même personnage après reprise
 - [ ] bouger : le personnage répond, la colline et le camp se comportent comme avant
 
 ## 4. Les cas de refus, sans casser le jeu
@@ -58,6 +63,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--editor-test` | la valeur est épinglée, l'enregistrement passe les règles, la valeur est sur le disque | code 0 ou 1 |
 | `--world-test` | le terrain de chaque zone, un gisement vidé qui quitte le sol, un gisement laissé qui repousse | code 0 ou 1 |
 | `--resume-test` | personnage, besoins, apparence, camp, horloge, tick et PNJ identiques après restauration | code 0 ou 1 |
+| `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
 
@@ -97,6 +103,12 @@ Le workflow reste en déclenchement manuel jusqu'à sa première exécution sur 
 Le hook n'écrit rien dans ta base de joueur : il prend une capture en mémoire, l'écrit
 dans sa propre base (`test\resume-test.db`, effacée à chaque essai) et relit par le
 même code que le démarrage. Ta partie sauvegardée est intacte après un essai.
+
+## 5 bis. Reprise d'une pierre portée
+
+- [ ] lancer avec `--carried-resume-test --no-saves`
+- [ ] le journal confirme le ramassage avant capture puis `reprise-test : RÉUSSI`
+- [ ] le processus sort avec le code 0 ; un échec sort avec 1 et nomme le problème
 
 ## 6. L'éditeur de contenu
 
