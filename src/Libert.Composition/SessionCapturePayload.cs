@@ -105,7 +105,8 @@ public sealed record SessionCapturePayload(
     {
         try
         {
-            using var document = JsonDocument.Parse(payloadJson);
+            using var document = JsonDocument.Parse(payloadJson,
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 return Failure("The capture payload must be a JSON object.");
 
@@ -256,6 +257,15 @@ public sealed record SessionCapturePayload(
             var randomnessElement = root.GetProperty("randomness");
             if (randomnessElement.ValueKind == JsonValueKind.Object)
             {
+                var randomnessFields = new HashSet<string> { "sessionSeed", "streams" };
+                foreach (var property in randomnessElement.EnumerateObject())
+                {
+                    if (!randomnessFields.Remove(property.Name))
+                        return Failure($"Unknown randomness field '{property.Name}'.");
+                }
+                if (randomnessFields.Count > 0)
+                    return Failure($"Randomness is missing '{randomnessFields.First()}'.");
+
                 var seedElement = randomnessElement.GetProperty("sessionSeed");
                 if (seedElement.ValueKind != JsonValueKind.Number)
                     return Failure("Capture payload field 'sessionSeed' must be a number.");

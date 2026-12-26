@@ -221,6 +221,57 @@ public sealed class SessionRestoreRoundTripTests
         Assert.Equal("composition.invalid_capture_payload", result.Error?.Code);
     }
 
+    [Theory]
+    [InlineData("Active", "Disabled")]
+    [InlineData("Faulted", "Active")]
+    public void Payload_RejectsDuplicateLifecycleFields(string first, string second)
+    {
+        var system = new SystemStateCapture(
+                ContentId.Parse("test.counter"), 1, null, null, null)
+            { Lifecycle = Enum.Parse<SystemLifecycleState>(first) };
+        var payload = SessionCapturePayload.ToJson(CaptureWith(system))
+            .Replace($"\"lifecycle\":\"{first}\"",
+                $"\"lifecycle\":\"{first}\",\"lifecycle\":\"{second}\"");
+
+        var result = SessionCapturePayload.FromJson(payload);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture_payload", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Payload_RejectsAnUnknownRandomnessField()
+    {
+        var capture = CaptureWith() with
+        {
+            Randomness = new RandomnessCapture(42, [])
+        };
+        var payload = SessionCapturePayload.ToJson(capture).Replace(
+            "\"randomness\":{\"sessionSeed\":42,\"streams\":[]}",
+            "\"randomness\":{\"sessionSeed\":42,\"streams\":[],\"unexpected\":true}");
+
+        var result = SessionCapturePayload.FromJson(payload);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture_payload", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Payload_RejectsDuplicateRandomnessFields()
+    {
+        var capture = CaptureWith() with
+        {
+            Randomness = new RandomnessCapture(42, [])
+        };
+        var payload = SessionCapturePayload.ToJson(capture).Replace(
+            "\"sessionSeed\":42", "\"sessionSeed\":42,\"sessionSeed\":43");
+
+        var result = SessionCapturePayload.FromJson(payload);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture_payload", result.Error?.Code);
+    }
+
     [Fact]
     public void Payload_RejectsTheSameSystemTwice()
     {
