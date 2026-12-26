@@ -37,8 +37,9 @@ internal sealed class TestWorld
         _store = store ?? new EntityStore();
         Writer = new RecordingWriter();
         Scheduler = new SimulationScheduler();
-        RegisterSystems(Scheduler, _store, seed ?? 1ul);
-        _session = NewSession(seed ?? 1ul, sessionId ?? SessionId.New());
+        var randomness = new SimulationRandomness(seed ?? 1ul);
+        RegisterSystems(Scheduler, _store, randomness);
+        _session = NewSession(randomness, sessionId ?? SessionId.New());
     }
 
     public async Task InitializeAsync()
@@ -57,12 +58,13 @@ internal sealed class TestWorld
 
         var freshStore = new EntityStore();
         var freshScheduler = new SimulationScheduler();
-        RegisterSystems(freshScheduler, freshStore, seed);
+        var restoredRandomness = new SimulationRandomness(seed);
+        RegisterSystems(freshScheduler, freshStore, restoredRandomness);
         var restored = new SessionCoordinator(capture.SessionId, freshScheduler,
             timeSource: new FrozenTimeSource(),
             loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
             saveOptions: new SessionSaveOptions(Writer, automaticInterval: null),
-            randomness: new SimulationRandomness(seed));
+            randomness: restoredRandomness);
 
         var result = await restored.InitializeRestoredAsync(capture);
         Assert.True(result.IsSuccess,
@@ -72,22 +74,22 @@ internal sealed class TestWorld
         _session = restored;
     }
 
-    private SessionCoordinator NewSession(ulong seed, SessionId id)
+    private SessionCoordinator NewSession(SimulationRandomness randomness, SessionId id)
         => new(id, Scheduler,
             timeSource: new FrozenTimeSource(),
             loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
             saveOptions: new SessionSaveOptions(Writer, automaticInterval: null),
-            randomness: new SimulationRandomness(seed));
+            randomness: randomness);
 
     private static void RegisterSystems(
-        SimulationScheduler scheduler, EntityStore store, ulong seed)
+        SimulationScheduler scheduler, EntityStore store,
+        SimulationRandomness randomness)
     {
         Assert.True(scheduler.Register(
             new EntityStoreSystem(store, FullCodecs())).IsSuccess);
         Assert.True(scheduler.Register(new NeedsSystem(store)).IsSuccess);
         Assert.True(scheduler.Register(new HealthSystem(store)).IsSuccess);
-        Assert.True(scheduler.Register(new WanderSystem(store,
-            new SimulationRandomness(seed))).IsSuccess);
+        Assert.True(scheduler.Register(new WanderSystem(store, randomness)).IsSuccess);
     }
 
     /// <summary>
