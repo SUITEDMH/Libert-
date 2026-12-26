@@ -79,6 +79,22 @@ public sealed class HarvestingTests
     }
 
     [Fact]
+    public void GatheringFromYourself_IsRefusedAndChangesNothing()
+    {
+        var store = new EntityStore();
+        var self = store.Create().Value;
+        Assert.True(store.Set(self, new ResourceNode(Fruit, 1, 1)).IsSuccess);
+
+        var taken = Harvesting.Take(store, self, self);
+
+        Assert.True(taken.IsFailure);
+        Assert.Equal("economy.self_harvest", taken.Error?.Code);
+        Assert.True(store.Contains(self));
+        Assert.Equal(1, Harvesting.Remaining(store, self));
+        Assert.Equal(0, Stocks.Quantity(store, self, Fruit).Value);
+    }
+
+    [Fact]
     public void GatheringFromSomethingThatIsNotANode_IsRefused()
     {
         var store = new EntityStore();

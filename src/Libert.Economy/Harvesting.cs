@@ -6,9 +6,9 @@ namespace Libert.Economy;
 
 /// <summary>
 /// Gathering from a node into a character's stock. The whole gesture is one call so
-/// that it either happens or does not: no half harvest where the ground is emptied and
-/// the stock never grows.
-/// </summary>
+    /// that it either happens or does not: no half harvest where the ground is emptied and
+    /// the stock never grows. An entity cannot be both the harvester and the node.
+    /// </summary>
 public static class Harvesting
 {
     /// <summary>
@@ -32,6 +32,9 @@ public static class Harvesting
             return Failure("entity.unknown", "The harvester is not in the store.");
         if (!store.Contains(node))
             return Failure("entity.unknown", "The node is not in the store.");
+        if (harvester == node)
+            return Failure("economy.self_harvest",
+                "An entity cannot harvest itself.");
 
         var resource = store.Get<ResourceNode>(node);
         if (resource.IsFailure)
