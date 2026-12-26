@@ -157,10 +157,10 @@ public partial class Main
             return;
 
         var stone = StoneInteractions.FollowPlayer(
-            _store, _stone, EffectivePlayerPosition(), _carried);
+            _store, _habitant, _stone, EffectivePlayerPosition());
         if (stone.IsFailure)
         {
-            if (_carried)
+            if (StoneCarried)
                 Log($"suivi refusé : {stone.Error?.Code}");
             return;
         }

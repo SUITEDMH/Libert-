@@ -10,6 +10,7 @@ Périmètre : premier socle C# / Godot .NET du dépôt `Libert-`, branche `featu
 - `origin/trial-reprise-merge` : `ccf608b`. `main` n’a pas été publié.
 - Incréments de code : `ccf608b` (pas du joueur), `1ce9f9f` (métadonnées de contenu), `a8d2bc5` (versions de contenus dans les sauvegardes), `1e10a28` (interactions de la pierre).
 - Dernière passe complète sur le code `1e10a28` : **1108/1108 tests Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur**, **8/8 hooks verts**, hook activité manuel **5/5 vérifications**.
+- Passe bug hunter pierre/`_carried` depuis HEAD `714f6b2` : **1122/1122 tests Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur**, campagne **8/8**, activité **5/5**, collision **6/6** et reprise portée **1/1**. Ce sont des résultats locaux, pas une validation humaine.
 - Aucun workflow GitHub n’est validé comme vert. Sur demande de l’utilisateur, les workflows sont suspendus ; le déclencheur temporaire a été retiré dans `7118d46`.
 - La validation Windows, le débordement de l’éditeur en 1280×720, l’arbitrage `activity`/`sprite` et l’exclusion `char-001-prototype` restent ouverts.
 
@@ -66,7 +67,7 @@ Les documents du Drive sont des références à examiner, pas une preuve que cha
 ## Constats transverses importants
 
 1. **Frontière Godot / logique** : le pas du joueur (`PlayerSteps`, `ccf608b`) et les gestes de la pierre (`StoneInteractions`, `1e10a28`) sont encapsulés. D’autres writes de création, de réconciliation et de hooks restent directs dans l’hôte. La documentation canonique demande que les scènes appellent des cas d’utilisation plutôt que de modifier arbitrairement les données ; ce reste un chantier progressif.
-2. **Prototype vertical** : la carte 2D, le personnage, la salle 3D et la sauvegarde/reprise existent. Le hook activité manuel vérifie 5 cas, dont le refus hors portée, mais les contrats génériques d’activité et une activité pilotée par les documents ne sont pas encore démontrés. `_carried` reste un état hôte provisoire, non persisté par ce lot.
+2. **Prototype vertical** : la carte 2D, le personnage, la salle 3D et la sauvegarde/reprise existent. Le hook activité manuel vérifie 5 cas, dont le refus hors portée, mais les contrats génériques d’activité et une activité pilotée par les documents ne sont pas encore démontrés. Le porteur de la pierre est persisté par `world.carried_by`; une capture legacy sans ce composant reste lue comme une pierre au sol.
 3. **Sauvegarde** : le socle SQLite est plus avancé que la simple liste des dettes : il connaît les snapshots manuels, automatiques et décisifs. Il faut vérifier les cas d’utilisation et les scenarios Windows avant de conclure que tout est couvert.
 4. **CI** : les tests locaux sont verts, mais aucun run distant n’est confirmé vert. Les workflows restent suspendus sur demande de l’utilisateur ; ne pas les relancer ni les brancher sur les PR sans nouvelle autorisation explicite.
 5. **Assets Drive** : le pack `Liberte_Totale_Sprites_Godot_v1.zip` de 25,4 Mo et les paquets d’animaux existent sur le Drive, mais aucun n’a été inspecté ou intégré dans cette passe.
@@ -86,7 +87,7 @@ Les documents du Drive sont des références à examiner, pas une preuve que cha
 
 ### Option A — cas d’utilisation Godot/store (réalisé dans `1e10a28`)
 
-Le ramassage, le dépôt et le suivi ont été encapsulés avec les tests des positions acceptées et refusées. Le booléen `_carried` reste à persister ou à arbitrer séparément.
+Le ramassage, le dépôt et le suivi ont été encapsulés avec les tests des positions acceptées et refusées. L’état porté est maintenant persisté par le composant `world.carried_by`, avec restauration du porteur et lecture legacy comme pierre au sol.
 
 ### Option B — contrats d’activité avant le code Godot
 

@@ -101,11 +101,16 @@ et les versions de contrats des systèmes restent portées séparément par le p
 ### Cas d’utilisation de la pierre
 
 `Libert.World.StoneInteractions` encapsule le ramassage, le dépôt et le suivi de
-la pierre. Godot fournit la position entière effective du joueur (cube 3D inclus)
-et l’état provisoire `_carried` ; le service lit et écrit le `Location` de la
-pierre dans le store. La portée utilise `Interest.IsNear` (Chebyshev, borne
-inclusive). Un ramassage hors portée ou un dépôt sans pierre portée ne modifie
-pas la position. Le suivi d’une pierre au sol ne la déplace pas.
+la pierre. Godot fournit la position entière effective du joueur (cube 3D inclus) ;
+le service lit et écrit le `Location` de la pierre dans le store. La portée utilise
+`Interest.IsNear` (Chebyshev, borne inclusive). Un ramassage hors portée ou un dépôt
+sans pierre portée ne modifie pas la position. Le suivi d’une pierre au sol ne la
+déplace pas.
 
-Ce lot ne change pas le contrat de sauvegarde de `_carried` : la persistance de
-cet état hôte reste à arbitrer séparément.
+Le composant `world.carried_by` porte l’identifiant du porteur et est présent
+uniquement pendant le transport. Il est sérialisé avec les captures et consulté
+aussi par `PlayerSteps` pour la collision : une pierre portée par un autre porteur
+n’est pas un obstacle au sol. Une capture legacy sans ce composant reste lisible
+et la pierre est considérée comme au sol. Le hook `--carried-resume-test` vérifie
+la conservation du porteur après restauration ; les tests de composition couvrent
+aussi le round-trip SQLite et cette lecture legacy.

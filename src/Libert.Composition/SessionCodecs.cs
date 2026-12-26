@@ -27,6 +27,7 @@ public static class SessionCodecs
         Register(codecs, new NeedsCodec());
         Register(codecs, new WalkerCodec());
         Register(codecs, new LocationCodec());
+        Register(codecs, new CarriedByCodec());
         Register(codecs, new ZoneCodec());
         Register(codecs, new ClimateCodec());
         Register(codecs, new CharacterIdentityCodec());

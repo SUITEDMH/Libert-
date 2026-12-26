@@ -85,12 +85,10 @@ public partial class Main : Control
     private bool _spriteTest;
 
     // First3D activity (ROADMAP: première activité 3D): a stone entity in
-    // the camp, pickable with E, mirrored by a2D square and a3D box. Host
-    // wiring stays provisional until the content system defines what can
-    // be interacted with.
+    // the camp, pickable with E, mirrored by a2D square and a3D box. Its
+    // carried state is persisted by the world CarriedBy component.
     private EntityId _stone;
     private ColorRect? _stoneVisual;
-    private bool _carried;
     private bool _interactWasDown;
     private bool _activityTest;
     private bool _activityMoved;

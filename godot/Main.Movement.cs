@@ -115,7 +115,7 @@ public partial class Main
             return false;
 
         var step = PlayerSteps.TryStep(
-            _store, _habitant, _stone == default ? (EntityId?)null : _stone, _carried, next);
+            _store, _habitant, _stone == default ? (EntityId?)null : _stone, next);
         if (step.IsFailure)
         {
             LogRefusal(next, $"déplacement refusé ({step.Error?.Code}) sur");
