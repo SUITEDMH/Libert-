@@ -60,6 +60,7 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             || capture.PendingDuration.Ticks < 0
             || capture.PendingFractionalTicks < 0m || capture.PendingFractionalTicks >= 1m
             || capture.LastCompletedTickIndex < 0
+            || capture.LastCompletedTickIndex == long.MaxValue
             || capture.Systems.IsDefault)
         {
             return ValueTask.FromResult(Result.Failure(new Error(

@@ -108,6 +108,7 @@ public sealed partial class SessionCoordinator
 
                 if (capture.Instant.Ticks < 0
                     || capture.LastCompletedTickIndex is < 0
+                    || capture.LastCompletedTickIndex == long.MaxValue
                     || capture.PendingDuration.IsNegative
                     || capture.PendingFractionalTicks < 0m
                     || capture.PendingFractionalTicks >= 1m)

@@ -65,6 +65,21 @@ public sealed class SessionRestoreTests
     }
 
     [Fact]
+    public async Task Restore_WithMaximumCompletedTickIndex_IsRefusedBeforeInitialization()
+    {
+        var capture = CaptureWith() with { LastCompletedTickIndex = long.MaxValue };
+        var system = new FakeSystem("test.first", isCritical: true);
+        var (restored, _) = CreateSession(capture.SessionId, system);
+
+        var result = await restored.InitializeRestoredAsync(capture);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("session.invalid_capture", result.Error?.Code);
+        Assert.Equal(SessionState.Created, restored.State);
+        Assert.Equal(0, system.InitializeCount);
+    }
+
+    [Fact]
     public async Task Restore_RejectsACaptureOfAnotherSession()
     {
         var capture = await SaveAndStopAsync();

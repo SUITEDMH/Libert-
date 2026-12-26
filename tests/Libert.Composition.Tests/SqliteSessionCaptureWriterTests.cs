@@ -107,6 +107,21 @@ public sealed class SqliteSessionCaptureWriterTests
     }
 
     [Fact]
+    public async Task WriteAsync_RejectsMaximumTickIndexWithoutWriting()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(store);
+
+        var result = await writer.WriteAsync(
+            Capture(lastCompletedTickIndex: long.MaxValue));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture", result.Error?.Code);
+        Assert.Empty((await store.ListAsync()).Value);
+    }
+
+    [Fact]
     public async Task WriteAsync_BeforeInitialize_PropagatesTheStoreFailure()
     {
         await using var database = new TestDatabase();
@@ -182,6 +197,19 @@ public sealed class SqliteSessionCaptureWriterTests
             .Replace("\"pendingFractionalTicks\":0.25", "\"pendingFractionalTicks\":1");
 
         Assert.True(SessionCapturePayload.FromJson(payload).IsFailure);
+    }
+
+    [Fact]
+    public void FromJson_RejectsMaximumTickIndex()
+    {
+        var payload = SessionCapturePayload.ToJson(Capture())
+            .Replace("\"lastCompletedTickIndex\":1",
+                "\"lastCompletedTickIndex\":9223372036854775807");
+
+        var result = SessionCapturePayload.FromJson(payload);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture_payload", result.Error?.Code);
     }
 
     [Fact]

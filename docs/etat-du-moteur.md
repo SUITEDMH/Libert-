@@ -185,3 +185,25 @@ Sixième passe faite sur la campagne de hooks :
     enchaîne sans fenêtre, refuse un nom de hook inconnu, montre les dernières lignes de
     celui qui cède, et rend un seul code de sortie. Il est testé par un faux lanceur :
     un échec, un dépassement de délai et un nom inconnu ont chacun leur test.
+
+Septième passe de chasse aux bugs, sur les reproductions externes :
+
+- Le focus de l’errance est maintenant fourni dynamiquement par l’hôte : il suit le
+  joueur créé ou restauré au lieu de conserver un identifiant vide à la composition.
+- `SpawnBush` ne laisse plus d’entité fruit vide et estampille chaque vrai nœud avec
+  `DefinitionVersions[fruit]`, pas avec la version du document.
+- L’auto-récolte est refusée (`economy.self_harvest`) sans supprimer le nœud ni créditer
+  un stock inexistant. Un porteur de pierre supprimé est traité comme une pierre au sol,
+  ce qui permet de la ramasser ou de la déposer sans rester bloqué.
+- Les différences de coordonnées sont calculées en `Int128` et le sens d’un pas par
+  comparaisons : les sauts extrèmes sont refusés et `OneStepTowards` ne déborde plus.
+- Les captures refusent les propriétés JSON dupliquées et les champs `randomness`
+  inconnus. Un `LastCompletedTickIndex` à `long.MaxValue` est refusé avant l’initialisation,
+  à l’écriture SQLite et dans le parser, au lieu de produire une exception tardive.
+
+Une longue course de 1 000 ticks sur les besoins, la santé et l’errance, avec quatre
+sauvegardes/reprises, compare un monde continu à un monde restauré : trajectoires,
+état et captures restent identiques. La solution passe **1 136 tests en Debug et en
+Release** ; les builds Godot Debug et Release sont à zéro avertissement et zéro erreur,
+et les hooks monde et reprise de pierre sont verts. La validation Windows et la CI
+distante restent à faire.

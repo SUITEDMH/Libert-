@@ -185,7 +185,8 @@ public sealed record SessionCapturePayload(
             var pendingDurationTicks = GetInt64(root, "pendingDurationTicks");
             var pendingFractionalTicks = GetDecimal(root, "pendingFractionalTicks");
 
-            if (instantTicks < 0 || lastCompletedTickIndex < 0 || stepTicks <= 0 ||
+            if (instantTicks < 0 || lastCompletedTickIndex < 0
+                || lastCompletedTickIndex == long.MaxValue || stepTicks <= 0 ||
                 speedFactor < 0m || pendingDurationTicks < 0 ||
                 pendingFractionalTicks < 0m || pendingFractionalTicks >= 1m)
             {
