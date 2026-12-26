@@ -161,7 +161,8 @@ public static class StoneInteractions
 
     /// <summary>
     /// Reads whether a stone is carried, optionally restricted to one carrier.
-    /// A missing component is a normal ground state, including for legacy saves.
+    /// A missing component, or a carrier no longer present in the store, is a
+    /// normal ground state, including for legacy saves and removed carriers.
     /// </summary>
     public static Result<bool> IsCarriedBy(
         EntityStore store,
@@ -182,11 +183,19 @@ public static class StoneInteractions
         EntityId stone)
     {
         var carried = store.Get<CarriedBy>(stone);
-        if (carried.IsSuccess)
-            return Result<CarriedBy?>.Success(carried.Value);
-        if (carried.Error?.Code == "entity.component_missing")
-            return Result<CarriedBy?>.Success(null);
-        return Result<CarriedBy?>.Failure(carried.Error!);
+        if (carried.IsFailure)
+        {
+            if (carried.Error?.Code == "entity.component_missing")
+                return Result<CarriedBy?>.Success(null);
+            return Result<CarriedBy?>.Failure(carried.Error!);
+        }
+
+        // A carrier that no longer exists cannot hold the stone. Treat the
+        // component like the legacy absent-component ground state; a later
+        // pick up replaces it with the real carrier.
+        return store.Contains(carried.Value.Carrier)
+            ? Result<CarriedBy?>.Success(carried.Value)
+            : Result<CarriedBy?>.Success(null);
     }
 
     private static Error? ValidatePair(

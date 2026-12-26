@@ -111,6 +111,8 @@ Le composant `world.carried_by` porte l’identifiant du porteur et est présent
 uniquement pendant le transport. Il est sérialisé avec les captures et consulté
 aussi par `PlayerSteps` pour la collision : une pierre portée par un autre porteur
 n’est pas un obstacle au sol. Une capture legacy sans ce composant reste lisible
-et la pierre est considérée comme au sol. Le hook `--carried-resume-test` vérifie
+et la pierre est considérée comme au sol. Un porteur qui a été supprimé est aussi
+traité comme une pierre au sol ; le prochain ramassage remplace le composant obsolète.
+Le hook `--carried-resume-test` vérifie
 la conservation du porteur après restauration ; les tests de composition couvrent
 aussi le round-trip SQLite et cette lecture legacy.

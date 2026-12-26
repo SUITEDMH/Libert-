@@ -263,4 +263,35 @@ public sealed class StoneInteractionsTests
         Assert.True(result.IsFailure);
         Assert.Equal("entity.component_missing", result.Error?.Code);
     }
+
+    [Fact]
+    public void PickUp_WithADanglingCarrier_TreatsTheStoneAsGround()
+    {
+        var (store, player, stone) = World();
+        var missingCarrier = EntityId.New();
+        Carry(store, missingCarrier, stone);
+
+        Assert.False(StoneInteractions.IsCarriedBy(store, stone).Value);
+        var result = StoneInteractions.TryPickUp(store, player, stone,
+            new WorldPosition(50, 50), reachCells: 2);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(StoneInteractionStatus.PickedUp, result.Value);
+        Assert.True(StoneInteractions.IsCarriedBy(store, stone, player).Value);
+        Assert.Equal(player, store.Get<CarriedBy>(stone).Value.Carrier);
+    }
+
+    [Fact]
+    public void Drop_WithADanglingCarrier_ReturnsNotCarried()
+    {
+        var (store, player, stone) = World();
+        Carry(store, EntityId.New(), stone);
+
+        var result = StoneInteractions.TryDrop(store, player, stone,
+            new WorldPosition(60, 61));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(StoneInteractionStatus.NotCarried, result.Value);
+        Assert.False(StoneInteractions.IsCarriedBy(store, stone).Value);
+    }
 }
