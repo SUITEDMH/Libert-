@@ -26,12 +26,14 @@ public static class Steps
     {
         ArgumentNullException.ThrowIfNull(store);
 
-        var dx = to.X - from.X;
-        var dy = to.Y - from.Y;
+        // The coordinates are longs, but their difference is not: min to max
+        // must be measured without wrapping before the one-cell rule is applied.
+        var dx = (Int128)to.X - from.X;
+        var dy = (Int128)to.Y - from.Y;
         if (dx == 0 && dy == 0)
             return Failure("world.step_onto_itself", "A step must change the cell.");
 
-        if (Math.Abs(dx) > 1 || Math.Abs(dy) > 1)
+        if (dx < -1 || dx > 1 || dy < -1 || dy > 1)
             return Failure("world.step_too_far",
                 $"A step goes to an adjacent cell, not from ({from.X}, {from.Y}) "
                 + $"to ({to.X}, {to.Y}).");
@@ -85,7 +87,12 @@ public static class Steps
     /// walks one cell instead of jumping: the sign of each axis, never more than one.
     /// </summary>
     public static WorldPosition OneStepTowards(WorldPosition from, long targetX, long targetY)
-        => new(from.X + Math.Sign(targetX - from.X), from.Y + Math.Sign(targetY - from.Y));
+        => new(
+            from.X + Direction(from.X, targetX),
+            from.Y + Direction(from.Y, targetY));
+
+    private static long Direction(long from, long target)
+        => target > from ? 1 : target < from ? -1 : 0;
 
     private static Result<bool> Failure(string code, string message)
         => Result<bool>.Failure(new Error(code, message, ErrorSeverity.Error));

@@ -63,6 +63,17 @@ public sealed class StepsTests
     }
 
     [Fact]
+    public void AnExtremeJump_IsRefusedWithoutOverflowing()
+    {
+        var step = Steps.IsAllowed(StoreWithWater(),
+            new WorldPosition(long.MinValue, 0),
+            new WorldPosition(long.MaxValue, 0));
+
+        Assert.True(step.IsFailure);
+        Assert.Equal("world.step_too_far", step.Error?.Code);
+    }
+
+    [Fact]
     public void AStepOntoTheSameCell_IsRefused()
     {
         var step = Steps.IsAllowed(StoreWithWater(),
@@ -126,6 +137,16 @@ public sealed class StepsTests
     {
         var here = new WorldPosition(10, 10);
         Assert.Equal(here, Steps.OneStepTowards(here, 10, 10));
+    }
+
+    [Fact]
+    public void OneStepTowards_ExtremeCoordinates_AdvanceOneCellWithoutOverflow()
+    {
+        var next = Steps.OneStepTowards(
+            new WorldPosition(long.MinValue, long.MaxValue),
+            long.MaxValue, long.MinValue);
+
+        Assert.Equal(new WorldPosition(long.MinValue + 1, long.MaxValue - 1), next);
     }
 
     /// <summary>
