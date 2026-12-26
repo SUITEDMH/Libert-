@@ -85,7 +85,7 @@ public partial class Main
         var restoredStore = new EntityStore();
         var codecs = SessionCodecs.Build();
         var randomness = new SimulationRandomness();
-        var scheduler = BuildScheduler(restoredStore, codecs, randomness, _habitant);
+        var scheduler = BuildScheduler(restoredStore, codecs, randomness, () => _habitant);
         var restoredSession = new SessionCoordinator(
             capture.SessionId, scheduler, randomness: randomness, saveOptions: null);
 

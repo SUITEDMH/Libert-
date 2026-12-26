@@ -313,6 +313,42 @@ public sealed class WanderFocusTests
         Assert.NotEqual(new WorldPosition(10, 0), position);
     }
 
+    [Fact]
+    public void Execute_FocusProvider_UsesTheFocusWhenItBecomesReadable()
+    {
+        var store = new EntityStore();
+        Assert.True(Zones.Create(store, "plaine",
+            new ZoneBounds(0, 0, 100, 100)).IsSuccess);
+        var focus = store.Create().Value;
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new Location(
+            new WorldPosition(50, 50))).IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(60, 60), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        var system = new WanderSystem(store, StartedRandomness(5),
+            radiusCells: 10, focusProvider: () => focus);
+
+        // No readable location yet: the generic Interest contract fails open.
+        Assert.Equal(SystemExecutionStatus.Completed,
+            system.Execute(Step(tick: 0)).Status);
+        Assert.NotEqual(new WorldPosition(50, 50),
+            store.Get<Location>(id).Value.Position);
+
+        // Once the host has a player location, the same system must filter.
+        Assert.True(store.Set(focus,
+            new Location(new WorldPosition(0, 0))).IsSuccess);
+        Assert.True(store.Set(id, new Location(
+            new WorldPosition(50, 50))).IsSuccess);
+        Assert.True(store.Set(id, new Walker(
+                new WorldPosition(60, 60), SpeedPerSecond: 10,
+                CarryUnitTicks: 0)).IsSuccess);
+        Assert.Equal(SystemExecutionStatus.Completed,
+            system.Execute(Step(tick: 1)).Status);
+        Assert.Equal(new WorldPosition(50, 50),
+            store.Get<Location>(id).Value.Position);
+    }
+
     private static SimulationStepContext Step(int tick)
         => new(Libert.Core.Identity.SessionId.New(), tick,
             new Libert.Core.Time.SimulationInstant(

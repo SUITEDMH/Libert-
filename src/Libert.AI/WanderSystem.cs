@@ -36,23 +36,32 @@ public sealed class WanderSystem : ISimulationSystem
     private readonly SimulationRandomness _randomness;
 
     private readonly EntityId? _focus;
+    private readonly Func<EntityId?>? _focusProvider;
     private readonly long _radiusCells;
 
     /// <summary>
     /// With a focus and a radius, walkers outside the area freeze: they
     /// are neither moved nor re-targeted until the focus comes back
     /// (ARCH-007 §3.3). The defaults simulate everyone, which keeps the
-    /// rule explicit for tests and small fixtures.
+    /// rule explicit for tests and small fixtures. A focus provider is resolved
+    /// on every run, so a host can supply the player after creating or restoring
+    /// it instead of freezing an empty id at composition time.
     /// </summary>
     public WanderSystem(
         EntityStore store, SimulationRandomness randomness,
-        EntityId? focus = null, long radiusCells = long.MaxValue)
+        EntityId? focus = null, long radiusCells = long.MaxValue,
+        Func<EntityId?>? focusProvider = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(randomness);
+        if (focus is not null && focusProvider is not null)
+            throw new ArgumentException(
+                "Choose either a fixed focus or a focus provider, not both.",
+                nameof(focusProvider));
         _store = store;
         _randomness = randomness;
         _focus = focus;
+        _focusProvider = focusProvider;
         _radiusCells = radiusCells;
     }
 
@@ -72,7 +81,8 @@ public sealed class WanderSystem : ISimulationSystem
 
         // Read once per tick: the focus is the same for every walker, and the
         // per-walker read turned one component lookup into one per entity.
-        var focusPoint = Interest.FocusPoint(_store, _focus);
+        var focusPoint = Interest.FocusPoint(
+            _store, _focusProvider?.Invoke() ?? _focus);
 
         // Same idea for the hierarchy: asking the store per step allocated an
         // ancestor set per candidate zone, for every walker, on every step

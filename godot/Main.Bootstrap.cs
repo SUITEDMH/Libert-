@@ -207,7 +207,7 @@ public partial class Main
     /// </summary>
     private SimulationScheduler BuildScheduler(
         EntityStore store, ComponentCodecRegistry codecs,
-        SimulationRandomness randomness, EntityId? inhabitant)
+        SimulationRandomness randomness, Func<EntityId?> inhabitant)
     {
         var scheduler = new SimulationScheduler();
         if (!scheduler.Register(new EntityStoreSystem(store, codecs)).IsSuccess)
@@ -227,7 +227,8 @@ public partial class Main
                 case "ai.wander":
                     registered = scheduler.Register(
                         new WanderSystem(store, randomness,
-                            inhabitant ?? default, _simulationRadius));
+                            focusProvider: inhabitant,
+                            radiusCells: _simulationRadius));
                     break;
                 case "ai.aging":
                     registered = scheduler.Register(
@@ -268,7 +269,7 @@ public partial class Main
         // cannot encode and takes the whole save with it.
         var codecs = SessionCodecs.Build();
         var randomness = new SimulationRandomness();
-        var scheduler = BuildScheduler(store, codecs, randomness, _habitant);
+        var scheduler = BuildScheduler(store, codecs, randomness, () => _habitant);
 
         var capture = RestorableCapture();
         _session = new SessionCoordinator(capture?.SessionId ?? SessionId.New(), scheduler,
