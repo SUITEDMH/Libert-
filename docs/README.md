@@ -97,3 +97,15 @@ le catalogue courant avec `composition.content_version_mismatch`. Une capture le
 sans `contentVersions` reste lisible pour ne pas casser les sauvegardes existantes ;
 l’hôte le signale dans le journal comme une sauvegarde legacy. Les graines aléatoires
 et les versions de contrats des systèmes restent portées séparément par le payload.
+
+### Cas d’utilisation de la pierre
+
+`Libert.World.StoneInteractions` encapsule le ramassage, le dépôt et le suivi de
+la pierre. Godot fournit la position entière effective du joueur (cube 3D inclus)
+et l’état provisoire `_carried` ; le service lit et écrit le `Location` de la
+pierre dans le store. La portée utilise `Interest.IsNear` (Chebyshev, borne
+inclusive). Un ramassage hors portée ou un dépôt sans pierre portée ne modifie
+pas la position. Le suivi d’une pierre au sol ne la déplace pas.
+
+Ce lot ne change pas le contrat de sauvegarde de `_carried` : la persistance de
+cet état hôte reste à arbitrer séparément.

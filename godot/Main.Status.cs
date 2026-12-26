@@ -184,7 +184,8 @@ public partial class Main
         var stone = _store.Get<Location>(_stone);
         if (stone.IsFailure)
             return null;
-        return IsWithinReach(EffectivePlayerPosition(), stone.Value.Position)
+        return Interest.IsNear(EffectivePlayerPosition(), stone.Value.Position,
+                _interactionReach)
             ? $"E : ramasser {_stoneLabel}"
             : null;
     }

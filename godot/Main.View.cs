@@ -156,25 +156,16 @@ public partial class Main
         if (_store is null || _stone == default)
             return;
 
-        if (_carried)
+        var stone = StoneInteractions.FollowPlayer(
+            _store, _stone, EffectivePlayerPosition(), _carried);
+        if (stone.IsFailure)
         {
-            // Written only when it moves: the stone used to be rewritten on
-            // every frame while carried, for the same position.
-            var carried = new Location(EffectivePlayerPosition());
-            if (_store.Get<Location>(_stone) is not { IsSuccess: true } current
-                || current.Value != carried)
-            {
-                var synced = _store.Set(_stone, carried);
-                if (synced.IsFailure)
-                    Log($"suivi refusé : {synced.Error?.Code}");
-            }
+            if (_carried)
+                Log($"suivi refusé : {stone.Error?.Code}");
+            return;
         }
 
-        var stone = _store.Get<Location>(_stone);
-        if (stone.IsFailure)
-            return;
-
-        var position = stone.Value.Position;
+        var position = stone.Value;
         if (_stoneVisual is not null)
             _stoneVisual.Position = MapOrigin
                 + new Vector2(
