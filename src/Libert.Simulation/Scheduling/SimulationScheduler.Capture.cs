@@ -109,14 +109,18 @@ public sealed partial class SimulationScheduler
     /// Applies a capture previously taken by CaptureSystemStates, for a session being
     /// restored in a new context. Every started system must be present with its current
     /// contract version and no other entry is accepted, so a save made with different
-    /// systems or rules is refused instead of half applied. Scheduling state is applied
-    /// first, then the state of each system in initialization order; a failing
-    /// RestoreState refuses the rest. The caller discards the session when this fails:
-    /// systems already given their state are not rolled back.
+    /// systems or rules is refused instead of half applied. For a legacy capture,
+    /// a stateless system explicitly marked AllowMissingFromLegacyCapture may be
+    /// absent; it starts with the restored entity state and a fresh schedule. Every
+    /// other missing system is refused. Scheduling state is applied first, then the
+    /// state of each system in initialization order; a failing RestoreState refuses
+    /// the rest. The caller discards the session when this fails: systems already
+    /// given their state are not rolled back.
     /// </summary>
     public Result RestoreSystemStates(
         IReadOnlyList<SystemStateCapture> captured,
-        SimulationInstant lastTickEnd)
+        SimulationInstant lastTickEnd,
+        bool legacyCapture = false)
     {
         if (!_initialized || _stopRequested)
             return Result.Failure(new Error("scheduler.invalid_state",
@@ -161,9 +165,16 @@ public sealed partial class SimulationScheduler
         {
             var id = system.Descriptor.Id;
             if (!capturedById.TryGetValue(id, out var entry))
+            {
+                if (legacyCapture
+                    && system.Descriptor.AllowMissingFromLegacyCapture
+                    && system is not IStatefulSimulationSystem)
+                    continue;
+
                 return Result.Failure(new Error("scheduler.restore_missing_system",
                     $"System '{id}' is missing from the capture.",
                     ErrorSeverity.Error));
+            }
             if (entry.ContractVersion != system.Descriptor.ContractVersion)
                 return Result.Failure(new Error("scheduler.restore_version_mismatch",
                     $"System '{id}' was saved with contract version {entry.ContractVersion} " +
@@ -179,7 +190,14 @@ public sealed partial class SimulationScheduler
         foreach (var system in _started)
         {
             var id = system.Descriptor.Id;
-            var entry = capturedById[id];
+            if (!capturedById.TryGetValue(id, out var entry))
+            {
+                // A legacy-only system starts with a fresh schedule. Its state,
+                // when any, belongs to the restored entity store.
+                _nextDue.Remove(id);
+                _handledUntil.Remove(id);
+                continue;
+            }
             if (entry.NextDue is { } due)
                 _nextDue[id] = due;
             if (entry.HandledUntil is { } handled)
@@ -205,7 +223,9 @@ public sealed partial class SimulationScheduler
         foreach (var system in _started)
         {
             var id = system.Descriptor.Id;
-            if (capturedById[id].Lifecycle is not { } lifecycle
+            if (!capturedById.TryGetValue(id, out var entry))
+                continue;
+            if (entry.Lifecycle is not { } lifecycle
                 || lifecycle == SystemLifecycleState.Active)
                 continue;
 

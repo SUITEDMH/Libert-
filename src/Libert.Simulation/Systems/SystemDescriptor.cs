@@ -24,6 +24,12 @@ public sealed class SystemDescriptor
     public SimulationDuration Interval { get; }
 
     public bool IsCritical { get; }
+
+    /// <summary>
+    /// Allows a legacy capture to omit this stateless system. Its state must live
+    /// in components owned by another system, so it can start from the restored store.
+    /// </summary>
+    public bool AllowMissingFromLegacyCapture { get; }
     public IReadOnlyList<ContentId> Dependencies => _dependencies;
 
     public SystemDescriptor(
@@ -33,7 +39,8 @@ public sealed class SystemDescriptor
         SystemPriority priority,
         SimulationDuration interval,
         IEnumerable<ContentId>? dependencies = null,
-        bool isCritical = false)
+        bool isCritical = false,
+        bool allowMissingFromLegacyCapture = false)
     {
         if (string.IsNullOrWhiteSpace(id.Value))
             throw new ArgumentException("A valid system content ID is required.", nameof(id));
@@ -60,6 +67,7 @@ public sealed class SystemDescriptor
         Priority = priority;
         Interval = interval;
         IsCritical = isCritical;
+        AllowMissingFromLegacyCapture = allowMissingFromLegacyCapture;
         _dependencies = Array.AsReadOnly(dependencyArray);
     }
 }

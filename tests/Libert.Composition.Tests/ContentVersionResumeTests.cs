@@ -1,7 +1,13 @@
+using Libert.AI;
+using Libert.Characters;
+using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Snapshots;
 using Libert.Core.Time;
+using Libert.Simulation.Entities;
+using Libert.Simulation.Scheduling;
 using Libert.Simulation.Sessions;
+using Libert.Simulation.Systems;
 using Libert.Simulation.Time;
 using Xunit;
 
@@ -62,5 +68,88 @@ public sealed class ContentVersionResumeTests
 
         Assert.Equal(ResumeOutcome.Resumable, decision.Outcome);
         Assert.Null(decision.Capture?.ContentVersions);
+    }
+
+    [Fact]
+    public async Task LegacySqliteCapture_RestoresHealthAndNextSaveDeclaresIt()
+    {
+        await using var database = new TestDatabase();
+        SessionId sessionId;
+        EntityId entityId;
+
+        // This is the shape of the old save: no contentVersions field and no
+        // ai.health entry, while the entity state itself is present.
+        await using (var store = await database.OpenStoreAsync())
+        {
+            var entityStore = new EntityStore();
+            var scheduler = HealthScheduler(entityStore, includeHealth: false);
+            var session = new SessionCoordinator(SessionId.New(), scheduler,
+                timeSource: new FrozenTimeSource(),
+                loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
+                saveOptions: new SessionSaveOptions(
+                    new SqliteSessionCaptureWriter(store), automaticInterval: null));
+            sessionId = session.Id;
+            Assert.True((await session.InitializeAsync()).IsSuccess);
+            entityId = entityStore.Create().Value;
+            Assert.True(entityStore.Set(entityId, new VitalAttributes(80)).IsSuccess);
+            Assert.True(entityStore.Set(entityId, new Needs(99, 1)).IsSuccess);
+            Assert.True(session.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+            Assert.True((await session.SaveAsync()).IsSuccess);
+            Assert.True((await session.StopAsync()).IsSuccess);
+        }
+
+        await using var reopened = await database.OpenStoreAsync();
+        var versions = new Dictionary<ContentId, int> { [Stone] = 3 };
+        var decision = await SessionResume.DecideAsync(reopened, versions);
+        Assert.Equal(ResumeOutcome.Resumable, decision.Outcome);
+        var legacy = decision.Capture!;
+        Assert.Null(legacy.ContentVersions);
+        Assert.DoesNotContain(legacy.Systems, entry =>
+            entry.SystemId == ContentId.Parse("ai.health"));
+
+        var restoredStore = new EntityStore();
+        var restoredScheduler = HealthScheduler(restoredStore, includeHealth: true);
+        var restored = new SessionCoordinator(legacy.SessionId, restoredScheduler,
+            timeSource: new FrozenTimeSource(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
+            saveOptions: new SessionSaveOptions(
+                new SqliteSessionCaptureWriter(reopened, contentVersions: versions),
+                automaticInterval: null));
+        var opened = await restored.InitializeRestoredAsync(legacy);
+        Assert.True(opened.IsSuccess, opened.Error?.Message);
+        Assert.Equal(80, restoredStore.Get<VitalAttributes>(entityId).Value.Health);
+        Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.Equal(79, restoredStore.Get<VitalAttributes>(entityId).Value.Health);
+        Assert.True((await restored.SaveAsync()).IsSuccess);
+        Assert.True((await restored.StopAsync()).IsSuccess);
+
+        // The next save is modern again: it carries both the catalog versions
+        // and the health system, so a later restore remains fully strict.
+        var next = await SessionResume.DecideAsync(reopened, versions);
+        Assert.Equal(ResumeOutcome.Resumable, next.Outcome);
+        Assert.NotNull(next.Capture?.ContentVersions);
+        Assert.Contains(next.Capture!.Systems, entry =>
+            entry.SystemId == ContentId.Parse("ai.health"));
+        Assert.Equal(sessionId, next.Capture.SessionId);
+    }
+
+    private sealed class FrozenTimeSource : IMonotonicTimeSource
+    {
+        public long GetTimestamp() => 0;
+
+        public TimeSpan GetElapsedTime(long startingTimestamp, long endingTimestamp)
+            => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
+    }
+
+    private static SimulationScheduler HealthScheduler(
+        EntityStore store, bool includeHealth)
+    {
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(
+            new EntityStoreSystem(store, SessionCodecs.Build())).IsSuccess);
+        Assert.True(scheduler.Register(new NeedsSystem(store)).IsSuccess);
+        if (includeHealth)
+            Assert.True(scheduler.Register(new HealthSystem(store)).IsSuccess);
+        return scheduler;
     }
 }

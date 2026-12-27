@@ -22,20 +22,20 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 
 ## 2. Ce qui est prouvé, et comment
 
-1071 tests, tous verts en Release et en Debug, répartis ainsi :
+1139 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
-| `Libert.Simulation.Tests` | 263 |
-| `Libert.Content.Tests` | 169 |
-| `Libert.Robustness.Tests` | 140 |
+| `Libert.Simulation.Tests` | 264 |
+| `Libert.Content.Tests` | 183 |
+| `Libert.Robustness.Tests` | 142 |
 | `Libert.Characters.Tests` | 128 |
 | `Libert.Persistence.Tests` | 73 |
 | `Libert.Core.Tests` | 75 |
-| `Libert.Composition.Tests` | 60 |
-| `Libert.AI.Tests` | 49 |
-| `Libert.World.Tests` | 64 |
-| `Libert.Economy.Tests` | 42 |
+| `Libert.Composition.Tests` | 77 |
+| `Libert.AI.Tests` | 51 |
+| `Libert.World.Tests` | 95 |
+| `Libert.Economy.Tests` | 43 |
 | `Libert.HookCampaign.Tests` | 8 |
 
 Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
@@ -48,9 +48,10 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 - **Le rendu sous Windows** : les hooks et les captures ont été exécutés sous Linux
   avec `xvfb`, mais la fenêtre, le rendu et le panneau restent à valider sous Windows.
   La checklist est `docs/verification-windows.md`.
-- **La reprise sur une vraie partie** : validée sous Linux contre une copie contrôlée
-  de la base, avec une tenue et une couleur de couche différentes du défaut. La
-  validation Windows reste à faire.
+- **La reprise sur une vraie partie Windows** : la chaîne SQLite legacy est testée
+  sous Linux (capture sans `contentVersions`, restauration avec `ai.health`, nouvelle
+  sauvegarde contenant ce système). La reprise de ta base Windows et le rendu restent
+  à valider sur ton PC.
 - **Les performances** : mesurées dans ARCH-007 sur ce bac à sable uniquement.
 
 ## 4. Dettes et limites connues, dites au lieu d'être cachées

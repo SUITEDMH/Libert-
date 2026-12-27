@@ -156,5 +156,6 @@ public sealed class HealthSystemTests
         Assert.Equal(new[] { ContentId.Parse("ai.needs") },
             system.Descriptor.Dependencies.ToArray());
         Assert.False(system.Descriptor.IsCritical);
+        Assert.True(system.Descriptor.AllowMissingFromLegacyCapture);
     }
 }

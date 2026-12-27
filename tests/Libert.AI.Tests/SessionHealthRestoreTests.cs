@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -76,6 +77,59 @@ public sealed class SessionHealthRestoreTests
     }
 
     [Fact]
+    public async Task LegacyCaptureWithoutHealth_ResumesAndNextSaveIncludesIt()
+    {
+        var sourceWriter = new RecordingWriter();
+        var sourceStore = new EntityStore();
+        var source = NewSession(
+            SessionId.New(), BuildScheduler(sourceStore, includeHealth: false), sourceWriter);
+        Assert.True((await source.InitializeAsync()).IsSuccess);
+        var id = sourceStore.Create().Value;
+        Assert.True(sourceStore.Set(id, new VitalAttributes(80)).IsSuccess);
+        Assert.True(sourceStore.Set(id, new Needs(99, 1)).IsSuccess);
+        Assert.True(source.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.True((await source.SaveAsync()).IsSuccess);
+
+        var legacy = sourceWriter.Last!;
+        Assert.Null(legacy.ContentVersions);
+        Assert.DoesNotContain(legacy.Systems, entry =>
+            entry.SystemId == ContentId.Parse("ai.health"));
+        Assert.True((await source.StopAsync()).IsSuccess);
+
+        var restoredStore = new EntityStore();
+        var restoredWriter = new RecordingWriter();
+        var restored = NewSession(
+            legacy.SessionId, BuildScheduler(restoredStore, includeHealth: true), restoredWriter);
+        var restoredResult = await restored.InitializeRestoredAsync(legacy);
+
+        Assert.True(restoredResult.IsSuccess, restoredResult.Error?.Message);
+        Assert.Equal(80, restoredStore.Get<VitalAttributes>(id).Value.Health);
+        Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.Equal(79, restoredStore.Get<VitalAttributes>(id).Value.Health);
+        Assert.True((await restored.SaveAsync()).IsSuccess);
+        Assert.Contains(restoredWriter.Last!.Systems, entry =>
+            entry.SystemId == ContentId.Parse("ai.health"));
+        Assert.True((await restored.StopAsync()).IsSuccess);
+
+        // The same incomplete capture is not accepted once it declares the
+        // current content versions: legacy compatibility must not become a
+        // general permission to drop a system from a modern save.
+        var modernCapture = legacy with
+        {
+            ContentVersions = ImmutableDictionary<ContentId, int>.Empty.Add(
+                ContentId.Parse("prehistoire.item.stone"), 1)
+        };
+        var modernStore = new EntityStore();
+        var modernSession = NewSession(
+            modernCapture.SessionId, BuildScheduler(modernStore, includeHealth: true),
+            new RecordingWriter());
+        var refused = await modernSession.InitializeRestoredAsync(modernCapture);
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal("scheduler.restore_missing_system", refused.Error?.Code);
+    }
+
+    [Fact]
     public async Task HealthDepletion_PausesTheSessionOnce()
     {
         var writer = new RecordingWriter();
@@ -123,6 +177,25 @@ public sealed class SessionHealthRestoreTests
         Assert.Equal(new Needs(Needs.MaxValue, 47),
             store.Get<Needs>(id).Value);
     }
+
+    private static SimulationScheduler BuildScheduler(
+        EntityStore store, bool includeHealth)
+    {
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(
+            new EntityStoreSystem(store, CodecsWithNeedsAndVitals())).IsSuccess);
+        Assert.True(scheduler.Register(new NeedsSystem(store)).IsSuccess);
+        if (includeHealth)
+            Assert.True(scheduler.Register(new HealthSystem(store)).IsSuccess);
+        return scheduler;
+    }
+
+    private static SessionCoordinator NewSession(
+        SessionId id, SimulationScheduler scheduler, RecordingWriter writer)
+        => new(id, scheduler,
+            timeSource: new FrozenTimeSource(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
+            saveOptions: new SessionSaveOptions(writer, automaticInterval: null));
 
     private static ComponentCodecRegistry CodecsWithNeedsAndVitals()
     {

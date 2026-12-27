@@ -119,6 +119,14 @@ Les migrations sont ordonnées, transactionnelles, et relisent la version dans l
 2. Chaque système reçoit son état par `RestoreState` ; un parseur lit **en lecture seule** — lire l'état du monde hors restauration, ou écrire un état que l'on ne possède pas, est un refus (SES-010).
 3. Un état inconnu, un système absent du registre, une référence nulle ou en échec : refus, pas de valeur par défaut silencieuse.
 
+Pour une capture legacy sans `contentVersions`, il existe une exception explicitement
+limitée : un système stateless portant `AllowMissingFromLegacyCapture` peut être absent.
+Actuellement seul `ai.health` porte ce marqueur ; il reprend depuis les composants du
+store restauré et une planification neuve. Les systèmes avec état propre, les captures
+modernes et toute autre absence restent refusés (`scheduler.restore_missing_system`).
+La prochaine sauvegarde réintroduit le système capturé. Cette exception ne rend pas
+automatiquement lisible une capture corrompue ou incomplète au sens moderne.
+
 ### 5.4 Contrat du store (`SqliteSessionSnapshotStore`)
 
 - `InitializeAsync` : ouvre la base, applique les migrations.

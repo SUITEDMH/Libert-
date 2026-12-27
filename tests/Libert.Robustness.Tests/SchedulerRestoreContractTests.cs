@@ -405,6 +405,54 @@ public sealed class SchedulerRestoreContractTests
             => ValueTask.FromResult(Result.Success());
     }
 
+    [Fact]
+    public async Task OnlyAnExplicitStatelessSystem_CanBeAbsentFromALegacyCapture()
+    {
+        var legacyScheduler = await StartedAsync(
+            new LegacyStatelessProbe("test.legacy"), new StatefulProbe("test.stateful"));
+        var legacy = legacyScheduler.RestoreSystemStates(
+            [StateFor("test.stateful")], SimulationInstant.Zero, legacyCapture: true);
+        Assert.True(legacy.IsSuccess, legacy.Error?.Message);
+
+        var modernScheduler = await StartedAsync(
+            new LegacyStatelessProbe("test.legacy"), new StatefulProbe("test.stateful"));
+        var modern = modernScheduler.RestoreSystemStates(
+            [StateFor("test.stateful")], SimulationInstant.Zero, legacyCapture: false);
+        Assert.True(modern.IsFailure);
+        Assert.Equal("scheduler.restore_missing_system", modern.Error?.Code);
+
+        var statefulScheduler = await StartedAsync(
+            new LegacyStatelessProbe("test.legacy"), new StatefulProbe("test.stateful"));
+        var statefulMissing = statefulScheduler.RestoreSystemStates(
+            [new SystemStateCapture(ContentId.Parse("test.legacy"), 1, null, null, null)
+            {
+                Lifecycle = SystemLifecycleState.Active
+            }], SimulationInstant.Zero, legacyCapture: true);
+        Assert.True(statefulMissing.IsFailure);
+        Assert.Equal("scheduler.restore_missing_system", statefulMissing.Error?.Code);
+    }
+
+    private static SystemStateCapture StateFor(string id)
+        => new(ContentId.Parse(id), 1, "{\"counter\":0}",
+            null, null) { Lifecycle = SystemLifecycleState.Active };
+
+    private sealed class LegacyStatelessProbe(string id) : ISimulationSystem
+    {
+        public SystemDescriptor Descriptor { get; } = new(
+            ContentId.Parse(id), 1, SimulationPhase.ScheduledSystems,
+            SystemPriority.Normal, SimulationDuration.Zero,
+            allowMissingFromLegacyCapture: true);
+
+        public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
+            => ValueTask.FromResult(Result.Success());
+
+        public SystemExecutionResult Execute(in SimulationStepContext context)
+            => SystemExecutionResult.Completed();
+
+        public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
+            => ValueTask.FromResult(Result.Success());
+    }
+
     /// <summary>
     /// Probe whose initialization can be made to fail, to stand for a module
     /// that depends on something outside the session (a file, a device).

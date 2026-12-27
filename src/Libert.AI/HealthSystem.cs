@@ -39,7 +39,8 @@ public sealed class HealthSystem : ISimulationSystem
         SimulationPhase.ScheduledSystems,
         SystemPriority.Normal,
         interval: new SimulationDuration(TimeSpan.TicksPerSecond),
-        dependencies: new[] { ContentId.Parse("ai.needs") });
+        dependencies: new[] { ContentId.Parse("ai.needs") },
+        allowMissingFromLegacyCapture: true);
 
     public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
         => ValueTask.FromResult(Result.Success());

@@ -20,6 +20,7 @@ public sealed class SystemDescriptorTests
         Assert.Equal(5, descriptor.Interval.Ticks);
         Assert.Equal([dependency], descriptor.Dependencies);
         Assert.True(descriptor.IsCritical);
+        Assert.False(descriptor.AllowMissingFromLegacyCapture);
     }
 
     [Fact]

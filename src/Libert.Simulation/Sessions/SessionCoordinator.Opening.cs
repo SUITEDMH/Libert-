@@ -180,7 +180,9 @@ public sealed partial class SessionCoordinator
         if (initialization.IsFailure)
             return initialization;
 
-        var restoration = _scheduler.RestoreSystemStates(capture.Systems, capture.Instant);
+        var restoration = _scheduler.RestoreSystemStates(
+            capture.Systems, capture.Instant,
+            legacyCapture: capture.ContentVersions is null);
         if (restoration.IsFailure)
             return restoration;
 

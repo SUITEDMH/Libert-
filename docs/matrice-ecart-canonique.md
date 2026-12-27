@@ -59,7 +59,7 @@ Les documents du Drive sont des références à examiner, pas une preuve que cha
 | `SYS-MAGIC` | P3 | **Non repéré** ; l’univers préhistorique actuel est réaliste. | Ne pas activer la magie par défaut ; définir plus tard une extension pour univers fantastiques. | Univers réaliste sans magie et pack fantastique optionnel. |
 | `SYS-ART` | P1/P4 | **Partiel** : sprites du personnage, avatar et salle 3D existent. | Pack Drive v1 non inspecté/intégré ; rigs, modularité, éclairage, licences et budgets niveau A à valider. | Inventaire des assets, provenance/licences et captures conformes à la charte A. |
 | `SYS-STREAM` | P4 | **Partiel basique** : rayon de simulation et transitions locales. | Cellules, ressources, préchargement, déchargement, LOD, culling et budgets non couverts. | Benchmark de transition sans chargement bloquant hors budget convenu. |
-| `SYS-SAVE` | P0/P1 | **Partiel avancé** : SQLite versionné, migrations, snapshots `Manual`, `Automatic`, `Decisive`, reprise et versions de définitions dans les captures (`a8d2bc5`). | Slots/historique/checkpoint utilisateur, versions de packs au sens pack, acceptation des legacy sans versions et scénarios Windows restent à arbitrer ou compléter. | Sauvegarde/rechargement sans perte et checkpoint distinct non destructif. |
+| `SYS-SAVE` | P0/P1 | **Partiel avancé** : SQLite versionné, migrations, snapshots `Manual`, `Automatic`, `Decisive`, reprise et versions de définitions dans les captures (`a8d2bc5`). La reprise legacy sans `contentVersions` est explicitement couverte pour le système stateless `ai.health`. | Slots/historique/checkpoint utilisateur, versions de packs au sens pack et scénarios Windows restent à arbitrer ou compléter. | Sauvegarde/rechargement sans perte et checkpoint distinct non destructif. |
 | `SYS-TOOLS` | P0/P3 | **Partiel** : bibliothèque, CLI et panneau d’édition de contenu existent. | Import/export, documentation et certains contrats de création restent à compléter. | Ajout d’un métier ou événement sans écrire de C#. |
 | `SYS-QUALITY` | P0 | **Socle présent** : 1108 tests locaux Debug/Release, builds Godot Debug/Release 0/0 et 8 hooks verts sur `1e10a28` ; hook activité manuel 5/5. | Aucun workflow GitHub distant validé et workflows suspendus sur demande ; benchmarks et licences à compléter. | CI validée uniquement avec une nouvelle autorisation de l’utilisateur, puis benchmarks reproductibles. |
 | `SYS-OPS` | P4 | **Partiel** : checklist Windows et validations Linux existent. | Validation Windows, packaging, Android et crash reports ne sont pas faits. | Build Windows reproductible et essai sur configuration réelle. |
@@ -95,7 +95,7 @@ Définir les ADR et contrats génériques `ActivityDefinition`, `ActivityContext
 
 ### Option C — cas limites de sauvegarde P0
 
-Arbitrer d’abord l’acceptation des sauvegardes legacy sans `contentVersions`, puis traiter les slots/checkpoint et les scénarios Windows. Ne pas assimiler la lisibilité legacy à une compatibilité complète.
+La reprise legacy sans `contentVersions` est désormais explicitement couverte pour `ai.health`, avec refus strict pour les autres absences et les captures modernes. Restent les slots/checkpoint et les scénarios Windows. La lisibilité legacy ne doit pas être assimilée à une compatibilité complète.
 
 ### Option D — documentation seule
 

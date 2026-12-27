@@ -4,7 +4,7 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence locale courante : 1136 tests verts en Debug et en Release, builds Godot
+Référence locale courante : 1139 tests verts en Debug et en Release, builds Godot
 Debug/Release à 0/0 et hooks verts. Ces résultats ne cochent pas les étapes Windows
 ci-dessous.
 
@@ -12,8 +12,8 @@ ci-dessous.
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1136 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1136 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1139 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1139 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -109,6 +109,56 @@ même code que le démarrage. Ta partie sauvegardée est intacte après un essai
 - [ ] lancer avec `--carried-resume-test --no-saves`
 - [ ] le journal confirme le ramassage avant capture puis `reprise-test : RÉUSSI`
 - [ ] le processus sort avec le code 0 ; un échec sort avec 1 et nomme le problème
+
+## 5 ter. Reprise de la sauvegarde legacy du 25/12/2026
+
+À exécuter sur le PC Windows, depuis un terminal PowerShell, après publication du
+correctif. Le correctif est validé ici sous Linux ; cette étape reste à faire sur ta
+configuration réelle.
+
+```powershell
+$project = 'C:\Users\BOUBA\Documents\Mohamed BAMBA\Le jeu de liberté totale\le jeu'
+$godot = 'C:\Users\BOUBA\Desktop\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64.exe'
+Set-Location $project
+
+git pull
+dotnet build Libert.sln -c Release
+dotnet test Libert.sln -c Release
+dotnet test Libert.sln -c Debug
+dotnet build godot/Libert.Host.csproj -c Debug
+dotnet build godot/Libert.Host.csproj -c Release
+```
+
+Puis les hooks et la campagne, sans toucher à ta partie :
+
+```powershell
+& $godot --headless --path (Join-Path $project 'godot') -- --resume-test --no-saves
+& $godot --headless --path (Join-Path $project 'godot') -- --carried-resume-test --no-saves
+dotnet run --project tools/HookCampaign -c Release -- --godot $godot
+```
+
+Fais une copie de sécurité de la base avant d'ouvrir le jeu avec ta vraie sauvegarde :
+
+```powershell
+$save = Join-Path $env:APPDATA 'Godot\app_userdata\Libert Host\saves\session.db'
+if (-not (Test-Path -LiteralPath $save)) { throw "Sauvegarde introuvable : $save" }
+$backup = "$save.legacy-20261225-$([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')).bak"
+Copy-Item -LiteralPath $save -Destination $backup -ErrorAction Stop
+& $godot --path (Join-Path $project 'godot')
+```
+
+Résultat attendu :
+
+- [ ] le journal montre `reprise de la session a18e66d5-f48b-41ad-9a4a-f391315d8941` ;
+- [ ] aucun échec `scheduler.restore_missing_system` pour `ai.health` ;
+- [ ] le statut indique `Origine : partie reprise`, pas `partie neuve` ;
+- [ ] le personnage et le monde restaurés sont visibles et la santé continue d'évoluer ;
+- [ ] la fermeture écrit une nouvelle sauvegarde sans effacer la copie de sécurité.
+
+Si le démarrage échoue, ne relance pas avec `--new-game` pour contourner le refus :
+releve le code et le message (`scheduler.restore_missing_system` ou une autre cause)
+et joins le journal complet. Une capture moderne incomplète doit continuer à être
+refusée.
 
 ## 6. L'éditeur de contenu
 

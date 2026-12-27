@@ -98,6 +98,14 @@ sans `contentVersions` reste lisible pour ne pas casser les sauvegardes existant
 l’hôte le signale dans le journal comme une sauvegarde legacy. Les graines aléatoires
 et les versions de contrats des systèmes restent portées séparément par le payload.
 
+La lisibilité legacy ne dispense pas de la restauration complète. Pour ce type de
+capture uniquement, un système stateless peut être absent s’il porte explicitement
+`AllowMissingFromLegacyCapture` ; le seul système concerné actuellement est `ai.health`.
+Il redémarre sur le store restauré avec une planification neuve, car son état vit dans
+`VitalAttributes`. Toute autre absence est refusée avec `scheduler.restore_missing_system`,
+et une capture moderne incomplète reste refusée même si elle omet `ai.health`. La
+prochaine sauvegarde contient de nouveau `ai.health` et les versions du catalogue.
+
 ### Cas d’utilisation de la pierre
 
 `Libert.World.StoneInteractions` encapsule le ramassage, le dépôt et le suivi de
