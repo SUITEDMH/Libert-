@@ -129,7 +129,7 @@ public sealed class ContentEditorRepairTests
 
         var catalog = ContentCatalog.Load(File.ReadAllText(target));
         Assert.True(catalog.IsSuccess, catalog.Error?.Message);
-        Assert.Equal(17, catalog.Value.Count);
+        Assert.Equal(18, catalog.Value.Count);
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed class ContentEditorRepairTests
 
         var catalog = ContentCatalog.Load(File.ReadAllText(target));
         Assert.True(catalog.IsSuccess, catalog.Error?.Message);
-        Assert.Equal(17, catalog.Value.Count);
+        Assert.Equal(18, catalog.Value.Count);
     }
 
     [Fact]

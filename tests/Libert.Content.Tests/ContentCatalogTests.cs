@@ -268,7 +268,7 @@ public sealed class ContentCatalogTests
         var outfit = catalog.Get(ContentId.Parse("prehistoire.appearance.outfit"));
         Assert.True(outfit.IsSuccess);
         Assert.Equal(4, outfit.Value.References.Length);
-        Assert.Equal(16, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
+        Assert.Equal(17, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
 
         // The era declares its systems in document order: the host builds
         // its registration list from exactly this sequence.
@@ -279,7 +279,7 @@ public sealed class ContentCatalogTests
                 .AsText("system_id").Value)
             .ToArray();
         Assert.Equal(
-            new[] { "ai.needs", "ai.wander", "ai.aging", "ai.weather", "ai.incidents",
+            new[] { "ai.needs", "ai.health", "ai.wander", "ai.aging", "ai.weather", "ai.incidents",
                     "world.regrowth" },
             systems);
         Assert.Equal(1, catalog.Version);

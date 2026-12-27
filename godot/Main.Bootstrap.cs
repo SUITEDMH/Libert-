@@ -224,6 +224,9 @@ public partial class Main
                 case "ai.needs":
                     registered = scheduler.Register(new NeedsSystem(store));
                     break;
+                case "ai.health":
+                    registered = scheduler.Register(new HealthSystem(store));
+                    break;
                 case "ai.wander":
                     registered = scheduler.Register(
                         new WanderSystem(store, randomness,

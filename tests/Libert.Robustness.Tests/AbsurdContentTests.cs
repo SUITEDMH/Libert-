@@ -208,7 +208,7 @@ public sealed class AbsurdContentTests
         var result = ContentCatalog.Load(json);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(17, result.Value.Count);
+        Assert.Equal(18, result.Value.Count);
     }
 
     private static string RepoFile(string relative)

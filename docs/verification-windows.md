@@ -4,16 +4,16 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Préparation sur `feature/p0-data-contracts` : la référence locale au commit `44c5833`
-est de 1122 tests verts en Debug et en Release, builds Godot Debug/Release à 0/0 et
-hooks verts. Ces résultats ne cochent pas les étapes Windows ci-dessous.
+Référence locale courante : 1136 tests verts en Debug et en Release, builds Godot
+Debug/Release à 0/0 et hooks verts. Ces résultats ne cochent pas les étapes Windows
+ci-dessous.
 
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1122 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1122 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1136 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1136 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 

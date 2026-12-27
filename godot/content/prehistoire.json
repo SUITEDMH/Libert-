@@ -223,6 +223,16 @@
       }
     },
     {
+      "id": "prehistoire.simulation.health",
+      "category": "simulation",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "system_id": {
+          "value": "ai.health"
+        }
+      }
+    },
+    {
       "id": "prehistoire.simulation.wander",
       "category": "simulation",
       "era": "prehistoire.era.base",

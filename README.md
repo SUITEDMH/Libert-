@@ -6,7 +6,7 @@ Libert- est un jeu de simulation ambitieux, modulaire et extensible. Le joueur s
 
 ## État du projet
 
-- **Phase :** réalisation du moteur (cœur, simulation, sauvegarde). Rien n'est encore jouable et le projet Godot n'est pas créé.
+- **Phase :** prototype vertical avancé sous C# / Godot .NET : carte 2D/3D, personnage, simulation de base et sauvegardes/reprise. Le moteur complet et les systèmes sociaux avancés restent à construire.
 - **Premier terrain de référence :** préhistoire.
 - **Technologie principale :** C# avec Godot .NET.
 - **Outils de création :** Blender et Krita.

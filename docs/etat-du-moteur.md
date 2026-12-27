@@ -200,6 +200,10 @@ Septième passe de chasse aux bugs, sur les reproductions externes :
 - Les captures refusent les propriétés JSON dupliquées et les champs `randomness`
   inconnus. Un `LastCompletedTickIndex` à `long.MaxValue` est refusé avant l’initialisation,
   à l’écriture SQLite et dans le parser, au lieu de produire une exception tardive.
+- Le couplage besoins → santé était testé mais absent de la composition Godot :
+  `ai.health` est maintenant déclaré dans la préhistoire et enregistré par
+  `BuildScheduler`, après sa dépendance `ai.needs`. Les proofs Godot de reprise et de
+  reprise portée confirment le démarrage avec ce système.
 
 Une longue course de 1 000 ticks sur les besoins, la santé et l’errance, avec quatre
 sauvegardes/reprises, compare un monde continu à un monde restauré : trajectoires,
