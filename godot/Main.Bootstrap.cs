@@ -129,6 +129,11 @@ public partial class Main
                 _resumeTest = true;
                 Log("hook de test : reprise après sauvegarde");
             }
+            else if (argument == "--soak-test")
+            {
+                _soakTest = true;
+                Log("hook de test : longue course avec restaurations répétées");
+            }
             else if (argument == "--world-test")
             {
                 _worldTest = true;
@@ -207,8 +212,11 @@ public partial class Main
     /// </summary>
     private SimulationScheduler BuildScheduler(
         EntityStore store, ComponentCodecRegistry codecs,
-        SimulationRandomness randomness, Func<EntityId?> inhabitant)
+        SimulationRandomness randomness, Func<EntityId?> inhabitant,
+        DomainEventDispatcher? events = null)
     {
+        var eventDispatcher = events ?? _events
+            ?? throw new InvalidOperationException("Le dispatcher d'événements doit exister.");
         var scheduler = new SimulationScheduler();
         if (!scheduler.Register(new EntityStoreSystem(store, codecs)).IsSuccess)
             throw new InvalidOperationException(
@@ -235,16 +243,16 @@ public partial class Main
                     break;
                 case "ai.aging":
                     registered = scheduler.Register(
-                        new AgingSystem(store, _lifespanYears, _events));
+                        new AgingSystem(store, _lifespanYears, eventDispatcher));
                     break;
                 case "ai.weather":
                     registered = scheduler.Register(
-                        new WeatherSystem(store, randomness, _events,
+                        new WeatherSystem(store, randomness, eventDispatcher,
                             _daysPerSeason));
                     break;
                 case "ai.incidents":
                     registered = scheduler.Register(
-                        new IncidentSystem(store, randomness, _events,
+                        new IncidentSystem(store, randomness, eventDispatcher,
                             _stormIncidentChance));
                     break;
                 case "world.regrowth":

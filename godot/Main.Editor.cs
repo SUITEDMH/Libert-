@@ -92,6 +92,11 @@ public partial class Main
         if (_resumeTest && !_resumeTestDone && _frameCount == 90 && _session is not null)
             _ = RunResumeTestAsync();
 
+        // --soak-test: two isolated sessions run the real host composition for
+        // 1000 ticks, with repeated save/stop/restore checkpoints.
+        if (_soakTest && !_soakTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunSoakTestAsync();
+
         // --editor-shot: the panel opened on a copy, then the engine
         // photographs its own window, so the rendering can be looked at
         // without describing it.

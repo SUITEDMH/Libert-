@@ -35,6 +35,11 @@ Le projet `benchmarks/Libert.Benchmarks` n'est **pas** une suite de tests : il m
 4. **Pas d'assertion de durée** dans la suite de tests : un test qui échoue « parce que c'est lent » est un test à supprimer ou à déplacer vers les benchmarks (ADR-0007).
 5. Chaque fonctionnalité (SES) livre **code + tests verts en Release et Debug** avant fusion ; la gate complète est `dotnet test Libert.sln -c Release` puis `-c Debug`.
 
+La preuve Godot `--soak-test` complète ces tests avec la composition réelle de l'hôte :
+deux sessions partent d'une même capture, l'état complet du store est comparé à chaque
+tick pendant 1 000 ticks, et quatre sauvegardes/restaurations sont faites avec un writer
+en mémoire. Elle ne remplace ni les tests unitaires ni les gates Release/Debug.
+
 ### 2.2 bis Campagnes adverses et garanties qu'elles tiennent
 
 Une campagne adverse ne rajoute pas des exemples aux tests existants : elle attaque une

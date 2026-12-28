@@ -16,9 +16,9 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Content` | 2 164 lignes, 15 fichiers | Document de contenu versionné, bloc `world` optionnel, catalogue et ses refus, éditeur, vocabulaire français |
 | `Libert.Persistence` | 564 lignes, 4 fichiers | SQLite : schéma et migrations, sauvegardes, rétention |
 | `Libert.Composition` | 1 791 lignes, 8 fichiers | Le lien entre simulation et disque : codecs, payload de capture, matérialisation du monde, restauration partielle des régions, création neuve transactionnelle, écrivain, lecteur, décision de reprise |
-| `godot/` (hôte) | 6 788 lignes, 27 fichiers | Scène, HUD, carte et gisements, salle 3D, déplacement, apparence et sprites, éditeur de contenu, sauvegardes, reprise complète et preuve de restauration partielle, hooks de test |
+| `godot/` (hôte) | 7 151 lignes, 28 fichiers | Scène, HUD, carte et gisements, salle 3D, déplacement, apparence et sprites, éditeur de contenu, sauvegardes, reprise complète, restauration partielle et longue course, hooks de test |
 | `tools/ContentEditor.Cli` | CLI | `validate`, `list`, `show`, `set-param`, `add-entry`, `remove-entry`, `set-date`, `repair` |
-| `tools/HookCampaign` | outil | lance les huit hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
+| `tools/HookCampaign` | outil | lance les neuf hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
 
 ## 2. Ce qui est prouvé, et comment
 
@@ -38,12 +38,14 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Economy.Tests` | 43 |
 | `Libert.HookCampaign.Tests` | 8 |
 
-La campagne Godot Linux est aussi verte (**8/8 hooks**) : `--resume-test` et
+La campagne Godot Linux est aussi verte (**9/9 hooks**) : `--resume-test` et
 `--carried-resume-test` vérifient en plus la restauration partielle dans un store hôte
-isolé, sans écrire dans la sauvegarde du joueur. La création d’un monde neuf avec le
-bloc `world` utilise `WorldContentRegionLoader.MaterializeFresh` ; les tests neufs
-couvrent plusieurs régions, la conservation d’une entité localisée et un refus sans
-mutation du store réel. Le rollback d’insertion reste couvert par les tests du socle.
+isolé, sans écrire dans la sauvegarde du joueur. `--soak-test` exécute **1 000 ticks**,
+compare l’état complet à chaque tick et refait quatre sauvegardes/restaurations. La
+création d’un monde neuf avec le bloc `world` utilise
+`WorldContentRegionLoader.MaterializeFresh` ; les tests neufs couvrent plusieurs
+régions, la conservation d’une entité localisée et un refus sans mutation du store réel.
+Le rollback d’insertion reste couvert par les tests du socle.
 
 Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
 sauvegarde et de restauration (une restauration refusée ne laisse rien à moitié),
@@ -65,7 +67,7 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 
 | Sujet | État |
 |---|---|
-| Fichiers au-dessus de 300 lignes | `Main.World.cs` 568, `Main.Bootstrap.cs` 556, `Main.cs` 522, `ContentCatalog.cs` 535, `ContentEditorPanel.cs` 474, `ContentEditor.cs` 462, `SqliteSessionSnapshotStore.cs` 460, `SessionCapturePayload.cs` 406, `WorkshopAppearance.cs` 385, `WorldContentFactory.cs` 387, `ContentEditorPanel.Create.cs` 374, `BackgroundTaskProbe.cs` 344, `WanderSystem.cs` 330, `Main.SelfTests.cs` 330, `EntityStoreSystem.cs` 463, `WorldRegionRestore.cs` 442, `WorkshopSpriteSet.cs` 310 et `Main.ResumeTest.cs` 319. Quatre fichiers dépassent 500 lignes ; leur réduction reste à faire. |
+| Fichiers au-dessus de 300 lignes | `Main.World.cs` 568, `Main.Bootstrap.cs` 564, `Main.cs` 522, `ContentCatalog.cs` 535, `ContentEditorPanel.cs` 474, `ContentEditor.cs` 462, `SqliteSessionSnapshotStore.cs` 460, `SessionCapturePayload.cs` 406, `WorkshopAppearance.cs` 385, `WorldContentFactory.cs` 387, `ContentEditorPanel.Create.cs` 374, `BackgroundTaskProbe.cs` 344, `Main.SoakTest.cs` 350, `WanderSystem.cs` 330, `Main.SelfTests.cs` 330, `EntityStoreSystem.cs` 463, `WorldRegionRestore.cs` 442, `WorkshopSpriteSet.cs` 310 et `Main.ResumeTest.cs` 319. Quatre fichiers dépassent 500 lignes ; leur réduction reste à faire. |
 | La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
 | Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
 | `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
@@ -87,34 +89,28 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 
 ## 5 bis. L'ordre des chantiers, argumenté
 
-Cinq chantiers restent ouverts. L'ordre proposé, avec ce qui le justifie et ce qu'il
-coûte.
+Quatre chantiers restent ouverts. La première preuve du monde vivant est faite :
+`--soak-test` fait tourner 1 000 ticks avec quatre restaurations et des invariants.
+Les courses plus longues resteront utiles pour les dérives de stocks, de familles et
+d'aléatoire. Les chantiers suivants gardent l'ordre proposé, avec ce qui le justifie
+et ce qu'il coûte.
 
-**1. Le monde vivant (le moins cher, le plus révélateur).** Tout est là pour que le jeu
-tourne seul : besoins, santé, vieillissement, climat, incidents, métiers, stocks,
-familles, sauvegardes. Personne ne l'a laissé tourner mille ticks. Les défauts qui
-coûtent cher ne se voient pas en dix secondes : une santé qui passe sous zéro, un
-stock qui vide une réserve, une famille qui double à chaque saison, un aléatoire qui
-dérive, une sauvegarde qui grossit sans fin. Coût : un hook de longue course et des
-invariants vérifiés en chemin, pas de contenu neuf. Ce que ça rapporte : la confiance
-que le socle tient, avant d'empiler un monde plus riche dessus.
-
-**2. Le modèle du monde, suite.** Les terrains par zone, les gisements à récolter et
+**1. Le modèle du monde, suite.** Les terrains par zone, les gisements à récolter et
 leur repousse sont en place. Les échelles exactes, les régions, le bloc `world` et leur
 branchement sur l'hôte sont maintenant implémentés et testés. Reste à rendre le monde
 plus vaste avec de nouveaux contenus. Le socle de restauration partielle par région est
 fait (ARCH-009) ; la création neuve utilise maintenant la restauration par région,
 et le chargement et le déchargement dynamiques restent séparés.
 
-**3. Les systèmes sociaux avancés.** Ils n'ont de sens qu'une fois qu'il y a des
+**2. Les systèmes sociaux avancés.** Ils n'ont de sens qu'une fois qu'il y a des
 ressources à se disputer et des lieux à occuper : familles élargies, alliances,
 conflits, autorité. Les poser avant le monde donnerait des règles sans sol.
 
-**4. Un deuxième univers.** Il éprouve le système de contenus sur autre chose que la
+**3. Un deuxième univers.** Il éprouve le système de contenus sur autre chose que la
 préhistoire, et il est bien plus convaincant quand le monde (2) et les systèmes (3)
 existent : un univers n'est intéressant que s'il a quelque chose à contenir.
 
-**5. Le chargement dynamique des zones.** Le socle de restauration partielle par région
+**4. Le chargement dynamique des zones.** Le socle de restauration partielle par région
 est implémenté et testé (ARCH-009) : une région, sa fermeture de dépendances, la réutilisation
 des entités identiques et le rollback sont définis. La preuve hôte et la création neuve
 sont branchées ; restent à découper la capture, à charger/décharger les zones selon la

@@ -110,8 +110,8 @@ réel avec un seul `RestoreSelected`. Si le store contient déjà des entités d
 des définitions, l’ancien factory conserve ses contrôles de réutilisation et de conflit.
 La reprise SQLite complète ne passe pas par ce chemin.
 
-La reprise complète reste inchangée, le nombre de hooks reste de huit et aucune écriture
-n’est faite dans la base du joueur pendant les hooks. Sans région dans une capture legacy,
+La reprise complète reste inchangée et aucune écriture n’est faite dans la base du
+joueur pendant les hooks. Sans région dans une capture legacy,
 la preuve de `--resume-test` est explicitement non applicable.
 
 ## 7. Preuves et limites
@@ -123,8 +123,8 @@ absente et la géométrie invalide. `EntityStoreSystemTests` couvre aussi le rol
 une insertion partielle. `WorldContentRegionLoaderTests` couvre la création de plusieurs
 régions dans un store qui contient déjà une entité localisée sans rapport, et le refus
 sans mutation du store réel. Sous Godot, `--resume-test` et `--carried-resume-test`
-prouvent le branchement hôte ; la campagne Linux est verte avec **8/8 hooks**. La suite
-complète compte **1 200 tests verts en Release et en Debug**.
+prouvent le branchement hôte ; la campagne Linux est verte avec **9/9 hooks**, dont la
+longue course. La suite complète compte **1 200 tests verts en Release et en Debug**.
 
 Non implémenté dans ce socle :
 

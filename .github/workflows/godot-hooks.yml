@@ -2,7 +2,7 @@
 #
 # Séparée de la CI principale et déclenchée à la main, pour une raison honnête : ce
 # fichier n'a jamais pu être exécuté là où il a été écrit. Il télécharge Godot, compile
-# l'hôte, lance les huit hooks par tools/HookCampaign et rend un verdict. Tant qu'il n'a
+# l'hôte, lance les neuf hooks par tools/HookCampaign et rend un verdict. Tant qu'il n'a
 # pas tourné une fois au vert, il ne doit pas bloquer les Pull Requests : quand il aura
 # fait ses preuves, ajouter `pull_request:` et `push:` sous `on:` le branchera sur la CI.
 name: Campagne de hooks

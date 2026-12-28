@@ -68,6 +68,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--editor-test` | la valeur est épinglée, l'enregistrement passe les règles, la valeur est sur le disque | code 0 ou 1 |
 | `--world-test` | le terrain de chaque zone, un gisement vidé qui quitte le sol, un gisement laissé qui repousse | code 0 ou 1 |
 | `--resume-test` | reprise complète identique, puis restauration partielle d’une région dans un store hôte isolé avec préservation d’une entité sans rapport | code 0 ou 1 |
+| `--soak-test` | 1 000 ticks, état complet identique à chaque tick et quatre sauvegardes/restaurations répétées | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
@@ -76,9 +77,9 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
 - [ ] elle lance la collision, la transition, l'apparence, l'économie, les événements,
-      l'éditeur, le monde et la reprise, un par un, en mode sans fenêtre
+      l'éditeur, le monde, la reprise et la longue course, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 8 hook(s), tous verts`
+      `campagne : 9 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
@@ -88,7 +89,7 @@ Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 ## 4 quater. La campagne dans la CI (facultatif, déclenchement manuel)
 
 - [ ] depuis l'onglet Actions, lancer le workflow « Campagne de hooks » à la main
-- [ ] il télécharge Godot, compile l'hôte, et lance les huit hooks sans fenêtre
+- [ ] il télécharge Godot, compile l'hôte, et lance les neuf hooks sans fenêtre
 - [ ] s'il est vert une première fois, on pourra le brancher sur les Pull Requests
 
 Le workflow reste en déclenchement manuel jusqu'à sa première exécution sur GitHub.

@@ -26,6 +26,8 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
             "le terrain de chaque zone, un gisement vide qui quitte le sol, et un gisement "
             + "laisse qui repousse"),
         new("resume", "--resume-test",
-            "personnage, besoins, apparence, camp, horloge, tick et PNJ identiques apres restauration")
+            "personnage, besoins, apparence, camp, horloge, tick et PNJ identiques apres restauration"),
+        new("soak", "--soak-test",
+            "1000 ticks avec captures identiques et quatre sauvegardes/restaurations repetees")
     ];
 }
