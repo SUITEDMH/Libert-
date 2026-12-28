@@ -332,7 +332,7 @@ public partial class Main : Control
             if (_session.State == SessionState.Running)
             {
                 var update = _session.Update(TimeSpan.FromSeconds(delta));
-                if (update.IsSuccess)
+                if (update.IsSuccess && _session.State == SessionState.Running)
                 {
                     if (!_announcedFirstTick
                         && _session.LastCompletedTickIndex is not null)
@@ -400,6 +400,24 @@ public partial class Main : Control
                         _hudRefreshedMs = nowMs;
                         _status.Text = BuildStatusText(noticeLine);
                     }
+                }
+                else if (update.IsSuccess)
+                {
+                    // A system requested Paused during this tick. Do not apply
+                    // player commands or movement after that transition.
+                    _status.Text = $"État : {_session.State}"
+                        + (_session.FailureReason is { } failure
+                            ? $"\n{failure.Code} - {failure.Message}"
+                            : string.Empty)
+                        + $"\n{PlayerLine()}"
+                        + (InteractionHint() is { } interaction
+                            ? $"\n{interaction}"
+                            : string.Empty)
+                        + (_session.State == SessionState.Paused
+                            ? "\nEspace : reprendre la simulation"
+                            : string.Empty)
+                        + (_room is not null ? "\nÉchap : sortie 3D" : string.Empty)
+                        + noticeLine;
                 }
                 else
                 {
