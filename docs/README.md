@@ -13,6 +13,7 @@
 | [ARCH-005](architecture/ARCH-005-orchestration-des-sessions.md) | Orchestration du cycle de vie, du temps, des ticks, des sauvegardes et de la restauration des sessions | Validé pour réalisation |
 | [ARCH-006](architecture/ARCH-006-modele-entite-composants.md) | Modèle d'entité et de composants partagé par les modules de domaine | Validé pour réalisation |
 | [ARCH-007](architecture/ARCH-007-strategie-tests-et-performance.md) | Stratégie de tests et critères de performance | Proposé |
+| [ARCH-008](architecture/ARCH-008-modele-monde-multi-echelles.md) | Spécification du monde multi-échelles | Validé pour réalisation |
 | [ADR-0001](decisions/ADR-0001-decisions-techniques-initiales.md) | Décisions techniques P1 à P8 | Validé |
 | [ADR-0002](decisions/ADR-0002-validation-architecture-generale.md) | Validation de l'architecture générale | Validé |
 | [ADR-0003](decisions/ADR-0003-validation-core-simulation.md) | Validation de la spécification Core et Simulation | Validé |
@@ -20,6 +21,7 @@
 | [ADR-0005](decisions/ADR-0005-validation-orchestration-sessions.md) | Validation des décisions d'orchestration des sessions | Accepté |
 | [ADR-0006](decisions/ADR-0006-validation-modele-entite.md) | Validation du modèle d'entité et de composants | Accepté |
 | [ADR-0007](decisions/ADR-0007-mesure-performance-hors-tests.md) | Mesure de la performance hors de la suite de tests | Accepté |
+| [ADR-0008](decisions/ADR-0008-modele-monde-multi-echelles.md) | Décisions du modèle du monde multi-échelles | Accepté |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
 | [Feuille de route](ROADMAP.md) | Étapes de réalisation | Prévisionnel |
 

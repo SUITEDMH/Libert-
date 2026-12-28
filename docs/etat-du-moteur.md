@@ -11,7 +11,7 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Simulation` | 3 155 lignes, 40 fichiers | Horloge, boucle, ordonnanceur, sessions (ouverture, arrêt, ticks, sauvegardes), aléatoire reproductible, store d'entités et sa capture |
 | `Libert.AI` | 1 003 lignes, 10 fichiers | Besoins, santé, errance, vieillissement, météo, incidents, intérêt et chargement à la demande |
 | `Libert.Characters` | 2 546 lignes, 41 fichiers | Identité, attributs vitaux, apparence, compétences, personnalité, lignée, familles, histoires de vie, métiers, recherche par nom |
-| `Libert.World` | 933 lignes, 15 fichiers | Positions abstraites, zones hiérarchisées avec terrain, collisions, recherche par nom |
+| `Libert.World` | 1 616 lignes, 24 fichiers | Positions abstraites, zones hiérarchisées avec terrain, collisions, recherche par nom |
 | `Libert.Economy` | 556 lignes, 8 fichiers | Stocks, échanges, gisements à récolter et repousse |
 | `Libert.Content` | 1 373 lignes, 8 fichiers | Document de contenu versionné, catalogue et ses refus, éditeur, brouillon, vocabulaire français |
 | `Libert.Persistence` | 564 lignes, 4 fichiers | SQLite : schéma et migrations, sauvegardes, rétention |
@@ -22,7 +22,7 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 
 ## 2. Ce qui est prouvé, et comment
 
-1143 tests, tous verts en Release et en Debug, répartis ainsi :
+1157 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
@@ -34,7 +34,7 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Core.Tests` | 75 |
 | `Libert.Composition.Tests` | 77 |
 | `Libert.AI.Tests` | 51 |
-| `Libert.World.Tests` | 98 |
+| `Libert.World.Tests` | 112 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.HookCampaign.Tests` | 8 |
 
@@ -210,7 +210,7 @@ Une longue course de 1 000 ticks sur les besoins, la santé et l’errance, avec
 sauvegardes/reprises, compare un monde continu à un monde restauré : trajectoires,
 état et captures restent identiques. Un second scénario de 1 000 ticks couvre la
 repousse (`world.regrowth`) : la quantité reste bornée à sa capacité et les captures
-et restaurations répétées restent identiques. La solution passe **1 143 tests en Debug
+et restaurations répétées restent identiques. La solution passe **1 157 tests en Debug
 et en Release** ; les builds Godot Debug et Release sont à zéro avertissement et zéro erreur,
 et les hooks monde et reprise de pierre sont verts. La validation Windows et la CI
 distante restent à faire.
