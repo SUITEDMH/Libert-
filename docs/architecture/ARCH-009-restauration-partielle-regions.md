@@ -1,7 +1,7 @@
 # ARCH-009 — Restauration partielle d’une région
 
 **Version :** 0.1  
-**Statut :** Socle implémenté, non branché à l’interface Godot  
+**Statut :** Socle et preuve hôte implémentés ; chargement automatique non activé
 **Dépendances :** ARCH-004, ARCH-006, ARCH-008
 
 ## 1. Décision de périmètre
@@ -95,17 +95,30 @@ Deux protections complètent la validation :
 La restauration complète `RestoreState` garde son exigence de store vide. Les captures
 legacy restent lues par les mêmes codecs ; aucune migration du format SQLite n’est nécessaire.
 
-## 6. Preuves et limites
+## 6. Branchement hôte
+
+`godot/Main.RegionRestore.cs` appelle l’API depuis le hook existant `--resume-test`.
+Après la reprise complète, le hook capture le monde réel du conteneur Godot, restaure
+une région dans un store hôte isolé contenant une entité sans rapport, puis vérifie les
+identifiants des zones, l’état de simulation et la conservation de cette entité.
+
+Ce branchement est une **preuve de composition**, pas un chargement automatique au
+démarrage. La reprise complète reste inchangée, le nombre de hooks reste de huit et
+aucune écriture n’est faite dans la base du joueur. Sans région dans une capture legacy,
+la preuve est explicitement non applicable.
+
+## 7. Preuves et limites
 
 Les tests `WorldRegionRestoreTests` couvrent la restauration dans un store peuplé, la
 réutilisation d’une zone et d’une région identiques, la conservation des entités sans
 rapport, la région parente, le porteur situé ailleurs, le refus de conflit, la référence
 absente et la géométrie invalide. `EntityStoreSystemTests` couvre aussi le rollback après
-une insertion partielle.
+une insertion partielle. Sous Godot, `--resume-test` et `--carried-resume-test` prouvent
+le branchement hôte ; la campagne Linux est verte avec **8/8 hooks**.
 
 Non implémenté dans ce socle :
 
-- branchement à un panneau ou à un hook Godot ;
+- chargement automatique d’une région au démarrage ou depuis un panneau Godot ;
 - capture JSON déjà découpée par région ;
 - déchargement d’une région ou d’une zone ;
 - filtrage des systèmes de simulation sur les zones actives ;

@@ -16,7 +16,7 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Content` | 2 164 lignes, 15 fichiers | Document de contenu versionné, bloc `world` optionnel, catalogue et ses refus, éditeur, vocabulaire français |
 | `Libert.Persistence` | 564 lignes, 4 fichiers | SQLite : schéma et migrations, sauvegardes, rétention |
 | `Libert.Composition` | 1 752 lignes, 7 fichiers | Le lien entre simulation et disque : codecs, payload de capture, matérialisation du monde, restauration partielle des régions, écrivain, lecteur, décision de reprise |
-| `godot/` (hôte) | 6 679 lignes, 26 fichiers | Scène, HUD, carte et gisements, salle 3D, déplacement, apparence et sprites, éditeur de contenu, sauvegardes, reprise, hooks de test |
+| `godot/` (hôte) | 6 788 lignes, 27 fichiers | Scène, HUD, carte et gisements, salle 3D, déplacement, apparence et sprites, éditeur de contenu, sauvegardes, reprise complète et preuve de restauration partielle, hooks de test |
 | `tools/ContentEditor.Cli` | CLI | `validate`, `list`, `show`, `set-param`, `add-entry`, `remove-entry`, `set-date`, `repair` |
 | `tools/HookCampaign` | outil | lance les huit hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
 
@@ -38,6 +38,10 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Economy.Tests` | 43 |
 | `Libert.HookCampaign.Tests` | 8 |
 
+La campagne Godot Linux est aussi verte (**8/8 hooks**) : `--resume-test` et
+`--carried-resume-test` vérifient en plus la restauration partielle dans un store hôte
+isolé, sans écrire dans la sauvegarde du joueur.
+
 Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
 sauvegarde et de restauration (une restauration refusée ne laisse rien à moitié),
 arrêt brutal (base coupée, supprimée, remplacée par un dossier), rétention (une
@@ -58,7 +62,7 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 
 | Sujet | État |
 |---|---|
-| Fichiers au-dessus de 300 lignes | `Main.World.cs` 568, `Main.Bootstrap.cs` 556, `Main.cs` 522, `ContentCatalog.cs` 535, `ContentEditorPanel.cs` 474, `ContentEditor.cs` 462, `SqliteSessionSnapshotStore.cs` 460, `SessionCapturePayload.cs` 406, `WorkshopAppearance.cs` 385, `WorldContentFactory.cs` 387, `ContentEditorPanel.Create.cs` 374, `BackgroundTaskProbe.cs` 344, `WanderSystem.cs` 330, `Main.SelfTests.cs` 330, `EntityStoreSystem.cs` 463, `WorldRegionRestore.cs` 442, `WorkshopSpriteSet.cs` 310 et `Main.ResumeTest.cs` 307. Quatre fichiers dépassent 500 lignes ; leur réduction reste à faire. |
+| Fichiers au-dessus de 300 lignes | `Main.World.cs` 568, `Main.Bootstrap.cs` 556, `Main.cs` 522, `ContentCatalog.cs` 535, `ContentEditorPanel.cs` 474, `ContentEditor.cs` 462, `SqliteSessionSnapshotStore.cs` 460, `SessionCapturePayload.cs` 406, `WorkshopAppearance.cs` 385, `WorldContentFactory.cs` 387, `ContentEditorPanel.Create.cs` 374, `BackgroundTaskProbe.cs` 344, `WanderSystem.cs` 330, `Main.SelfTests.cs` 330, `EntityStoreSystem.cs` 463, `WorldRegionRestore.cs` 442, `WorkshopSpriteSet.cs` 310 et `Main.ResumeTest.cs` 319. Quatre fichiers dépassent 500 lignes ; leur réduction reste à faire. |
 | La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
 | Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
 | `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
@@ -71,8 +75,9 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 - Phase 5 : l'éditeur de contenu est fait (bibliothèque, CLI, panneau en jeu) ; les
   sauvegardes ont gagné la cadence, la fermeture et la reprise. Le socle multi-échelles,
   les régions et le bloc `world` sont implémentés ; le socle de restauration partielle
-  par région est implémenté (ARCH-009), sans branchement à l’hôte. Restent les systèmes
-  sociaux avancés, les univers supplémentaires et le chargement dynamique des zones.
+  par région est implémenté (ARCH-009), avec une preuve branchée dans `--resume-test`.
+  Restent les systèmes sociaux avancés, les univers supplémentaires et le chargement
+  dynamique des zones.
 - Avant la fusion vers `main` : la validation Windows (`build`, `test`, jeu, panneau
   photographié) et la fusion elle-même, que tu valides.
 
@@ -106,9 +111,9 @@ existent : un univers n'est intéressant que s'il a quelque chose à contenir.
 
 **5. Le chargement dynamique des zones.** Le socle de restauration partielle par région
 est implémenté et testé (ARCH-009) : une région, sa fermeture de dépendances, la réutilisation
-des entités identiques et le rollback sont définis. Restent à brancher l’API à l’hôte, à
-découper la capture et à charger/décharger les zones selon la position du joueur, avec la
-question de gameplay du gel des zones éloignées.
+des entités identiques et le rollback sont définis. La preuve hôte est branchée dans
+`--resume-test` ; restent à découper la capture, à charger/décharger les zones selon la
+position du joueur et à trancher le gel des zones éloignées.
 
 Avant tout cela, un point d'arrêt : la fusion vers `main`, quand la validation Windows
 sera passée. Ce n'est pas un chantier, c'est une porte.

@@ -17,7 +17,8 @@ namespace Libert.Host;
 /// The resume hook: save the running session, then open a second session on the
 /// capture, on a fresh store, with the same composition. What is compared is what
 /// the player would notice: where the character stands, what it needs, its appearance,
-/// and when the world was.
+/// and when the world was. It then proves the selective region restore in an
+/// isolated host store, without changing the full-resume contract.
 /// </summary>
 /// <remarks>
 /// The second session uses a brand new store, because a restore refuses to fill a
@@ -178,10 +179,21 @@ public partial class Main
 
         await restoredSession.StopAsync();
 
+        // The host also exercises the selective API on the real composed world,
+        // in an isolated store. This does not replace the full resume above and
+        // does not write to the player's save database.
+        var regionRestoreProblems = CheckRegionRestoreInHost(store);
+        if (regionRestoreProblems is not null)
+            problems.AddRange(regionRestoreProblems);
+
         foreach (var problem in problems)
             _hooks.Check(false, problem);
         if (problems.Count == 0)
+        {
             _hooks.Check(true, "le personnage, l'apparence, le monde, l'horloge et les PNJ");
+            if (regionRestoreProblems is not null)
+                _hooks.Check(true, "restauration partielle d'une région dans le store hôte");
+        }
 
         if (_hooks.Passed)
         {

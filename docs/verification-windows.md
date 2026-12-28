@@ -67,7 +67,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--events-test` | la naissance est enregistrée, et l'abonné du journal l'a entendue | code 0 ou 1 |
 | `--editor-test` | la valeur est épinglée, l'enregistrement passe les règles, la valeur est sur le disque | code 0 ou 1 |
 | `--world-test` | le terrain de chaque zone, un gisement vidé qui quitte le sol, un gisement laissé qui repousse | code 0 ou 1 |
-| `--resume-test` | personnage, besoins, apparence, régions, scales, positions monde, versions de contenu, horloge, tick et PNJ identiques après restauration | code 0 ou 1 |
+| `--resume-test` | reprise complète identique, puis restauration partielle d’une région dans un store hôte isolé avec préservation d’une entité sans rapport | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
@@ -104,6 +104,9 @@ Le workflow reste en déclenchement manuel jusqu'à sa première exécution sur 
       sont identiques, sans recréation des zones
 - [ ] les positions monde de toutes les entités localisées et `contentVersions` sont
       identiques
+- [ ] si la capture contient une région, le journal montre aussi
+      `restauration-région : 7 zone(s) restaurée(s), identifiants conservés et entité
+      sans rapport préservée` (le nombre de zones dépend du contenu) ;
 - [ ] puis `reprise-test : RÉUSSI, <nombre de vérifications>`
 - [ ] le processus sort avec le code 0, ou 1 et le journal dit laquelle a cédé
 - [ ] en cas d'échec, la ligne `reprise-test : ÉCHEC, ...` dit laquelle des

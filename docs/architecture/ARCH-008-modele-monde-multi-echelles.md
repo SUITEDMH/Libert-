@@ -221,7 +221,7 @@ chantier ; les gates et la validation Windows restent distincts.
 
 ## 9. Hors périmètre de cette spécification
 
-- la restauration partielle par zone isolée et le branchement de l’API de région à l’hôte ;
+- la restauration partielle par zone isolée et le chargement automatique de régions dans l’hôte ;
 - le chargement et le déchargement dynamique des zones ;
 - les systèmes sociaux avancés et un deuxième univers ;
 - le déplacement par clic-souris ;
