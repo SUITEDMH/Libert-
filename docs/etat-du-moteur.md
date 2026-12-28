@@ -22,13 +22,13 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 
 ## 2. Ce qui est prouvé, et comment
 
-1142 tests, tous verts en Release et en Debug, répartis ainsi :
+1143 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
 | `Libert.Simulation.Tests` | 264 |
 | `Libert.Content.Tests` | 183 |
-| `Libert.Robustness.Tests` | 142 |
+| `Libert.Robustness.Tests` | 143 |
 | `Libert.Characters.Tests` | 128 |
 | `Libert.Persistence.Tests` | 73 |
 | `Libert.Core.Tests` | 75 |
@@ -208,7 +208,9 @@ Septième passe de chasse aux bugs, sur les reproductions externes :
 
 Une longue course de 1 000 ticks sur les besoins, la santé et l’errance, avec quatre
 sauvegardes/reprises, compare un monde continu à un monde restauré : trajectoires,
-état et captures restent identiques. La solution passe **1 136 tests en Debug et en
-Release** ; les builds Godot Debug et Release sont à zéro avertissement et zéro erreur,
+état et captures restent identiques. Un second scénario de 1 000 ticks couvre la
+repousse (`world.regrowth`) : la quantité reste bornée à sa capacité et les captures
+et restaurations répétées restent identiques. La solution passe **1 143 tests en Debug
+et en Release** ; les builds Godot Debug et Release sont à zéro avertissement et zéro erreur,
 et les hooks monde et reprise de pierre sont verts. La validation Windows et la CI
 distante restent à faire.

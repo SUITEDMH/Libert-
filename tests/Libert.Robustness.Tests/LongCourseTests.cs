@@ -4,6 +4,7 @@ using Libert.Composition;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Snapshots;
+using Libert.Economy;
 using Libert.Core.Time;
 using Libert.Simulation.Sessions;
 using Libert.World;
@@ -20,6 +21,8 @@ public sealed class LongCourseTests
         new(Guid.Parse("10000000-0000-0000-0000-000000000001"));
     private static readonly EntityId PlainId =
         new(Guid.Parse("10000000-0000-0000-0000-000000000002"));
+    private static readonly EntityId ResourceNodeId =
+        new(Guid.Parse("10000000-0000-0000-0000-000000000003"));
 
     [Fact]
     public async Task ThousandTicks_WithRepeatedRestores_MatchContinuousWorld()
@@ -69,6 +72,67 @@ public sealed class LongCourseTests
 
         Assert.True((await continuous.Session.StopAsync()).IsSuccess);
         Assert.True((await restored.Session.StopAsync()).IsSuccess);
+    }
+
+    [Fact]
+    public async Task ThousandTicks_Regrowth_RemainsBoundedAcrossRepeatedRestores()
+    {
+        var sessionId = SessionId.New();
+        var continuous = new TestWorld(seed: 20261225ul, sessionId: sessionId,
+            includeRegrowth: true);
+        var restored = new TestWorld(seed: 20261225ul, sessionId: sessionId,
+            includeRegrowth: true);
+        await continuous.InitializeAsync();
+        await restored.InitializeAsync();
+        SeedNode(continuous);
+        SeedNode(restored);
+
+        for (var tick = 1; tick <= 1_000; tick++)
+        {
+            Assert.Equal(0, await AdvanceOneTickAsync(continuous));
+            Assert.Equal(0, await AdvanceOneTickAsync(restored));
+            AssertNode(continuous, tick);
+            AssertNode(restored, tick);
+            Assert.Equal(continuous.Store.Get<ResourceNode>(ResourceNodeId).Value,
+                restored.Store.Get<ResourceNode>(ResourceNodeId).Value);
+
+            if (tick % 250 != 0)
+                continue;
+
+            await AssertSameCaptureAsync(continuous, restored, tick);
+            Assert.True((await restored.Session.StopAsync()).IsSuccess);
+            await restored.RestoreFromLastCaptureAsync();
+            Assert.Equal(SessionState.Running, restored.Session.State);
+            await AssertSameCaptureAsync(continuous, restored, tick);
+            AssertNode(restored, tick);
+        }
+
+        Assert.Equal(3,
+            continuous.Store.Get<ResourceNode>(ResourceNodeId).Value.Quantity);
+        Assert.Equal(3,
+            restored.Store.Get<ResourceNode>(ResourceNodeId).Value.Quantity);
+        Assert.Equal(1, continuous.Store.Count);
+        Assert.Equal(1, restored.Store.Count);
+
+        Assert.True((await continuous.Session.StopAsync()).IsSuccess);
+        Assert.True((await restored.Session.StopAsync()).IsSuccess);
+    }
+
+    private static void SeedNode(TestWorld world)
+    {
+        Assert.True(world.Store.AddEntity(ResourceNodeId).IsSuccess);
+        Assert.True(world.Store.Add(ResourceNodeId, new ResourceNode(
+            ContentId.Parse("prehistoire.item.fruit"), 1, 3)).IsSuccess);
+    }
+
+    private static void AssertNode(TestWorld world, int tick)
+    {
+        var node = world.Store.Get<ResourceNode>(ResourceNodeId);
+        Assert.True(node.IsSuccess, node.Error?.Message);
+        Assert.InRange(node.Value.Quantity, 1, 3);
+        Assert.Equal(3, node.Value.Capacity);
+        Assert.True(world.Session.LastCompletedTickIndex >= tick - 1,
+            $"tick {tick} : horloge incohérente");
     }
 
     private static void Seed(TestWorld world)

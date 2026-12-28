@@ -5,6 +5,7 @@ using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
+using Libert.Economy;
 using Libert.Simulation.Entities;
 using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
@@ -24,6 +25,7 @@ internal sealed class TestWorld
 {
     private EntityStore _store;
     private SessionCoordinator _session;
+    private readonly bool _includeRegrowth;
 
     public EntityStore Store => _store;
     public SessionCoordinator Session => _session;
@@ -32,13 +34,14 @@ internal sealed class TestWorld
 
     public TestWorld(
         ulong? seed = null, EntityStore? store = null,
-        SessionId? sessionId = null)
+        SessionId? sessionId = null, bool includeRegrowth = false)
     {
         _store = store ?? new EntityStore();
+        _includeRegrowth = includeRegrowth;
         Writer = new RecordingWriter();
         Scheduler = new SimulationScheduler();
         var randomness = new SimulationRandomness(seed ?? 1ul);
-        RegisterSystems(Scheduler, _store, randomness);
+        RegisterSystems(Scheduler, _store, randomness, _includeRegrowth);
         _session = NewSession(randomness, sessionId ?? SessionId.New());
     }
 
@@ -59,7 +62,7 @@ internal sealed class TestWorld
         var freshStore = new EntityStore();
         var freshScheduler = new SimulationScheduler();
         var restoredRandomness = new SimulationRandomness(seed);
-        RegisterSystems(freshScheduler, freshStore, restoredRandomness);
+        RegisterSystems(freshScheduler, freshStore, restoredRandomness, _includeRegrowth);
         var restored = new SessionCoordinator(capture.SessionId, freshScheduler,
             timeSource: new FrozenTimeSource(),
             loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
@@ -83,13 +86,15 @@ internal sealed class TestWorld
 
     private static void RegisterSystems(
         SimulationScheduler scheduler, EntityStore store,
-        SimulationRandomness randomness)
+        SimulationRandomness randomness, bool includeRegrowth)
     {
         Assert.True(scheduler.Register(
             new EntityStoreSystem(store, FullCodecs())).IsSuccess);
         Assert.True(scheduler.Register(new NeedsSystem(store)).IsSuccess);
         Assert.True(scheduler.Register(new HealthSystem(store)).IsSuccess);
         Assert.True(scheduler.Register(new WanderSystem(store, randomness)).IsSuccess);
+        if (includeRegrowth)
+            Assert.True(scheduler.Register(new RegrowthSystem(store)).IsSuccess);
     }
 
     /// <summary>
