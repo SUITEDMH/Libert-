@@ -48,7 +48,7 @@ positions fractionnaires et la règle legacy.
 - Aucun changement de `godot/content/prehistoire.json` n'est autorisé dans ce
   seul ADR ; il suivra la spécification et ses tests.
 - La restauration partielle par zones et le chargement dynamique ne sont pas activés par
-  ces décisions.
+  ces décisions. Le socle de restauration par région est traité séparément dans ARCH-009.
 
 ## Critères de validation de l'ADR
 

@@ -258,6 +258,63 @@ public sealed class EntityStoreSystemTests
         Assert.Equal([kept], store.All().ToArray());
     }
 
+    [Fact]
+    public void RestoreSelected_ReusesIdenticalEntitiesAndKeepsUnrelatedEntities()
+    {
+        var (source, sourceStore, _) = NewSystem();
+        var first = sourceStore.Create().Value;
+        var second = sourceStore.Create().Value;
+        Assert.True(sourceStore.Add(first, new ProbeComponent(7)).IsSuccess);
+        Assert.True(sourceStore.Add(second, new ProbeComponent(9)).IsSuccess);
+        var state = source.ReadCapturedState(source.CaptureState()).Value;
+
+        var (target, targetStore, _) = NewSystem();
+        var kept = targetStore.Create().Value;
+        Assert.True(targetStore.Add(kept, new TagComponent("keep")).IsSuccess);
+
+        var restored = target.RestoreSelected(state, [first, second]);
+
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.Equal(3, targetStore.Count);
+        Assert.Equal(7, targetStore.Get<ProbeComponent>(first).Value.Value);
+        Assert.Equal(9, targetStore.Get<ProbeComponent>(second).Value.Value);
+        Assert.Equal("keep", targetStore.Get<TagComponent>(kept).Value.Tag);
+        Assert.True(target.RestoreSelected(state, [first]).IsSuccess);
+
+        Assert.True(targetStore.Set(first, new ProbeComponent(8)).IsSuccess);
+        var before = target.CaptureState();
+        var conflict = target.RestoreSelected(state, [first]);
+        Assert.True(conflict.IsFailure);
+        Assert.Equal("entity.restore_duplicate_id", conflict.Error?.Code);
+        Assert.Equal(before, target.CaptureState());
+    }
+
+    [Fact]
+    public void RestoreSelected_RollsBackCreatedEntitiesWhenAComponentCannotBeAttached()
+    {
+        var (target, targetStore, codecs) = NewSystem();
+        var kept = targetStore.Create().Value;
+        Assert.True(targetStore.Add(kept, new TagComponent("keep")).IsSuccess);
+        var before = target.CaptureState();
+        Assert.True(codecs.TryGetByKey(ContentId.Parse("test.probe"), out var codec));
+        var first = EntityId.New();
+        var second = EntityId.New();
+        var state = new CapturedEntityStoreState(
+        [
+            new CapturedEntityState(new EntityInfo(first, null, 0),
+                [new CapturedComponentState(codec, new ProbeComponent(1))]),
+            new CapturedEntityState(new EntityInfo(second, null, 0),
+                [new CapturedComponentState(codec, new object())])
+        ]);
+
+        var restored = target.RestoreSelected(state, [first, second]);
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("entity.invalid_state", restored.Error?.Code);
+        Assert.Equal(before, target.CaptureState());
+        Assert.Equal([kept], targetStore.All().ToArray());
+    }
+
     private static (EntityStoreSystem System, EntityStore Store,
         ComponentCodecRegistry Codecs) NewSystem()
     {

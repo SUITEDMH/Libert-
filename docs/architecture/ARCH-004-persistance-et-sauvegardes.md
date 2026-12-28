@@ -127,6 +127,11 @@ modernes et toute autre absence restent refusés (`scheduler.restore_missing_sys
 La prochaine sauvegarde réintroduit le système capturé. Cette exception ne rend pas
 automatiquement lisible une capture corrompue ou incomplète au sens moderne.
 
+Un chemin distinct, décrit dans ARCH-009, restaure une `WorldRegion` dans un store déjà
+peuplé : il sélectionne la fermeture des dépendances de la région, réutilise les entités
+identiques et refuse tout conflit sans modifier le store. Il ne change ni le payload
+SQLite ni l’exigence de store vide de la restauration complète `RestoreState`.
+
 ### 5.4 Contrat du store (`SqliteSessionSnapshotStore`)
 
 - `InitializeAsync` : ouvre la base, applique les migrations.

@@ -1,0 +1,442 @@
+using Libert.Characters;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+using Libert.Simulation.Entities;
+using Libert.World;
+
+namespace Libert.Composition;
+
+/// <summary>
+/// Restores one region from an entity-store capture into an existing session.
+/// The region is the unit of selection. Its parent regions, member zones,
+/// parent zones, located entities and explicit entity references form the
+/// dependency closure. Located entities are selected inside the requested
+/// region's bounds, not inside its ancestors' bounds. Other entities in the
+/// target store are left alone.
+/// </summary>
+public static class WorldRegionRestore
+{
+    /// <summary>Reads a capture and restores the requested region atomically.</summary>
+    public static Result RestoreRegion(
+        EntityStoreSystem targetSystem,
+        string capturedState,
+        EntityId regionId)
+    {
+        ArgumentNullException.ThrowIfNull(targetSystem);
+        if (string.IsNullOrWhiteSpace(capturedState))
+            return Failure("entity.restore_invalid_state",
+                "A region restore needs a captured entity state.");
+
+        var read = targetSystem.ReadCapturedState(capturedState);
+        if (read.IsFailure)
+            return Result.Failure(read.Error!);
+        return RestoreRegion(targetSystem, read.Value, regionId);
+    }
+
+    /// <summary>
+    /// Restores an already decoded capture. Entities already present in the
+    /// target are reused only when identical; a conflicting id refuses the
+    /// whole operation. No JSON or store is changed while the closure is built.
+    /// </summary>
+    public static Result RestoreRegion(
+        EntityStoreSystem targetSystem,
+        CapturedEntityStoreState capture,
+        EntityId regionId)
+    {
+        ArgumentNullException.ThrowIfNull(targetSystem);
+        ArgumentNullException.ThrowIfNull(capture);
+        if (regionId.IsEmpty)
+            return Failure("world.region_not_found", "A region needs a valid id.");
+
+        var sourceIds = new HashSet<EntityId>();
+        foreach (var entity in capture.Entities)
+        {
+            if (entity.Info.Id.IsEmpty || !sourceIds.Add(entity.Info.Id))
+                return Failure("entity.restore_duplicate_id",
+                    $"Entity '{entity.Info.Id}' is empty or appears twice in the capture.");
+        }
+
+        var graph = new RestoreGraph(targetSystem.Store, capture);
+        if (!graph.HasSource(regionId)
+            || !graph.TryComponent<WorldRegion>(regionId, out _))
+            return Failure("world.region_not_found",
+                $"Region '{regionId}' is missing from the capture.");
+
+        graph.TryComponent<WorldRegion>(regionId, out var requestedRegion);
+        var locationBounds = requestedRegion.Bounds;
+        var required = new HashSet<EntityId> { regionId };
+        var pending = new Queue<EntityId>();
+        pending.Enqueue(regionId);
+
+        // References can reveal more entities, whose references must then be
+        // followed. Spatial selection stays anchored to the requested region:
+        // parent zones must not pull the whole parent territory into a child restore.
+        while (true)
+        {
+            while (pending.Count > 0)
+            {
+                var id = pending.Dequeue();
+                if (!graph.Exists(id))
+                    return Missing(id);
+                foreach (var reference in graph.References(id))
+                {
+                    if (reference.IsEmpty)
+                        return Failure("world.restore_invalid_reference",
+                            $"Entity '{id}' contains an empty entity reference.");
+                    if (!graph.Exists(reference))
+                        return MissingReference(id, reference);
+                    if (required.Add(reference))
+                        pending.Enqueue(reference);
+                }
+            }
+
+            var addedLocation = false;
+            foreach (var entity in capture.Entities)
+            {
+                var id = entity.Info.Id;
+                if (required.Contains(id)
+                    || !graph.TryComponent<Location>(id, out var location)
+                    || !locationBounds.Contains(location.Position))
+                    continue;
+                required.Add(id);
+                pending.Enqueue(id);
+                addedLocation = true;
+            }
+
+            if (!addedLocation)
+                break;
+        }
+
+        if (ValidateGeometry(graph, required) is { } geometryError)
+            return Result.Failure(geometryError);
+
+        // Target-only dependencies are already in the session and need no
+        // insertion. RestoreSelected reuses identical existing entities and
+        // refuses conflicts before applying any missing one.
+        var toImport = required
+            .Where(graph.HasSource)
+            .ToArray();
+        return targetSystem.RestoreSelected(capture, toImport);
+    }
+
+    private static Result Missing(EntityId id)
+        => Failure("world.restore_missing_reference",
+            $"Entity '{id}' required by the region is missing.");
+
+    private static Result MissingReference(EntityId from, EntityId reference)
+        => Failure("world.restore_missing_reference",
+            $"Entity '{from}' references missing entity '{reference}'.");
+
+    private static Error? ValidateGeometry(RestoreGraph graph, HashSet<EntityId> required)
+    {
+        var zones = new Dictionary<EntityId, Zone>();
+        var regions = new Dictionary<EntityId, WorldRegion>();
+        foreach (var id in required)
+        {
+            var isZone = graph.TryComponent<Zone>(id, out var zone);
+            var isRegion = graph.TryComponent<WorldRegion>(id, out var region);
+            if (isZone && isRegion)
+                return Error("world.restore_invalid_entity",
+                    $"Entity '{id}' cannot be both a zone and a region.");
+            if (isZone)
+                zones.Add(id, zone);
+            if (isRegion)
+                regions.Add(id, region);
+        }
+
+        // Validate every parent chain, including chains that pass through an
+        // entity already present in the target session.
+        foreach (var (id, zone) in zones)
+        {
+            if (string.IsNullOrWhiteSpace(zone.Name))
+                return Error("world.invalid_name", $"Zone '{id}' has no name.");
+            if (!zone.Bounds.IsValid || zone.Scale is null
+                || zone.Scale.WorldUnitsPerCell <= 0)
+                return Error("world.invalid_bounds", $"Zone '{id}' is invalid.");
+            if (ValidateZoneChain(zones, id) is { } zoneError)
+                return zoneError;
+        }
+
+        var zoneOwners = new Dictionary<EntityId, EntityId>();
+        foreach (var (id, region) in regions)
+        {
+            if (string.IsNullOrWhiteSpace(region.Name) || !region.Bounds.IsValid
+                || region.Zones.IsDefault || !region.Simulation.IsValid)
+                return Error("world.region_invalid", $"Region '{id}' is invalid.");
+            if (ValidateRegionChain(regions, id) is { } regionError)
+                return regionError;
+
+            var seen = new HashSet<EntityId>();
+            foreach (var zoneId in region.Zones)
+            {
+                if (zoneId.IsEmpty || !seen.Add(zoneId)
+                    || !zoneOwners.TryAdd(zoneId, id))
+                    return Error("world.region_duplicate_zone",
+                        $"Zone '{zoneId}' appears more than once in the region closure.");
+                if (!zones.TryGetValue(zoneId, out var zone))
+                    return Error("world.region_zone_not_found",
+                        $"Region '{id}' references missing zone '{zoneId}'.");
+                if (!Contains(region.Bounds, zone.Bounds))
+                    return Error("world.region_zone_outside",
+                        $"Zone '{zoneId}' must stay inside region '{id}'.");
+            }
+        }
+
+        // A zone already owned by an unrelated region in the target cannot be
+        // adopted silently by the restored region.
+        foreach (var otherId in graph.Target.With<WorldRegion>())
+        {
+            if (regions.ContainsKey(otherId))
+                continue;
+            var other = graph.Target.Get<WorldRegion>(otherId);
+            if (other.IsFailure)
+                return other.Error!;
+            if (other.Value.Zones.IsDefault)
+                return Error("world.region_invalid",
+                    $"Region '{otherId}' has no initialized zone list.");
+            foreach (var zoneId in other.Value.Zones)
+            {
+                if (zones.ContainsKey(zoneId))
+                    return Error("world.zone_already_in_region",
+                        $"Zone '{zoneId}' already belongs to region '{otherId}'.");
+            }
+        }
+
+        // Check overlaps only for pairs involving the closure. Existing
+        // target/target pairs are unrelated to this operation.
+        var allZones = new Dictionary<EntityId, Zone>();
+        foreach (var id in graph.Target.With<Zone>())
+        {
+            var current = graph.Target.Get<Zone>(id);
+            if (current.IsFailure)
+                return current.Error!;
+            allZones[id] = current.Value;
+        }
+        foreach (var (id, zone) in zones)
+            allZones[id] = zone;
+
+        var zonePairList = zones.ToArray();
+        for (var leftIndex = 0; leftIndex < zonePairList.Length; leftIndex++)
+        {
+            var (leftId, left) = zonePairList[leftIndex];
+            for (var rightIndex = leftIndex + 1; rightIndex < zonePairList.Length; rightIndex++)
+            {
+                var (rightId, right) = zonePairList[rightIndex];
+                if (!AreRelated(allZones, leftId, rightId)
+                    && left.Bounds.Overlaps(right.Bounds))
+                    return Error("world.overlapping_zone",
+                        $"Zones '{leftId}' and '{rightId}' overlap.");
+            }
+            foreach (var (rightId, right) in allZones)
+            {
+                if (zones.ContainsKey(rightId))
+                    continue;
+                if (!AreRelated(allZones, leftId, rightId)
+                    && left.Bounds.Overlaps(right.Bounds))
+                    return Error("world.overlapping_zone",
+                        $"Zone '{leftId}' overlaps existing zone '{rightId}'.");
+            }
+        }
+
+        return null;
+    }
+
+    private static Error? ValidateZoneChain(
+        IReadOnlyDictionary<EntityId, Zone> zones,
+        EntityId start)
+    {
+        var seen = new HashSet<EntityId>();
+        var currentId = start;
+        while (true)
+        {
+            if (!seen.Add(currentId))
+                return Error("world.broken_hierarchy",
+                    $"Zone '{start}' has a cyclic parent chain.");
+            if (!zones.TryGetValue(currentId, out var current))
+                return Error("world.broken_hierarchy",
+                    $"Zone '{start}' has missing ancestor '{currentId}'.");
+            if (current.Parent is not { } parentId)
+                return null;
+            if (!zones.TryGetValue(parentId, out var parent))
+                return Error("world.broken_hierarchy",
+                    $"Zone '{currentId}' has missing parent '{parentId}'.");
+            if (!Contains(parent.Bounds, current.Bounds))
+                return Error("world.child_outside_parent",
+                    $"Zone '{currentId}' must stay inside its parent.");
+            if (parent.Bounds == current.Bounds)
+                return Error("world.child_equals_parent",
+                    $"Zone '{currentId}' must be strictly smaller than its parent.");
+            currentId = parentId;
+        }
+    }
+
+    private static Error? ValidateRegionChain(
+        IReadOnlyDictionary<EntityId, WorldRegion> regions,
+        EntityId start)
+    {
+        var seen = new HashSet<EntityId>();
+        var currentId = start;
+        while (true)
+        {
+            if (!seen.Add(currentId))
+                return Error("world.broken_hierarchy",
+                    $"Region '{start}' has a cyclic parent chain.");
+            if (!regions.TryGetValue(currentId, out var current))
+                return Error("world.region_parent_not_found",
+                    $"Region '{start}' has missing ancestor '{currentId}'.");
+            if (current.Parent is not { } parentId)
+                return null;
+            if (!regions.TryGetValue(parentId, out var parent))
+                return Error("world.region_parent_not_found",
+                    $"Region '{currentId}' has missing parent '{parentId}'.");
+            if (!Contains(parent.Bounds, current.Bounds))
+                return Error("world.region_outside_parent",
+                    $"Region '{currentId}' must stay inside its parent.");
+            currentId = parentId;
+        }
+    }
+
+    private static bool AreRelated(
+        IReadOnlyDictionary<EntityId, Zone> zones,
+        EntityId left,
+        EntityId right)
+        => IsAncestor(zones, left, right) || IsAncestor(zones, right, left);
+
+    private static bool IsAncestor(
+        IReadOnlyDictionary<EntityId, Zone> zones,
+        EntityId ancestor,
+        EntityId descendant)
+    {
+        if (!zones.TryGetValue(descendant, out var zone))
+            return false;
+        var seen = new HashSet<EntityId> { descendant };
+        var cursor = zone.Parent;
+        while (cursor is { } id)
+        {
+            if (id == ancestor)
+                return true;
+            if (!seen.Add(id) || !zones.TryGetValue(id, out var parent))
+                return false;
+            cursor = parent.Parent;
+        }
+        return false;
+    }
+
+    private static bool Contains(ZoneBounds outer, ZoneBounds inner)
+        => inner.MinX >= outer.MinX && inner.MaxX <= outer.MaxX
+            && inner.MinY >= outer.MinY && inner.MaxY <= outer.MaxY;
+
+    private static Error Error(string code, string message)
+        => new(code, message, ErrorSeverity.Error);
+
+    private static Result Failure(string code, string message)
+        => Result.Failure(Error(code, message));
+
+    /// <summary>Read-only view of the capture plus the existing target store.</summary>
+    private sealed class RestoreGraph
+    {
+        private readonly Dictionary<EntityId, CapturedEntityState> _source;
+        private readonly Dictionary<EntityId, IReadOnlyList<object>> _components = [];
+
+        public RestoreGraph(EntityStore target, CapturedEntityStoreState capture)
+        {
+            Target = target;
+            _source = new Dictionary<EntityId, CapturedEntityState>();
+            foreach (var entity in capture.Entities)
+            {
+                if (!_source.TryAdd(entity.Info.Id, entity))
+                    throw new InvalidOperationException("Duplicate captured entity id.");
+            }
+        }
+
+        public EntityStore Target { get; }
+
+        public bool HasSource(EntityId id) => _source.ContainsKey(id);
+
+        public bool Exists(EntityId id)
+            => _source.ContainsKey(id) || Target.Contains(id);
+
+        public bool TryComponent<T>(EntityId id, out T value)
+            where T : IEntityComponent
+        {
+            foreach (var component in Components(id))
+            {
+                if (component is T typed)
+                {
+                    value = typed;
+                    return true;
+                }
+            }
+            value = default!;
+            return false;
+        }
+
+        public IEnumerable<EntityId> References(EntityId id)
+        {
+            foreach (var component in Components(id))
+            {
+                switch (component)
+                {
+                    case WorldRegion region:
+                        if (region.Parent is { } regionParent)
+                            yield return regionParent;
+                        if (!region.Zones.IsDefault)
+                        {
+                            foreach (var zone in region.Zones)
+                                yield return zone;
+                        }
+                        break;
+                    case Zone zone:
+                        if (zone.Parent is { } zoneParent)
+                            yield return zoneParent;
+                        break;
+                    case CarriedBy carried:
+                        yield return carried.Carrier;
+                        break;
+                    case Parentage parentage:
+                        if (!parentage.Links.IsDefault)
+                        {
+                            foreach (var link in parentage.Links)
+                                yield return link.Parent;
+                        }
+                        break;
+                    case SocialRelations relations:
+                        if (!relations.Links.IsDefault)
+                        {
+                            foreach (var link in relations.Links)
+                                yield return link.Other;
+                        }
+                        break;
+                    case FamilyMembership membership:
+                        yield return membership.Family;
+                        break;
+                }
+            }
+        }
+
+        private IReadOnlyList<object> Components(EntityId id)
+        {
+            if (_components.TryGetValue(id, out var cached))
+                return cached;
+
+            IReadOnlyList<object> components;
+            if (_source.TryGetValue(id, out var entity))
+            {
+                components = entity.Components
+                    .Select(component => component.Value).ToArray();
+            }
+            else
+            {
+                var stored = Target.GetComponents(id);
+                if (stored.IsFailure)
+                    throw new InvalidOperationException(
+                        $"Entity '{id}' disappeared while building the restore closure.");
+                components = stored.Value.Select(entry => entry.Value).ToArray();
+            }
+
+            _components[id] = components;
+            return components;
+        }
+    }
+}

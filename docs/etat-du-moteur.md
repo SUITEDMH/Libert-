@@ -8,31 +8,31 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | Module | Taille | Ce qu'il porte |
 |---|---|---|
 | `Libert.Core` | 956 lignes, 21 fichiers | Identifiants de contenu, entités et composants, résultats et erreurs, événements de domaine, temps simulé, contexte de thread principal |
-| `Libert.Simulation` | 3 193 lignes, 40 fichiers | Horloge, boucle, ordonnanceur, sessions (ouverture, arrêt, ticks, sauvegardes), aléatoire reproductible, store d'entités et sa capture |
+| `Libert.Simulation` | 3 468 lignes, 41 fichiers | Horloge, boucle, ordonnanceur, sessions (ouverture, arrêt, ticks, sauvegardes), aléatoire reproductible, store d'entités, capture et restauration sélective |
 | `Libert.AI` | 1 014 lignes, 10 fichiers | Besoins, santé, errance, vieillissement, météo, incidents, intérêt et chargement à la demande |
 | `Libert.Characters` | 2 546 lignes, 41 fichiers | Identité, attributs vitaux, apparence, compétences, personnalité, lignée, familles, histoires de vie, métiers, recherche par nom |
 | `Libert.World` | 2 032 lignes, 28 fichiers | Positions abstraites, échelles exactes, zones hiérarchisées, régions logiques, collisions et codecs |
 | `Libert.Economy` | 559 lignes, 8 fichiers | Stocks, échanges, gisements à récolter et repousse |
 | `Libert.Content` | 2 164 lignes, 15 fichiers | Document de contenu versionné, bloc `world` optionnel, catalogue et ses refus, éditeur, vocabulaire français |
 | `Libert.Persistence` | 564 lignes, 4 fichiers | SQLite : schéma et migrations, sauvegardes, rétention |
-| `Libert.Composition` | 1 242 lignes, 6 fichiers | Le lien entre simulation et disque : codecs, payload de capture, matérialisation du monde, écrivain, lecteur, décision de reprise |
+| `Libert.Composition` | 1 752 lignes, 7 fichiers | Le lien entre simulation et disque : codecs, payload de capture, matérialisation du monde, restauration partielle des régions, écrivain, lecteur, décision de reprise |
 | `godot/` (hôte) | 6 679 lignes, 26 fichiers | Scène, HUD, carte et gisements, salle 3D, déplacement, apparence et sprites, éditeur de contenu, sauvegardes, reprise, hooks de test |
 | `tools/ContentEditor.Cli` | CLI | `validate`, `list`, `show`, `set-param`, `add-entry`, `remove-entry`, `set-date`, `repair` |
 | `tools/HookCampaign` | outil | lance les huit hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
 
 ## 2. Ce qui est prouvé, et comment
 
-1 191 tests, tous verts en Release et en Debug, répartis ainsi :
+1 198 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
-| `Libert.Simulation.Tests` | 264 |
+| `Libert.Simulation.Tests` | 266 |
 | `Libert.Content.Tests` | 196 |
 | `Libert.Robustness.Tests` | 143 |
 | `Libert.Characters.Tests` | 128 |
 | `Libert.Persistence.Tests` | 73 |
 | `Libert.Core.Tests` | 75 |
-| `Libert.Composition.Tests` | 84 |
+| `Libert.Composition.Tests` | 89 |
 | `Libert.AI.Tests` | 51 |
 | `Libert.World.Tests` | 126 |
 | `Libert.Economy.Tests` | 43 |
@@ -58,7 +58,7 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 
 | Sujet | État |
 |---|---|
-| Fichiers au-dessus de 300 lignes | `Main.World.cs` 568, `Main.Bootstrap.cs` 556, `Main.cs` 522, `ContentCatalog.cs` 535, `ContentEditorPanel.cs` 474, `ContentEditor.cs` 462, `SqliteSessionSnapshotStore.cs` 460, `SessionCapturePayload.cs` 406, `WorkshopAppearance.cs` 385, `WorldContentFactory.cs` 387, `ContentEditorPanel.Create.cs` 374, `BackgroundTaskProbe.cs` 344, `WanderSystem.cs` 330, `Main.SelfTests.cs` 330, `EntityStoreSystem.cs` 313, `WorkshopSpriteSet.cs` 310 et `Main.ResumeTest.cs` 307. Quatre fichiers dépassent 500 lignes ; leur réduction reste à faire. |
+| Fichiers au-dessus de 300 lignes | `Main.World.cs` 568, `Main.Bootstrap.cs` 556, `Main.cs` 522, `ContentCatalog.cs` 535, `ContentEditorPanel.cs` 474, `ContentEditor.cs` 462, `SqliteSessionSnapshotStore.cs` 460, `SessionCapturePayload.cs` 406, `WorkshopAppearance.cs` 385, `WorldContentFactory.cs` 387, `ContentEditorPanel.Create.cs` 374, `BackgroundTaskProbe.cs` 344, `WanderSystem.cs` 330, `Main.SelfTests.cs` 330, `EntityStoreSystem.cs` 463, `WorldRegionRestore.cs` 442, `WorkshopSpriteSet.cs` 310 et `Main.ResumeTest.cs` 307. Quatre fichiers dépassent 500 lignes ; leur réduction reste à faire. |
 | La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
 | Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
 | `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
@@ -70,8 +70,9 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 - Phases 0 à 4 et 4 bis : faites.
 - Phase 5 : l'éditeur de contenu est fait (bibliothèque, CLI, panneau en jeu) ; les
   sauvegardes ont gagné la cadence, la fermeture et la reprise. Le socle multi-échelles,
-  les régions et le bloc `world` sont implémentés ; restent les systèmes sociaux
-  avancés, les univers supplémentaires, et la restauration partielle par zones.
+  les régions et le bloc `world` sont implémentés ; le socle de restauration partielle
+  par région est implémenté (ARCH-009), sans branchement à l’hôte. Restent les systèmes
+  sociaux avancés, les univers supplémentaires et le chargement dynamique des zones.
 - Avant la fusion vers `main` : la validation Windows (`build`, `test`, jeu, panneau
   photographié) et la fusion elle-même, que tu valides.
 
@@ -92,7 +93,8 @@ que le socle tient, avant d'empiler un monde plus riche dessus.
 **2. Le modèle du monde, suite.** Les terrains par zone, les gisements à récolter et
 leur repousse sont en place. Les échelles exactes, les régions, le bloc `world` et leur
 branchement sur l'hôte sont maintenant implémentés et testés. Reste à rendre le monde
-plus vaste avec de nouveaux contenus et, séparément, la restauration partielle par zones.
+plus vaste avec de nouveaux contenus. Le socle de restauration partielle par région est
+fait (ARCH-009) ; le chargement et le déchargement dynamiques restent séparés.
 
 **3. Les systèmes sociaux avancés.** Ils n'ont de sens qu'une fois qu'il y a des
 ressources à se disputer et des lieux à occuper : familles élargies, alliances,
@@ -102,9 +104,11 @@ conflits, autorité. Les poser avant le monde donnerait des règles sans sol.
 préhistoire, et il est bien plus convaincant quand le monde (2) et les systèmes (3)
 existent : un univers n'est intéressant que s'il a quelque chose à contenir.
 
-**5. La restauration partielle par zones.** Les régions multi-zones existent désormais,
-mais la restauration partielle reste un chantier distinct : elle doit définir les
-morceaux restaurés, leurs dépendances et leur atomicité.
+**5. Le chargement dynamique des zones.** Le socle de restauration partielle par région
+est implémenté et testé (ARCH-009) : une région, sa fermeture de dépendances, la réutilisation
+des entités identiques et le rollback sont définis. Restent à brancher l’API à l’hôte, à
+découper la capture et à charger/décharger les zones selon la position du joueur, avec la
+question de gameplay du gel des zones éloignées.
 
 Avant tout cela, un point d'arrêt : la fusion vers `main`, quand la validation Windows
 sera passée. Ce n'est pas un chantier, c'est une porte.
@@ -212,6 +216,6 @@ sauvegardes/reprises, compare un monde continu à un monde restauré : trajectoi
 repousse (`world.regrowth`) : la quantité reste bornée à sa capacité et les captures
 et restaurations répétées restent identiques. Le hook de reprise compare aussi les
 régions, les scales, les positions monde et `contentVersions`. La solution passe
-**1 191 tests en Debug et en Release** ; les builds Godot Debug et Release sont à zéro
+**1 198 tests en Debug et en Release** ; les builds Godot Debug et Release sont à zéro
 avertissement et zéro erreur, et la campagne de hooks est verte. La validation Windows
 et la CI distante restent à faire.

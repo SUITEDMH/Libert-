@@ -151,8 +151,9 @@ compatibilité sont donc :
   restauration d'une région réutilise les identifiants des zones sans les
   recréer.
 
-La restauration partielle par zones et le chargement dynamique restent des
-chantiers ultérieurs : ils ne sont pas implicitement activés par ce modèle.
+La restauration partielle d’une région est décrite et implémentée dans ARCH-009 ;
+le chargement et le déchargement dynamique selon la position du joueur restent des
+chantiers ultérieurs et ne sont pas implicitement activés par ce modèle.
 
 ## 5. Invariants à protéger
 
@@ -220,7 +221,7 @@ chantier ; les gates et la validation Windows restent distincts.
 
 ## 9. Hors périmètre de cette spécification
 
-- la restauration partielle par zones ;
+- la restauration partielle par zone isolée et le branchement de l’API de région à l’hôte ;
 - le chargement et le déchargement dynamique des zones ;
 - les systèmes sociaux avancés et un deuxième univers ;
 - le déplacement par clic-souris ;
@@ -251,6 +252,6 @@ chantier ; les gates et la validation Windows restent distincts.
 - L’hôte matérialise le monde pour une nouvelle partie et adopte les entités
   restaurées. Le hook de reprise compare les régions, les scales, les positions
   monde et `contentVersions`.
-- La solution complète est verte : **1 191 tests en Debug et en Release** ;
+- La solution complète est verte : **1 198 tests en Debug et en Release** ;
   les builds Godot et la campagne de hooks sont également verts. La validation
   Windows et la CI distante restent à faire.

@@ -1,0 +1,112 @@
+# ARCH-009 — Restauration partielle d’une région
+
+**Version :** 0.1  
+**Statut :** Socle implémenté, non branché à l’interface Godot  
+**Dépendances :** ARCH-004, ARCH-006, ARCH-008
+
+## 1. Décision de périmètre
+
+La restauration complète d’une session continue d’exiger un store vide. Le nouveau
+chemin répond à un besoin distinct : restaurer **une `WorldRegion` dans une session
+existante**, sans recopier les zones et sans toucher aux entités sans rapport.
+
+L’unité de sélection est la région, pas une zone isolée. La fermeture des dépendances
+est calculée avant toute mutation. Ce document décrit le socle ; le chargement
+dynamique selon la position du joueur, le déchargement et le filtrage des systèmes
+restent des chantiers séparés.
+
+## 2. API
+
+```csharp
+// Lecture typée, sans mutation du store.
+Result<CapturedEntityStoreState> EntityStoreSystem.ReadCapturedState(string? state);
+
+// Application d'un sous-ensemble déjà décodé.
+Result EntityStoreSystem.RestoreSelected(
+    CapturedEntityStoreState state,
+    IReadOnlyCollection<EntityId> entityIds);
+
+// Restauration d'une région depuis la capture JSON existante.
+Result WorldRegionRestore.RestoreRegion(
+    EntityStoreSystem targetSystem,
+    string capturedState,
+    EntityId regionId);
+```
+
+Une surcharge accepte également un `CapturedEntityStoreState` déjà décodé. Les types
+`CapturedEntityStoreState`, `CapturedEntityState` et `CapturedComponentState` sont dans
+`Libert.Simulation.Entities`. Ils ne changent pas le payload SQLite ni les noms JSON des
+composants : une capture existante peut être utilisée directement.
+
+## 3. Fermeture des dépendances
+
+La région demandée doit être présente dans la capture et porter `WorldRegion`. La
+fermeture suit ensuite :
+
+- `WorldRegion.Parent` et `WorldRegion.Zones` ;
+- `Zone.Parent` ;
+- `CarriedBy.Carrier` ;
+- les parents de `Parentage`, les cibles de `SocialRelations` et la famille de
+  `FamilyMembership`.
+
+Une référence absente de la capture **et** du store cible est refusée avec
+`world.restore_missing_reference`. Une référence présente seulement dans le store cible
+est une dépendance existante : elle est réutilisée, pas recréée.
+
+Les entités de la capture portant `Location` sont également sélectionnées si leur position
+est dans les bornes de **la région demandée**. Cette règle ne remonte pas dans les bornes
+des zones ou régions parentes : restaurer une région enfant ne charge donc pas tout le
+territoire parent. Les références explicites peuvent néanmoins amener une entité située
+hors de ces bornes, par exemple le porteur d’un objet de la région.
+
+La lecture et le décodage de la capture restent complets pour ce premier incrément :
+une capture avec un composant inconnu ou malformé est refusée même si cet élément ne fait
+pas partie de la sélection. Une capture spécifiquement découpée par région pourra réduire
+ce coût plus tard, sans changer le contrat ci-dessus.
+
+## 4. Fusion avec une session existante
+
+Les entités sans rapport dans le store cible ne sont ni modifiées ni supprimées.
+
+Pour chaque entité sélectionnée déjà présente, les métadonnées (`DefinitionId` et
+`DefinitionVersion`) et **tous** ses composants doivent être identiques à la capture.
+Sinon la restauration refuse avec `entity.restore_duplicate_id`. Il n’y a pas d’écrasement
+silencieux et pas de fusion partielle d’un composant. Une entité identique est simplement
+réutilisée.
+
+Les nouvelles entités sont insérées dans l’ordre de la capture. Les codecs doivent être
+enregistrés dans le système cible avec le même type et la même clé. Les références et la
+géométrie sont validées avant l’application.
+
+## 5. Géométrie et atomicité
+
+La validation couvre les bornes, les échelles, les chaînes de parents, les cycles,
+l’inclusion des zones dans leur région, l’unicité des appartenances et les chevauchements
+avec les zones déjà présentes. Une région ne peut pas adopter une zone déjà portée par une
+autre région du store cible.
+
+Deux protections complètent la validation :
+
+1. aucun store n’est muté pendant la lecture, la fermeture ou les contrôles ;
+2. si une insertion échoue après plusieurs créations, `RestoreSelected` supprime dans
+   l’ordre inverse toutes les entités créées par cet appel. Les entités préexistantes n’ont
+   jamais été modifiées.
+
+La restauration complète `RestoreState` garde son exigence de store vide. Les captures
+legacy restent lues par les mêmes codecs ; aucune migration du format SQLite n’est nécessaire.
+
+## 6. Preuves et limites
+
+Les tests `WorldRegionRestoreTests` couvrent la restauration dans un store peuplé, la
+réutilisation d’une zone et d’une région identiques, la conservation des entités sans
+rapport, la région parente, le porteur situé ailleurs, le refus de conflit, la référence
+absente et la géométrie invalide. `EntityStoreSystemTests` couvre aussi le rollback après
+une insertion partielle.
+
+Non implémenté dans ce socle :
+
+- branchement à un panneau ou à un hook Godot ;
+- capture JSON déjà découpée par région ;
+- déchargement d’une région ou d’une zone ;
+- filtrage des systèmes de simulation sur les zones actives ;
+- choix de gameplay pour geler ou simuler les zones éloignées.

@@ -50,5 +50,5 @@ panneau pour la mise en page.
 - Une sauvegarde lisible mais sans joueur arrête le démarrage avec un message qui dit de
   relancer avec `--new-game`.
 - Les emplacements de sauvegarde multiples restent hors périmètre (ARCH-004 §8).
-- La restauration partielle par zones et le monde vivant restent des chantiers de la
-  phase 5.
+- Le socle de restauration partielle par région est implémenté (ARCH-009) ; le chargement
+  dynamique des zones et le monde vivant restent des chantiers de la phase 5.
