@@ -257,6 +257,23 @@ public sealed class EntityStoreTests
     }
 
     [Fact]
+    public void ReorderCreation_WithDuplicateArchivedId_IsRefusedWithoutChangingOrder()
+    {
+        var store = new EntityStore();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        var third = store.Create().Value;
+        Assert.True(store.Remove(second).IsSuccess);
+        var before = store.All().ToArray();
+
+        var result = store.ReorderCreation([third, second, second, first]);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.invalid_state", result.Error?.Code);
+        Assert.Equal(before, store.All().ToArray());
+    }
+
+    [Fact]
     public void With_ReturnsHoldersInCreationOrderOnly()
     {
         var store = new EntityStore();

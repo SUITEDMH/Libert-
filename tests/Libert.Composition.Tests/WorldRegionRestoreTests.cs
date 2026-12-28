@@ -159,6 +159,31 @@ public sealed class WorldRegionRestoreTests
         Assert.Equal(0, target.Count);
     }
 
+    [Fact]
+    public void RestoreRegion_WithAnEmptyDecodedCarrierReference_IsRefusedWithoutMutation()
+    {
+        var codecs = SessionCodecs.Build();
+        var source = new EntityStore();
+        var zone = Zone(source, Guid.NewGuid(), "zone", new ZoneBounds(0, 0, 10, 10));
+        var region = Region(source, Guid.NewGuid(), "base", new ZoneBounds(0, 0, 10, 10), [zone]);
+        _ = Entity(source, Guid.NewGuid(),
+            new Location(new WorldPosition(5, 5)),
+            new CarriedBy(new EntityId(Guid.Empty)));
+        var sourceSystem = new EntityStoreSystem(source, codecs);
+        var capture = sourceSystem.CaptureDecodedState();
+        Assert.True(capture.IsSuccess, capture.Error?.Message);
+        var target = new EntityStore();
+        _ = Entity(target, Guid.NewGuid(), new Location(new WorldPosition(50, 50)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+        var before = targetSystem.CaptureState();
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, capture.Value, region);
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("world.restore_invalid_reference", restored.Error?.Code);
+        Assert.Equal(before, targetSystem.CaptureState());
+    }
+
     private static EntityId Zone(
         EntityStore store,
         Guid id,

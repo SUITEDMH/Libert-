@@ -13,18 +13,23 @@ internal sealed record DynamicRegionPlan(
 
 /// <summary>
 /// Builds the active projection without mutating either store. Region closures
-/// are validated by the existing selective-restore planner on detached staging
-/// stores; global entities and explicit references are then closed as well.
+/// are validated by the existing selective-restore planner on a detached staging
+/// store; global entities and explicit references are then closed as well.
 /// </summary>
 internal static class DynamicRegionPlanner
 {
+    /// <summary>Builds one projection from a complete archive.</summary>
+    /// <param name="includeFocusLocation">
+    /// False when an explicit focus point must not also select the focus entity's stored region.
+    /// </param>
     public static Result<DynamicRegionPlan> Plan(
         EntityStore archive,
         ComponentCodecRegistry codecs,
         CapturedEntityStoreState capture,
         EntityId? focusId,
         WorldPosition? focusPoint,
-        long radiusCells)
+        long radiusCells,
+        bool includeFocusLocation = true)
     {
         ArgumentNullException.ThrowIfNull(archive);
         ArgumentNullException.ThrowIfNull(codecs);
@@ -90,7 +95,7 @@ internal static class DynamicRegionPlanner
             if (id == focusId)
             {
                 pinned.Add(id);
-                if (location.IsSuccess)
+                if (includeFocusLocation && location.IsSuccess)
                 {
                     foreach (var containing in ContainingRegions(
                                  regions, location.Value.Position))
@@ -120,17 +125,20 @@ internal static class DynamicRegionPlanner
         }
 
         var desired = new HashSet<EntityId>(pinned);
-        foreach (var regionId in desiredRegions)
+        if (desiredRegions.Count > 0)
         {
-            // An empty staging target makes the existing restore planner return
-            // exactly the region closure in staging.All(), without changing the
-            // real active store or decoding JSON a second time.
+            // Use one detached staging store for every selected region. The
+            // existing restore planner then validates overlaps and shared
+            // dependencies between regions too, before the real store is touched.
             var staging = new EntityStore();
             var stagingSystem = new EntityStoreSystem(staging, codecs);
-            var restored = WorldRegionRestore.RestoreRegion(
-                stagingSystem, capture, regionId);
-            if (restored.IsFailure)
-                return Result<DynamicRegionPlan>.Failure(restored.Error!);
+            foreach (var regionId in regionIds.Where(desiredRegions.Contains))
+            {
+                var restored = WorldRegionRestore.RestoreRegion(
+                    stagingSystem, capture, regionId);
+                if (restored.IsFailure)
+                    return Result<DynamicRegionPlan>.Failure(restored.Error!);
+            }
             foreach (var id in staging.All())
                 desired.Add(id);
         }

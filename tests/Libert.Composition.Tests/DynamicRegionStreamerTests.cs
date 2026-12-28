@@ -167,6 +167,45 @@ public sealed class DynamicRegionStreamerTests
     }
 
     [Fact]
+    public void Update_WithOverlappingZonesAcrossNearRegions_RefusesWithoutMutation()
+    {
+        var world = new WorldFixture();
+        var overlappingZone = Entity(world.Store, Guid.NewGuid(),
+            new Zone("overlap", new ZoneBounds(5, 5, 15, 15), null));
+        _ = Entity(world.Store, Guid.NewGuid(),
+            new WorldRegion("overlap region", new ZoneBounds(5, 5, 15, 15))
+            {
+                Zones = [overlappingZone]
+            });
+        var streamer = world.Streamer();
+        var before = world.Store.All().ToArray();
+
+        var updated = streamer.Update();
+
+        Assert.True(updated.IsFailure);
+        Assert.Equal("world.overlapping_zone", updated.Error?.Code);
+        Assert.Equal(before, world.Store.All().ToArray());
+    }
+
+    [Fact]
+    public void Update_WithMultipleDisjointNearRegions_LoadsTheirCombinedClosure()
+    {
+        var world = new WorldFixture();
+        var streamer = new DynamicRegionStreamer(world.Store, SessionCodecs.Build(),
+            focus: world.Player, radiusCells: long.MaxValue);
+
+        var updated = streamer.Update();
+
+        Assert.True(updated.IsSuccess, updated.Error?.Message);
+        Assert.Equal(9, updated.Value.ActiveEntities);
+        Assert.Equal(2, updated.Value.ActiveRegions.Count);
+        Assert.True(world.Store.Contains(world.NearRegion));
+        Assert.True(world.Store.Contains(world.FarRegion));
+        Assert.True(world.Store.Contains(world.NearNpc));
+        Assert.True(world.Store.Contains(world.FarNpc));
+    }
+
+    [Fact]
     public void LegacyWorldWithoutRegions_RemainsFullyActive()
     {
         var store = new EntityStore();
@@ -265,6 +304,252 @@ public sealed class DynamicRegionStreamerTests
         Assert.Equal(new Needs(1, 99),
             streamer.ArchiveStore.Get<Needs>(world.FarNpc).Value);
         Assert.True((await session.StopAsync()).IsSuccess);
+    }
+
+    [Fact]
+    public void Update_WithExplicitFocus_UsesThatPositionInsteadOfTheStoredFocusLocation()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.True(world.Store.Contains(world.NearRegion));
+        Assert.False(world.Store.Contains(world.FarRegion));
+
+        var updated = streamer.Update(new WorldPosition(105, 105));
+
+        Assert.True(updated.IsSuccess, updated.Error?.Message);
+        Assert.True(world.Store.Contains(world.Player));
+        Assert.True(world.Store.Contains(world.FarRegion));
+        Assert.False(world.Store.Contains(world.NearRegion));
+        Assert.True(streamer.ArchiveStore.Contains(world.NearRegion));
+        Assert.False(world.Store.Contains(world.NearNpc));
+        Assert.True(world.Store.Contains(world.FarNpc));
+    }
+
+    [Fact]
+    public void Update_WithAnUnreadableFocusFailsOpenWithoutLosingArchivedEntities()
+    {
+        var world = new WorldFixture();
+        EntityId? focus = world.Player;
+        var streamer = world.Streamer(() => focus);
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.False(world.Store.Contains(world.FarNpc));
+
+        focus = EntityId.New();
+        var updated = streamer.Update();
+
+        Assert.True(updated.IsSuccess, updated.Error?.Message);
+        Assert.True(world.Store.Contains(world.FarNpc));
+        Assert.Equal(streamer.ArchiveStore.All().ToArray(), world.Store.All().ToArray());
+    }
+
+    [Fact]
+    public void Update_WithMissingReferenceOnReload_LeavesThePreviousProjectionUntouched()
+    {
+        var world = new WorldFixture();
+        Assert.True(world.Store.Add(world.FarNpc,
+            new CarriedBy(EntityId.New())).IsSuccess);
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.False(world.Store.Contains(world.FarNpc));
+
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(105, 105))).IsSuccess);
+        var beforeActive = world.Store.All().ToArray();
+        var beforeArchive = streamer.CaptureState();
+        Assert.NotNull(beforeArchive);
+
+        var updated = streamer.Update();
+
+        Assert.True(updated.IsFailure);
+        Assert.Equal("world.restore_missing_reference", updated.Error?.Code);
+        Assert.Equal(beforeActive, world.Store.All().ToArray());
+        Assert.Equal(new WorldPosition(105, 105),
+            world.Store.Get<Location>(world.Player).Value.Position);
+        Assert.False(world.Store.Contains(world.FarNpc));
+        Assert.True(world.Store.Contains(world.NearRegion));
+        Assert.Equal(beforeArchive, streamer.CaptureState());
+    }
+
+    [Fact]
+    public void RestoreState_WithMalformedInput_LeavesBothStoresUntouched()
+    {
+        var world = new WorldFixture();
+        var source = world.Streamer();
+        Assert.True(source.Update().IsSuccess);
+        var saved = source.CaptureState();
+        Assert.NotNull(saved);
+        var targetStore = new EntityStore();
+        var target = new DynamicRegionStreamer(targetStore, SessionCodecs.Build(),
+            focus: world.Player, radiusCells: 12);
+
+        var malformed = target.RestoreState("not json");
+
+        Assert.True(malformed.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", malformed.Error?.Code);
+        Assert.Empty(targetStore.All());
+        Assert.Empty(target.ArchiveStore.All());
+
+        Assert.True(target.RestoreState(saved).IsSuccess);
+        var before = target.CaptureState();
+        var second = target.RestoreState(saved);
+        Assert.True(second.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", second.Error?.Code);
+        Assert.Equal(before, target.CaptureState());
+    }
+
+    [Fact]
+    public void Update_WithExtremeCoordinates_UsesDecimalDistanceWithoutOverflow()
+    {
+        var world = new WorldFixture();
+        var focus = new WorldPosition(long.MinValue + 1, long.MinValue + 1);
+        Assert.True(world.Store.Set(world.Player, new Location(focus)).IsSuccess);
+        var streamer = new DynamicRegionStreamer(world.Store, SessionCodecs.Build(),
+            focus: world.Player, radiusCells: long.MaxValue);
+
+        var updated = streamer.Update();
+
+        Assert.True(updated.IsSuccess, updated.Error?.Message);
+        Assert.True(world.Store.Contains(world.NearRegion));
+        Assert.False(world.Store.Contains(world.FarRegion));
+        Assert.True(world.Store.Contains(world.Player));
+    }
+
+    [Fact]
+    public void RepeatedTransitions_PreserveCanonicalOrderAndCapture()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var archiveOrder = streamer.ArchiveStore.All().ToArray();
+        var zoneOrder = streamer.ArchiveStore.With<Zone>().ToArray();
+        var baseline = streamer.CaptureState();
+        Assert.NotNull(baseline);
+
+        for (var cycle = 0; cycle < 3; cycle++)
+        {
+            Assert.True(world.Store.Set(world.Player,
+                new Location(new WorldPosition(105, 105))).IsSuccess);
+            Assert.True(streamer.Update().IsSuccess);
+            Assert.True(world.Store.Contains(world.FarRegion));
+            Assert.False(world.Store.Contains(world.NearRegion));
+            Assert.Equal(archiveOrder, streamer.ArchiveStore.All().ToArray());
+            Assert.Equal(zoneOrder, streamer.ArchiveStore.With<Zone>().ToArray());
+
+            Assert.True(world.Store.Set(world.Player,
+                new Location(new WorldPosition(5, 5))).IsSuccess);
+            Assert.True(streamer.Update().IsSuccess);
+            Assert.True(world.Store.Contains(world.NearRegion));
+            Assert.False(world.Store.Contains(world.FarRegion));
+            Assert.Equal(archiveOrder, streamer.ArchiveStore.All().ToArray());
+            Assert.Equal(zoneOrder, streamer.ArchiveStore.With<Zone>().ToArray());
+        }
+
+        Assert.Equal(baseline, streamer.CaptureState());
+    }
+
+    [Fact]
+    public void IntentionalDeletionAfterReload_IsNotResurrectedOnLaterProjection()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(105, 105))).IsSuccess);
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.True(world.Store.Contains(world.FarNpc));
+        Assert.True(world.Store.Remove(world.FarNpc).IsSuccess);
+
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(5, 5))).IsSuccess);
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.False(streamer.ArchiveStore.Contains(world.FarNpc));
+
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(105, 105))).IsSuccess);
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.False(world.Store.Contains(world.FarNpc));
+        Assert.False(streamer.ArchiveStore.Contains(world.FarNpc));
+    }
+
+    [Fact]
+    public void CaptureRawState_RemainsStableAfterProjectionChanges()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var raw = streamer.CaptureRawState();
+        Assert.NotNull(raw);
+        var encoded = streamer.EncodeState(raw!);
+
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(105, 105))).IsSuccess);
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.True(world.Store.Set(world.FarNpc,
+            new Location(new WorldPosition(106, 106))).IsSuccess);
+
+        Assert.Equal(encoded, streamer.EncodeState(raw!));
+        Assert.NotEqual(encoded, streamer.CaptureState());
+    }
+
+    [Fact]
+    public async Task SessionRestore_PreservesFrozenNeedsUntilReload()
+    {
+        var world = new WorldFixture();
+        Assert.True(world.Store.Add(world.FarNpc, Needs.Fresh).IsSuccess);
+        var streamer = world.Streamer();
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(streamer).IsSuccess);
+        Assert.True(scheduler.Register(new NeedsSystem(world.Store)).IsSuccess);
+        var sessionId = SessionId.New();
+        var session = new SessionCoordinator(
+            sessionId, scheduler, timeSource: new StillTime(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 10));
+        Assert.True((await session.InitializeAsync()).IsSuccess);
+        Assert.True(session.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.False(world.Store.Contains(world.FarNpc));
+        Assert.Equal(Needs.Fresh,
+            streamer.ArchiveStore.Get<Needs>(world.FarNpc).Value);
+        var captured = session.CaptureNow();
+        Assert.True(captured.IsSuccess, captured.Error?.Message);
+        Assert.True((await session.StopAsync()).IsSuccess);
+
+        var restoredStore = new EntityStore();
+        var restoredStreamer = new DynamicRegionStreamer(
+            restoredStore, SessionCodecs.Build(),
+            focusProvider: () => world.Player, radiusCells: 12);
+        var restoredScheduler = new SimulationScheduler();
+        Assert.True(restoredScheduler.Register(restoredStreamer).IsSuccess);
+        Assert.True(restoredScheduler.Register(new NeedsSystem(restoredStore)).IsSuccess);
+        var restored = new SessionCoordinator(
+            sessionId, restoredScheduler, timeSource: new StillTime(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 10));
+        Assert.True((await restored.InitializeRestoredAsync(captured.Value)).IsSuccess);
+        Assert.True(restoredStreamer.Update().IsSuccess);
+        Assert.False(restoredStore.Contains(world.FarNpc));
+        Assert.Equal(Needs.Fresh,
+            restoredStreamer.ArchiveStore.Get<Needs>(world.FarNpc).Value);
+
+        Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.Equal(Needs.Fresh,
+            restoredStreamer.ArchiveStore.Get<Needs>(world.FarNpc).Value);
+
+        Assert.True(restoredStore.Set(world.Player,
+            new Location(new WorldPosition(105, 105))).IsSuccess);
+        Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.True(restoredStore.Contains(world.FarNpc));
+        _ = restoredStreamer.CaptureState();
+        Assert.Equal(new Needs(1, 99),
+            restoredStreamer.ArchiveStore.Get<Needs>(world.FarNpc).Value);
+
+        Assert.True(restoredStore.Set(world.Player,
+            new Location(new WorldPosition(5, 5))).IsSuccess);
+        Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.False(restoredStore.Contains(world.FarNpc));
+        _ = restoredStreamer.CaptureState();
+        Assert.Equal(new Needs(1, 99),
+            restoredStreamer.ArchiveStore.Get<Needs>(world.FarNpc).Value);
+        Assert.True((await restored.StopAsync()).IsSuccess);
     }
 
     private sealed class StillTime : IMonotonicTimeSource

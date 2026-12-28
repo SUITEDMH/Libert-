@@ -145,6 +145,23 @@ public sealed class EntityStoreSystemTests
     }
 
     [Fact]
+    public void CaptureDecodedState_IsDetachedFromLaterStoreWrites()
+    {
+        var (source, store, _) = NewSystem();
+        var id = store.Create().Value;
+        Assert.True(store.Add(id, new ProbeComponent(7)).IsSuccess);
+        var captured = source.CaptureDecodedState();
+        Assert.True(captured.IsSuccess, captured.Error?.Message);
+        Assert.True(store.Set(id, new ProbeComponent(8)).IsSuccess);
+
+        var (target, targetStore, _) = NewSystem();
+        var restored = target.RestoreSelected(captured.Value, [id]);
+
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.Equal(7, targetStore.Get<ProbeComponent>(id).Value.Value);
+    }
+
+    [Fact]
     public void CaptureDecodedState_WithAnUnregisteredComponent_IsRefused()
     {
         var (source, store, _) = NewSystem();

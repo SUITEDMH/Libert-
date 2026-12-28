@@ -112,16 +112,18 @@ public sealed class DynamicRegionStreamer
 
     /// <summary>
     /// Updates the projection from an explicitly supplied focus position. The
-    /// configured focus id, when present, remains pinned as an entity.
+    /// configured focus id, when present, remains pinned as an entity; its stored
+    /// location does not also select another region.
     /// </summary>
     public Result<DynamicRegionUpdate> Update(WorldPosition focusPoint)
     {
         var focusId = _focusProvider?.Invoke() ?? _focus;
-        return Update(focusId, focusPoint);
+        return Update(focusId, focusPoint, includeFocusLocation: false);
     }
 
     private Result<DynamicRegionUpdate> Update(
-        EntityId? focusId, WorldPosition? focusPoint)
+        EntityId? focusId, WorldPosition? focusPoint,
+        bool includeFocusLocation = true)
     {
         var synchronized = SynchronizeArchive();
         if (synchronized.IsFailure)
@@ -133,7 +135,7 @@ public sealed class DynamicRegionStreamer
 
         var planned = DynamicRegionPlanner.Plan(
             _archiveStore, _codecs, captured.Value,
-            focusId, focusPoint, _radiusCells);
+            focusId, focusPoint, _radiusCells, includeFocusLocation);
         if (planned.IsFailure)
             return Result<DynamicRegionUpdate>.Failure(planned.Error!);
 
