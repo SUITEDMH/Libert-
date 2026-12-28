@@ -28,9 +28,9 @@ public sealed class WorldRestoreTests
         Assert.True((await session.InitializeAsync()).IsSuccess);
 
         var valley = Zones.Create(store, "Valley",
-            new ZoneBounds(0, 0, 100, 100)).Value;
+            new ZoneBounds(0, 0, 100, 100), scale: Scale(2)).Value;
         var hamlet = Zones.Create(store, "Hamlet",
-            new ZoneBounds(10, 10, 40, 40), valley).Value;
+            new ZoneBounds(10, 10, 40, 40), valley, scale: Scale(0.5m)).Value;
         var mover = store.Create().Value;
         Assert.True(store.Set(mover,
             new Location(new WorldPosition(20, 20))).IsSuccess);
@@ -59,6 +59,8 @@ public sealed class WorldRestoreTests
         Assert.Equal("Hamlet", restoredHamlet.Name);
         Assert.Equal(new ZoneBounds(10, 10, 40, 40), restoredHamlet.Bounds);
         Assert.Equal(valley, restoredHamlet.Parent);
+        Assert.Equal(Scale(2), restoredStore.Get<Zone>(valley).Value.Scale);
+        Assert.Equal(Scale(0.5m), restoredHamlet.Scale);
         Assert.Equal(new[] { valley }.ToArray(),
             Zones.Ancestors(restoredStore, hamlet).Value.ToArray());
         Assert.Equal(hamlet,
@@ -69,6 +71,13 @@ public sealed class WorldRestoreTests
             Zones.At(restoredStore, new WorldPosition(-5, -5)).Error?.Code);
         Assert.Equal(new WorldPosition(20, 20),
             restoredStore.Get<Location>(mover).Value.Position);
+    }
+
+    private static ZoneScale Scale(decimal value)
+    {
+        var result = ZoneScale.Create(value);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        return result.Value;
     }
 
     private static ComponentCodecRegistry CodecsWithWorld()

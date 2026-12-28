@@ -41,6 +41,24 @@ public partial class Main
         var store = RequireStore();
         var session = RequireSession();
 
+        // Freeze the source before taking the "before" snapshot. Otherwise the
+        // NPCs can move while the asynchronous test database is being opened,
+        // and a correct restore would be compared with a newer live world.
+        if (session.State == SessionState.Running)
+        {
+            var paused = await session.PauseAsync();
+            if (paused.IsFailure)
+            {
+                Fail($"impossible de figer la session pour la reprise : {paused.Error?.Code}");
+                return;
+            }
+        }
+        else if (session.State != SessionState.Paused)
+        {
+            Fail($"session non capturable pour la reprise : {session.State}");
+            return;
+        }
+
         if (_carriedResumeTest && !PrepareCarriedStoneForResumeTest())
             return;
 
@@ -111,6 +129,9 @@ public partial class Main
         Log($"reprise-test : apparence après, {appearanceAfter}");
 
         var problems = new List<string>();
+        if (_catalog is not null
+            && !SameContentVersions(capture.ContentVersions, _catalog.DefinitionVersions))
+            problems.Add("les versions de contenu restaurées diffèrent du catalogue");
         if (before != after)
             problems.Add("l'état du personnage diffère");
         if (appearanceBefore != appearanceAfter)
@@ -137,6 +158,8 @@ public partial class Main
         var camp = Zones.Named(restoredStore, "camp");
         if (camp.IsFailure)
             problems.Add($"camp introuvable ({camp.Error?.Code})");
+        else
+            problems.AddRange(CompareWorldState(store, restoredStore, camp.Value));
 
         if (restoredSession.Clock.CurrentInstant.Ticks != capture.Instant.Ticks)
             problems.Add($"instant restauré {restoredSession.Clock.CurrentInstant.Ticks}"
@@ -158,7 +181,7 @@ public partial class Main
         foreach (var problem in problems)
             _hooks.Check(false, problem);
         if (problems.Count == 0)
-            _hooks.Check(true, "le personnage, l'apparence, le camp, l'horloge et les PNJ");
+            _hooks.Check(true, "le personnage, l'apparence, le monde, l'horloge et les PNJ");
 
         if (_hooks.Passed)
         {

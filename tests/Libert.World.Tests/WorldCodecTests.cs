@@ -79,6 +79,9 @@ public sealed class WorldCodecTests
         Assert.Equal("world.zone_invalid",
             codec.Read("{\"name\":\"Z\",\"minX\":0,\"minY\":0,\"maxX\":1,\"maxY\":1}")
                 .Error?.Code);
+        Assert.Equal("world.zone_invalid",
+            codec.Read("{\"name\":\"Z\",\"name\":\"other\",\"minX\":0,\"minY\":0,"
+                + "\"maxX\":1,\"maxY\":1,\"parent\":null}").Error?.Code);
     }
 
     [Fact]

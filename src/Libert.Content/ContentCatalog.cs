@@ -35,11 +35,13 @@ public sealed class ContentCatalog
     private ContentCatalog(
         int version,
         ImmutableDictionary<ContentId, ContentEntry> entries,
-        ImmutableArray<ContentId> order)
+        ImmutableArray<ContentId> order,
+        WorldContentDefinitions? worldContent = null)
     {
         Version = version;
         _entries = entries;
         _order = order;
+        WorldContent = worldContent;
     }
 
     /// <summary>The document version this catalog was loaded from: the
@@ -48,15 +50,31 @@ public sealed class ContentCatalog
 
     public int Count => _order.Length;
 
+    /// <summary>Optional world definitions, or null for a legacy document.</summary>
+    public WorldContentDefinitions? WorldContent { get; }
+
     /// <summary>
     /// Definition versions to stamp on runtime entities and saves. A declared
     /// metadata version wins; legacy entries use the document version, which is
     /// already the version stored on their runtime entities.
     /// </summary>
     public ImmutableDictionary<ContentId, int> DefinitionVersions
-        => _entries.ToImmutableDictionary(
-            pair => pair.Key,
-            pair => pair.Value.Metadata?.Version ?? Version);
+    {
+        get
+        {
+            var versions = _entries.ToImmutableDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Metadata?.Version ?? Version).ToBuilder();
+            if (WorldContent is { } world)
+            {
+                foreach (var id in world.Scales.Select(definition => definition.Id)
+                    .Concat(world.Zones.Select(definition => definition.Id))
+                    .Concat(world.Regions.Select(definition => definition.Id)))
+                    versions[id] = Version;
+            }
+            return versions.ToImmutable();
+        }
+    }
 
     /// <summary>Validates a JSON document and builds the catalog.</summary>
     public static Result<ContentCatalog> Load(string json)
@@ -144,9 +162,13 @@ public sealed class ContentCatalog
             return Failure("content.cycle",
                 $"Dépendance cyclique détectée à partir de '{cycleStart}'.");
 
+        var world = WorldContentLoader.Load(document.World, entries.ToImmutable());
+        if (world.IsFailure)
+            return Result<ContentCatalog>.Failure(world.Error!);
+
         return Result<ContentCatalog>.Success(
             new ContentCatalog(version, entries.ToImmutable(),
-                order.ToImmutable()));
+                order.ToImmutable(), world.Value));
     }
 
     /// <summary>One entry by id, refused when absent.</summary>
@@ -495,7 +517,7 @@ public sealed class ContentCatalog
             new Error(code, message, ErrorSeverity.Error));
 
     private sealed record DocumentDto(
-        int? Version, string? Date, List<EntryDto?>? Contents);
+        int? Version, string? Date, List<EntryDto?>? Contents, JsonElement World);
 
     private sealed record EntryDto(
         string? Id, string? Category, string? Era,

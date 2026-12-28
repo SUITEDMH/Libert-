@@ -29,6 +29,7 @@ public static class SessionCodecs
         Register(codecs, new LocationCodec());
         Register(codecs, new CarriedByCodec());
         Register(codecs, new ZoneCodec());
+        Register(codecs, new WorldRegionCodec());
         Register(codecs, new ClimateCodec());
         Register(codecs, new CharacterIdentityCodec());
         Register(codecs, new AppearanceCodec());

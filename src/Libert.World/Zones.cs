@@ -29,7 +29,10 @@ public static class Zones
         ZoneBounds bounds,
         EntityId? parent = null,
         bool blocksMovement = false,
-        TerrainKind terrain = TerrainKind.Plain)
+        TerrainKind terrain = TerrainKind.Plain,
+        ZoneScale? scale = null,
+        ContentId? definitionId = null,
+        int definitionVersion = 0)
     {
         ArgumentNullException.ThrowIfNull(store);
 
@@ -97,13 +100,16 @@ public static class Zones
                 $"Zone '{name}' overlaps zone '{existingId}'.");
         }
 
-        var created = store.Create();
+        var created = store.Create(definitionId, definitionVersion);
         if (created.IsFailure)
             return Result<EntityId>.Failure(created.Error!);
 
         var id = created.Value;
         var added = store.Add(id,
-            new Zone(name.Trim(), bounds, parent, blocksMovement, terrain));
+            new Zone(name.Trim(), bounds, parent, blocksMovement, terrain)
+            {
+                Scale = scale ?? ZoneScale.Identity
+            });
         if (added.IsFailure)
         {
             _ = store.Remove(id);

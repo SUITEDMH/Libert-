@@ -94,6 +94,8 @@ public static class ContentVocabulary
     {
         ["content.cycle"] = "Des éléments se renvoient l'un à l'autre sans fin.",
         ["content.duplicate_id"] = "Deux éléments portent le même identifiant.",
+        ["content.duplicate_reference"] = "Une référence est déclarée deux fois dans le même élément.",
+        ["content.incompatible_content"] = "Ces éléments de monde sont géométriquement ou logiquement incompatibles.",
         ["content.entry_exists"] = "Un élément porte déjà cet identifiant.",
         ["content.era_on_era"] = "Une époque ne peut pas dépendre d'une autre époque.",
         ["content.invalid_document"] = "Ce fichier n'a pas la forme d'un document de contenu.",

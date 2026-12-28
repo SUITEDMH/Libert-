@@ -28,6 +28,10 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
         if (component.Parent is { } parent && parent.IsEmpty)
             throw new InvalidOperationException(
                 "A zone parent must be a valid id or absent.");
+        if (component.Scale is null
+            || component.Scale.WorldUnitsPerCell <= 0)
+            throw new InvalidOperationException(
+                "A zone scale must be strictly positive and finite.");
 
         return new JsonObject
         {
@@ -38,7 +42,9 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
             ["maxY"] = component.Bounds.MaxY,
             ["parent"] = component.Parent?.Value.ToString("D"),
             ["blocksMovement"] = component.BlocksMovement,
-            ["terrain"] = component.Terrain.ToString()
+            ["terrain"] = component.Terrain.ToString(),
+            ["worldUnitsPerCell"] = JsonValue.Create(
+                component.Scale.WorldUnitsPerCell)
         }.ToJsonString();
     }
 
@@ -47,9 +53,12 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
         JsonNode? node;
         try
         {
-            node = JsonNode.Parse(json);
+            using var document = JsonDocument.Parse(json,
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
+            node = JsonNode.Parse(document.RootElement.GetRawText());
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException
+            or ArgumentException or NotSupportedException)
         {
             return Invalid(exception.Message);
         }
@@ -112,8 +121,27 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
                 return Invalid("The zone terrain is not one this build knows.");
         }
 
+        // The scale is optional for compatibility with older captures. An
+        // explicitly present null or malformed value is refused, not confused
+        // with an absent field. The legacy identity is written on the next save.
+        var scale = ZoneScale.Identity;
+        if (obj.TryGetPropertyValue("worldUnitsPerCell", out var scaleNode))
+        {
+            if (scaleNode is not JsonValue scaleValue
+                || !scaleValue.TryGetValue<decimal>(out var worldUnitsPerCell))
+                return Invalid("The zone scale must be a number.");
+
+            var createdScale = ZoneScale.Create(worldUnitsPerCell);
+            if (createdScale.IsFailure)
+                return Invalid("The zone scale must be strictly positive and finite.");
+            scale = createdScale.Value;
+        }
+
         return Result<Zone>.Success(
-            new Zone(name.Trim(), bounds, parent, blocksMovement, terrain));
+            new Zone(name.Trim(), bounds, parent, blocksMovement, terrain)
+            {
+                Scale = scale
+            });
     }
 
     private static bool TryReadLong(

@@ -13,5 +13,6 @@
     <ProjectReference Include="../Libert.Characters/Libert.Characters.csproj" />
     <ProjectReference Include="../Libert.Economy/Libert.Economy.csproj" />
     <ProjectReference Include="../Libert.World/Libert.World.csproj" />
+    <ProjectReference Include="../Libert.Content/Libert.Content.csproj" />
   </ItemGroup>
 </Project>

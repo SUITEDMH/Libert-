@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "date": "2026-12-24",
+  "date": "2026-12-23",
   "contents": [
     {
       "id": "prehistoire.era.base",
@@ -361,5 +361,107 @@
         }
       }
     }
-  ]
+  ],
+  "world": {
+    "scales": [
+      {
+        "id": "prehistoire.scale.world",
+        "world_units_per_cell": {
+          "value": 1,
+          "min": 0.001,
+          "max": 1000
+        }
+      },
+      {
+        "id": "prehistoire.scale.camp",
+        "world_units_per_cell": {
+          "value": 0.5,
+          "min": 0.001,
+          "max": 1000
+        }
+      }
+    ],
+    "zones": [
+      {
+        "id": "prehistoire.zone.plain",
+        "name": "plaine",
+        "scale": "prehistoire.scale.world",
+        "bounds": { "min_x": 0, "min_y": 0, "max_x": 100, "max_y": 100 },
+        "terrain": "plain"
+      },
+      {
+        "id": "prehistoire.zone.camp",
+        "name": "camp",
+        "parent": "prehistoire.zone.plain",
+        "scale": "prehistoire.scale.camp",
+        "bounds": { "min_x": 10, "min_y": 10, "max_x": 40, "max_y": 40 },
+        "terrain": "camp"
+      },
+      {
+        "id": "prehistoire.zone.water",
+        "name": "eau",
+        "parent": "prehistoire.zone.plain",
+        "scale": "prehistoire.scale.world",
+        "blocks_movement": true,
+        "bounds": { "min_x": 90, "min_y": 20, "max_x": 96, "max_y": 80 },
+        "terrain": "water"
+      },
+      {
+        "id": "prehistoire.zone.border_north",
+        "name": "bord_nord",
+        "parent": "prehistoire.zone.plain",
+        "scale": "prehistoire.scale.world",
+        "blocks_movement": true,
+        "bounds": { "min_x": 0, "min_y": 0, "max_x": 100, "max_y": 1 },
+        "terrain": "rock"
+      },
+      {
+        "id": "prehistoire.zone.border_south",
+        "name": "bord_sud",
+        "parent": "prehistoire.zone.plain",
+        "scale": "prehistoire.scale.world",
+        "blocks_movement": true,
+        "bounds": { "min_x": 0, "min_y": 99, "max_x": 100, "max_y": 100 },
+        "terrain": "rock"
+      },
+      {
+        "id": "prehistoire.zone.border_west",
+        "name": "bord_ouest",
+        "parent": "prehistoire.zone.plain",
+        "scale": "prehistoire.scale.world",
+        "blocks_movement": true,
+        "bounds": { "min_x": 0, "min_y": 2, "max_x": 1, "max_y": 97 },
+        "terrain": "rock"
+      },
+      {
+        "id": "prehistoire.zone.border_east",
+        "name": "bord_est",
+        "parent": "prehistoire.zone.plain",
+        "scale": "prehistoire.scale.world",
+        "blocks_movement": true,
+        "bounds": { "min_x": 98, "min_y": 2, "max_x": 100, "max_y": 97 },
+        "terrain": "rock"
+      }
+    ],
+    "regions": [
+      {
+        "id": "prehistoire.region.base",
+        "name": "base",
+        "bounds": { "min_x": 0, "min_y": 0, "max_x": 100, "max_y": 100 },
+        "zones": [
+          "prehistoire.zone.plain",
+          "prehistoire.zone.camp",
+          "prehistoire.zone.water",
+          "prehistoire.zone.border_north",
+          "prehistoire.zone.border_south",
+          "prehistoire.zone.border_west",
+          "prehistoire.zone.border_east"
+        ],
+        "initial_simulation": {
+          "last_completed_instant_ticks": 0,
+          "random_state": 0
+        }
+      }
+    ]
+  }
 }

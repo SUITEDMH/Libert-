@@ -60,6 +60,7 @@ public partial class Main : Control
     private const string OutfitFeatureId = "prehistoire.appearance.outfit";
     private const string StoneId = "prehistoire.item.stone";
     private ContentCatalog? _catalog;
+    private MaterializedWorld? _worldContent;
     private ContentId _outfitFeature;
     private readonly List<ContentEntry> _outfits = [];
     private readonly List<string> _eraSystems = [];

@@ -315,6 +315,31 @@ public partial class Main
     private void BuildWorldZones()
     {
         var store = RequireStore();
+        var catalog = _catalog;
+        if (catalog?.WorldContent is { } world)
+        {
+            var materialized = WorldContentFactory.Materialize(
+                store, world, catalog.Version);
+            if (materialized.IsFailure)
+                throw new InvalidOperationException(
+                    $"Matérialisation du monde impossible : {materialized.Error?.Code}"
+                    + $" - {materialized.Error?.Message}");
+            _worldContent = materialized.Value;
+            var campId = ContentId.Parse("prehistoire.zone.camp");
+            if (!_worldContent.Zones.TryGetValue(campId, out var materializedCamp))
+                throw new InvalidOperationException(
+                    "Le contenu monde ne définit pas la zone du camp.");
+            _campZone = materializedCamp;
+            var campZone = store.Get<Zone>(materializedCamp);
+            if (campZone.IsFailure)
+                throw new InvalidOperationException(
+                    $"Zone du camp illisible : {campZone.Error?.Code}");
+            _campBounds = campZone.Value.Bounds;
+            Log($"contenu monde : {_worldContent.Zones.Count} zone(s), "
+                + $"{_worldContent.Regions.Count} région(s)");
+            return;
+        }
+
         // First map: one plain and a camp nested inside it. Zones are
         // engine entities, created through Libert.World, not hard-coded
         // rectangles in the view.
@@ -438,6 +463,10 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Catalogue de contenus impossible : {loaded.Error?.Code} - {loaded.Error?.Message}");
         _catalog = loaded.Value;
+        Log($"catalogue monde : {(loaded.Value.WorldContent is null
+            ? "legacy sans bloc world"
+            : $"{loaded.Value.WorldContent.Zones.Length} zone(s), "
+                + $"{loaded.Value.WorldContent.Regions.Length} région(s)")}");
 
         var era = RequireEntry(EraId);
         _interactionReach = (long)RequireNumber(era, "interaction_reach_cells");

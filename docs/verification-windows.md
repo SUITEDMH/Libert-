@@ -4,16 +4,16 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence locale courante : 1157 tests verts en Debug et en Release, builds Godot
-Debug/Release à 0/0 et hooks verts. Ces résultats ne cochent pas les étapes Windows
-ci-dessous.
+Référence locale courante : 1 191 tests verts en Debug et en Release, builds Godot
+Debug/Release à 0/0 et campagne de hooks verte. Ces résultats ne cochent pas les étapes
+Windows ci-dessous.
 
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1157 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1157 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1 191 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1 191 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -67,7 +67,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--events-test` | la naissance est enregistrée, et l'abonné du journal l'a entendue | code 0 ou 1 |
 | `--editor-test` | la valeur est épinglée, l'enregistrement passe les règles, la valeur est sur le disque | code 0 ou 1 |
 | `--world-test` | le terrain de chaque zone, un gisement vidé qui quitte le sol, un gisement laissé qui repousse | code 0 ou 1 |
-| `--resume-test` | personnage, besoins, apparence, camp, horloge, tick et PNJ identiques après restauration | code 0 ou 1 |
+| `--resume-test` | personnage, besoins, apparence, régions, scales, positions monde, versions de contenu, horloge, tick et PNJ identiques après restauration | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
@@ -100,6 +100,10 @@ Le workflow reste en déclenchement manuel jusqu'à sa première exécution sur 
 - [ ] puis `reprise-test : après, ...` avec **exactement la même ligne**
 - [ ] les lignes `reprise-test : apparence avant, ...` et `reprise-test : apparence après, ...`
       sont identiques
+- [ ] la région, les bornes et les scales des zones, notamment celle du camp à `0,5`,
+      sont identiques, sans recréation des zones
+- [ ] les positions monde de toutes les entités localisées et `contentVersions` sont
+      identiques
 - [ ] puis `reprise-test : RÉUSSI, <nombre de vérifications>`
 - [ ] le processus sort avec le code 0, ou 1 et le journal dit laquelle a cédé
 - [ ] en cas d'échec, la ligne `reprise-test : ÉCHEC, ...` dit laquelle des

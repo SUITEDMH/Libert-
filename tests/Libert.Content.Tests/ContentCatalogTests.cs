@@ -283,6 +283,9 @@ public sealed class ContentCatalogTests
                     "world.regrowth" },
             systems);
         Assert.Equal(1, catalog.Version);
+        Assert.NotNull(catalog.WorldContent);
+        Assert.Equal(7, catalog.WorldContent.Zones.Length);
+        Assert.Single(catalog.WorldContent.Regions);
 
         // The jobs and resources of the base economy travel with the era.
         var jobs = catalog.OfCategory(ContentCategory.Job).ToArray();
