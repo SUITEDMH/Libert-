@@ -15,14 +15,14 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Economy` | 559 lignes, 8 fichiers | Stocks, échanges, gisements à récolter et repousse |
 | `Libert.Content` | 2 164 lignes, 15 fichiers | Document de contenu versionné, bloc `world` optionnel, catalogue et ses refus, éditeur, vocabulaire français |
 | `Libert.Persistence` | 564 lignes, 4 fichiers | SQLite : schéma et migrations, sauvegardes, rétention |
-| `Libert.Composition` | 1 752 lignes, 7 fichiers | Le lien entre simulation et disque : codecs, payload de capture, matérialisation du monde, restauration partielle des régions, écrivain, lecteur, décision de reprise |
+| `Libert.Composition` | 1 791 lignes, 8 fichiers | Le lien entre simulation et disque : codecs, payload de capture, matérialisation du monde, restauration partielle des régions, création neuve transactionnelle, écrivain, lecteur, décision de reprise |
 | `godot/` (hôte) | 6 788 lignes, 27 fichiers | Scène, HUD, carte et gisements, salle 3D, déplacement, apparence et sprites, éditeur de contenu, sauvegardes, reprise complète et preuve de restauration partielle, hooks de test |
 | `tools/ContentEditor.Cli` | CLI | `validate`, `list`, `show`, `set-param`, `add-entry`, `remove-entry`, `set-date`, `repair` |
 | `tools/HookCampaign` | outil | lance les huit hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
 
 ## 2. Ce qui est prouvé, et comment
 
-1 198 tests, tous verts en Release et en Debug, répartis ainsi :
+1 200 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
@@ -32,7 +32,7 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Characters.Tests` | 128 |
 | `Libert.Persistence.Tests` | 73 |
 | `Libert.Core.Tests` | 75 |
-| `Libert.Composition.Tests` | 89 |
+| `Libert.Composition.Tests` | 91 |
 | `Libert.AI.Tests` | 51 |
 | `Libert.World.Tests` | 126 |
 | `Libert.Economy.Tests` | 43 |
@@ -40,7 +40,10 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 
 La campagne Godot Linux est aussi verte (**8/8 hooks**) : `--resume-test` et
 `--carried-resume-test` vérifient en plus la restauration partielle dans un store hôte
-isolé, sans écrire dans la sauvegarde du joueur.
+isolé, sans écrire dans la sauvegarde du joueur. La création d’un monde neuf avec le
+bloc `world` utilise `WorldContentRegionLoader.MaterializeFresh` ; les tests neufs
+couvrent plusieurs régions, la conservation d’une entité localisée et un refus sans
+mutation du store réel. Le rollback d’insertion reste couvert par les tests du socle.
 
 Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
 sauvegarde et de restauration (une restauration refusée ne laisse rien à moitié),
@@ -75,9 +78,10 @@ décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
 - Phase 5 : l'éditeur de contenu est fait (bibliothèque, CLI, panneau en jeu) ; les
   sauvegardes ont gagné la cadence, la fermeture et la reprise. Le socle multi-échelles,
   les régions et le bloc `world` sont implémentés ; le socle de restauration partielle
-  par région est implémenté (ARCH-009), avec une preuve branchée dans `--resume-test`.
-  Restent les systèmes sociaux avancés, les univers supplémentaires et le chargement
-  dynamique des zones.
+  par région est implémenté (ARCH-009), avec une preuve branchée dans `--resume-test`
+  et un chargement automatique dans la création d’un monde neuf Godot. Restent les
+  systèmes sociaux avancés, les univers supplémentaires et le chargement dynamique
+  des zones selon la position.
 - Avant la fusion vers `main` : la validation Windows (`build`, `test`, jeu, panneau
   photographié) et la fusion elle-même, que tu valides.
 
@@ -99,7 +103,8 @@ que le socle tient, avant d'empiler un monde plus riche dessus.
 leur repousse sont en place. Les échelles exactes, les régions, le bloc `world` et leur
 branchement sur l'hôte sont maintenant implémentés et testés. Reste à rendre le monde
 plus vaste avec de nouveaux contenus. Le socle de restauration partielle par région est
-fait (ARCH-009) ; le chargement et le déchargement dynamiques restent séparés.
+fait (ARCH-009) ; la création neuve utilise maintenant la restauration par région,
+et le chargement et le déchargement dynamiques restent séparés.
 
 **3. Les systèmes sociaux avancés.** Ils n'ont de sens qu'une fois qu'il y a des
 ressources à se disputer et des lieux à occuper : familles élargies, alliances,
@@ -111,8 +116,8 @@ existent : un univers n'est intéressant que s'il a quelque chose à contenir.
 
 **5. Le chargement dynamique des zones.** Le socle de restauration partielle par région
 est implémenté et testé (ARCH-009) : une région, sa fermeture de dépendances, la réutilisation
-des entités identiques et le rollback sont définis. La preuve hôte est branchée dans
-`--resume-test` ; restent à découper la capture, à charger/décharger les zones selon la
+des entités identiques et le rollback sont définis. La preuve hôte et la création neuve
+sont branchées ; restent à découper la capture, à charger/décharger les zones selon la
 position du joueur et à trancher le gel des zones éloignées.
 
 Avant tout cela, un point d'arrêt : la fusion vers `main`, quand la validation Windows
@@ -221,6 +226,6 @@ sauvegardes/reprises, compare un monde continu à un monde restauré : trajectoi
 repousse (`world.regrowth`) : la quantité reste bornée à sa capacité et les captures
 et restaurations répétées restent identiques. Le hook de reprise compare aussi les
 régions, les scales, les positions monde et `contentVersions`. La solution passe
-**1 198 tests en Debug et en Release** ; les builds Godot Debug et Release sont à zéro
+**1 200 tests en Debug et en Release** ; les builds Godot Debug et Release sont à zéro
 avertissement et zéro erreur, et la campagne de hooks est verte. La validation Windows
 et la CI distante restent à faire.

@@ -1,7 +1,7 @@
 # ARCH-009 — Restauration partielle d’une région
 
 **Version :** 0.1  
-**Statut :** Socle et preuve hôte implémentés ; chargement automatique non activé
+**Statut :** Socle, preuve hôte et création neuve branchés ; chargement dynamique non activé<br>
 **Dépendances :** ARCH-004, ARCH-006, ARCH-008
 
 ## 1. Décision de périmètre
@@ -102,10 +102,17 @@ Après la reprise complète, le hook capture le monde réel du conteneur Godot, 
 une région dans un store hôte isolé contenant une entité sans rapport, puis vérifie les
 identifiants des zones, l’état de simulation et la conservation de cette entité.
 
-Ce branchement est une **preuve de composition**, pas un chargement automatique au
-démarrage. La reprise complète reste inchangée, le nombre de hooks reste de huit et
-aucune écriture n’est faite dans la base du joueur. Sans région dans une capture legacy,
-la preuve est explicitement non applicable.
+Le hook reste une **preuve de composition**. En plus, `BuildWorldZones` appelle
+`WorldContentRegionLoader.MaterializeFresh` uniquement pour créer un monde neuf à partir
+du bloc `world`. Ce loader matérialise une capture source temporaire, restaure chaque
+région sur une copie de préparation, puis fusionne les entités manquantes dans le store
+réel avec un seul `RestoreSelected`. Si le store contient déjà des entités de monde ou
+des définitions, l’ancien factory conserve ses contrôles de réutilisation et de conflit.
+La reprise SQLite complète ne passe pas par ce chemin.
+
+La reprise complète reste inchangée, le nombre de hooks reste de huit et aucune écriture
+n’est faite dans la base du joueur pendant les hooks. Sans région dans une capture legacy,
+la preuve de `--resume-test` est explicitement non applicable.
 
 ## 7. Preuves et limites
 
@@ -113,12 +120,15 @@ Les tests `WorldRegionRestoreTests` couvrent la restauration dans un store peupl
 réutilisation d’une zone et d’une région identiques, la conservation des entités sans
 rapport, la région parente, le porteur situé ailleurs, le refus de conflit, la référence
 absente et la géométrie invalide. `EntityStoreSystemTests` couvre aussi le rollback après
-une insertion partielle. Sous Godot, `--resume-test` et `--carried-resume-test` prouvent
-le branchement hôte ; la campagne Linux est verte avec **8/8 hooks**.
+une insertion partielle. `WorldContentRegionLoaderTests` couvre la création de plusieurs
+régions dans un store qui contient déjà une entité localisée sans rapport, et le refus
+sans mutation du store réel. Sous Godot, `--resume-test` et `--carried-resume-test`
+prouvent le branchement hôte ; la campagne Linux est verte avec **8/8 hooks**. La suite
+complète compte **1 200 tests verts en Release et en Debug**.
 
 Non implémenté dans ce socle :
 
-- chargement automatique d’une région au démarrage ou depuis un panneau Godot ;
+- chargement à la demande depuis un panneau ou selon la position du joueur ;
 - capture JSON déjà découpée par région ;
 - déchargement d’une région ou d’une zone ;
 - filtrage des systèmes de simulation sur les zones actives ;

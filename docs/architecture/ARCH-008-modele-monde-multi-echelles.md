@@ -221,7 +221,7 @@ chantier ; les gates et la validation Windows restent distincts.
 
 ## 9. Hors périmètre de cette spécification
 
-- la restauration partielle par zone isolée et le chargement automatique de régions dans l’hôte ;
+- la restauration partielle par zone isolée et le chargement à la demande de régions dans l’hôte ;
 - le chargement et le déchargement dynamique des zones ;
 - les systèmes sociaux avancés et un deuxième univers ;
 - le déplacement par clic-souris ;
@@ -250,8 +250,10 @@ chantier ; les gates et la validation Windows restent distincts.
   `contentVersions`, et annule toute création partielle sans supprimer les
   entités réutilisées.
 - L’hôte matérialise le monde pour une nouvelle partie et adopte les entités
-  restaurées. Le hook de reprise compare les régions, les scales, les positions
-  monde et `contentVersions`.
-- La solution complète est verte : **1 198 tests en Debug et en Release** ;
+  restaurées. Pour un monde neuf avec régions, `WorldContentRegionLoader` passe par
+  la restauration partielle et une fusion atomique ; la reprise complète reste sur
+  son chemin SQLite existant. Le hook de reprise compare les régions, les scales,
+  les positions monde et `contentVersions`.
+- La solution complète est verte : **1 200 tests en Debug et en Release** ;
   les builds Godot et la campagne de hooks sont également verts. La validation
   Windows et la CI distante restent à faire.

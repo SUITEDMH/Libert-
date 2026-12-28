@@ -318,7 +318,7 @@ public partial class Main
         var catalog = _catalog;
         if (catalog?.WorldContent is { } world)
         {
-            var materialized = WorldContentFactory.Materialize(
+            var materialized = WorldContentRegionLoader.MaterializeFresh(
                 store, world, catalog.Version);
             if (materialized.IsFailure)
                 throw new InvalidOperationException(
