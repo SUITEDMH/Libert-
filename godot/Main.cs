@@ -121,7 +121,11 @@ public partial class Main : Control
     // Sub-unit movement not yet converted to whole world units. WorldPosition
     // is integral, so without this accumulator each frame would round to 0
     // and the inhabitant would never move at 30 units per second.
+    private readonly MovementAccumulator _movementAccumulator = new();
     private Vector2 _moveFraction = Vector2.Zero;
+    private bool _resumeKeyWasDown;
+    private bool _resumePending;
+    private SessionState? _observedSessionState;
 
     // CHAR-001 sprites: the avatar is a stack of tinted layer sprites read
     // from the engine's appearance features. The square stays the fallback
@@ -298,6 +302,12 @@ public partial class Main : Control
         if (_session is null || _status is null || _store is null)
             return;
 
+        if (_observedSessionState != _session.State)
+        {
+            Log($"session : état {_session.State}");
+            _observedSessionState = _session.State;
+        }
+
         _frameCount++;
 
         if (!_journaledFirstFrame)
@@ -317,6 +327,7 @@ public partial class Main : Control
             // never be blocked by a paused or faulted session (ARCH-001 §13
             // step 6), and the test hooks stay usable for diagnostics.
             PollRoomSwitch();
+            PollResumeKey();
 
             if (_session.State == SessionState.Running)
             {
@@ -407,6 +418,9 @@ public partial class Main : Control
                     + $"\n{PlayerLine()}"
                     + (InteractionHint() is { } interaction
                         ? $"\n{interaction}"
+                        : string.Empty)
+                    + (_session.State == SessionState.Paused
+                        ? "\nEspace : reprendre la simulation"
                         : string.Empty)
                     + (_room is not null ? "\nÉchap : sortie 3D" : string.Empty)
                     + noticeLine;

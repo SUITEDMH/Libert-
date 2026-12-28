@@ -22,7 +22,7 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 
 ## 2. Ce qui est prouvé, et comment
 
-1139 tests, tous verts en Release et en Debug, répartis ainsi :
+1142 tests, tous verts en Release et en Debug, répartis ainsi :
 
 | Suite | Tests |
 |---|---|
@@ -34,7 +34,7 @@ mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
 | `Libert.Core.Tests` | 75 |
 | `Libert.Composition.Tests` | 77 |
 | `Libert.AI.Tests` | 51 |
-| `Libert.World.Tests` | 95 |
+| `Libert.World.Tests` | 98 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.HookCampaign.Tests` | 8 |
 

@@ -10,7 +10,7 @@ Projet Godot **4.8 .NET** qui héberge le moteur Libert : une session démarre a
 
 ## Première carte 2D
 
-La fenêtre affiche les zones créées par `Libert.World` : la plaine 0..100, le camp 10..40 imbriqué, la rivière 90..96 sur 20..80, et les quatre bordures du monde. Déplacement au clavier : **ZQSD, WASD ou flèches**. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
+La fenêtre affiche les zones créées par `Libert.World` : la plaine 0..100, le camp 10..40 imbriqué, la rivière 90..96 sur 20..80, et les quatre bordures du monde. Déplacement au clavier : **ZQSD, WASD ou flèches**. Le clic de souris ne déplace pas le personnage dans cette version. Si le HUD indique `Paused`, appuie sur **Espace** pour reprendre la simulation ; E et le déplacement clavier sont actifs uniquement en `Running`. La position est stockée dans le moteur sous forme de composant `Location` et la zone courante est affichée dans le label.
 
 Première ouverture : l'éditeur construit la solution C# automatiquement (ou `Build → Build Solution`).
 

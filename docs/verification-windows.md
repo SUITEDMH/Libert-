@@ -4,7 +4,7 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence locale courante : 1139 tests verts en Debug et en Release, builds Godot
+Référence locale courante : 1142 tests verts en Debug et en Release, builds Godot
 Debug/Release à 0/0 et hooks verts. Ces résultats ne cochent pas les étapes Windows
 ci-dessous.
 
@@ -12,8 +12,8 @@ ci-dessous.
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1139 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1139 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1142 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1142 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -32,6 +32,11 @@ ci-dessous.
 - [ ] les PNJ errent, la pierre est là où tu l'avais laissée
 - [ ] si la pierre était portée, elle reste portée par le même personnage après reprise
 - [ ] bouger : le personnage répond, la colline et le camp se comportent comme avant
+- [ ] si le HUD indique `Paused`, appuyer sur **Espace** fait passer la session à
+      `Running` ; puis ZQSD/WASD/flèches changent la position et E fonctionne dans
+      la portée de la pierre
+- [ ] le déplacement se fait au clavier ; le clic de souris n'est pas un contrôle
+      implémenté dans cette version
 
 ## 4. Les cas de refus, sans casser le jeu
 

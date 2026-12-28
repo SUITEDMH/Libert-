@@ -73,37 +73,51 @@ public partial class Main
 
         var (x, y) = ReadMoveKeys();
         if (x == 0 && y == 0)
+        {
+            // A released key must not leave a fraction that moves the next tap.
+            ResetMovementFraction();
+            UpdatePlayerVisual();
             return;
-
-        var length = Mathf.Sqrt(x * x + y * y);
-        _moveFraction += new Vector2(x, y) / length
-            * (PlayerSpeedUnitsPerSecond * (float)delta);
+        }
 
         var position = location.Value.Position;
-        var wantedX = position.X + (long)Math.Truncate(_moveFraction.X);
-        var wantedY = position.Y + (long)Math.Truncate(_moveFraction.Y);
+        var advance = _movementAccumulator.Advance(
+            position, x, y, PlayerSpeedUnitsPerSecond * (float)delta);
+        _moveFraction = new Vector2(
+            (float)advance.Fraction.X, (float)advance.Fraction.Y);
+
+        if (advance.Next is not { } candidate)
+        {
+            // Less than one whole cell has accumulated. Keep the fraction:
+            // resetting it here would prevent movement at high frame rates.
+            UpdatePlayerVisual();
+            return;
+        }
 
         // One cell at most, whatever the frame took: a slow frame used to compute an
         // arrival several cells away and skip the cells in between, walls included.
-        var next = Steps.OneStepTowards(position, wantedX, wantedY);
-        next = new WorldPosition(ClampWorld(next.X), ClampWorld(next.Y));
+        var next = new WorldPosition(
+            ClampWorld(candidate.X), ClampWorld(candidate.Y));
         if (next == position)
         {
-            _moveFraction = Vector2.Zero;
+            // The requested step was clamped at the world boundary.
+            ResetMovementFraction();
             UpdatePlayerVisual();
             return;
         }
 
-        // The fraction is spent one cell at a time, so the pace stays the same.
-        _moveFraction.X -= Math.Sign(next.X - position.X);
-        _moveFraction.Y -= Math.Sign(next.Y - position.Y);
-        if (next == position)
+        if (!TryStepPlayer(next))
         {
+            // Do not leave the avatar visually inside a cell that refused entry.
+            ResetMovementFraction();
             UpdatePlayerVisual();
-            return;
         }
+    }
 
-        TryStepPlayer(next);
+    private void ResetMovementFraction()
+    {
+        _movementAccumulator.Reset();
+        _moveFraction = Vector2.Zero;
     }
     /// <summary>One whole-cell step of the player, refused before entry
     /// when the target cell is collision: a blocking zone (the deepest

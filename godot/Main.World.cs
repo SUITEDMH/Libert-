@@ -388,7 +388,7 @@ public partial class Main
         if (stoneAtEntry.IsSuccess)
             _room.SetStonePosition(stoneAtEntry.Value.Position);
             _room.SetStoneColor(_stoneColor);
-        _moveFraction = Vector2.Zero;
+        ResetMovementFraction();
         Log($"transition vers 3D : salle du camp à "
             + $"({location.Value.Position.X}, {location.Value.Position.Y})");
         Log($"salle 3D construite : sol "
@@ -425,7 +425,7 @@ public partial class Main
             _room.QueueFree();
             _room = null;
             Show2D();
-            _moveFraction = Vector2.Zero;
+            ResetMovementFraction();
             UpdatePlayerVisual();
             return;
         }
@@ -445,7 +445,7 @@ public partial class Main
         _room.QueueFree();
         _room = null;
         Show2D();
-        _moveFraction = Vector2.Zero;
+        ResetMovementFraction();
         UpdatePlayerVisual();
     }
     /// <summary>
