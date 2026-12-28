@@ -128,6 +128,36 @@ public sealed class EntityStoreSystemTests
     }
 
     [Fact]
+    public void CaptureDecodedState_CanRestoreTheSameEntitiesWithoutJson()
+    {
+        var (source, store, _) = NewSystem();
+        var id = store.Create().Value;
+        Assert.True(store.Add(id, new ProbeComponent(7)).IsSuccess);
+
+        var captured = source.CaptureDecodedState();
+
+        Assert.True(captured.IsSuccess, captured.Error?.Message);
+        var (target, targetStore, _) = NewSystem();
+        var restored = target.RestoreSelected(
+            captured.Value, [id]);
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.Equal(7, targetStore.Get<ProbeComponent>(id).Value.Value);
+    }
+
+    [Fact]
+    public void CaptureDecodedState_WithAnUnregisteredComponent_IsRefused()
+    {
+        var (source, store, _) = NewSystem();
+        var id = store.Create().Value;
+        Assert.True(store.Add(id, new OtherComponent("tag")).IsSuccess);
+
+        var captured = source.CaptureDecodedState();
+
+        Assert.True(captured.IsFailure);
+        Assert.Equal("entity.capture_unknown_component", captured.Error?.Code);
+    }
+
+    [Fact]
     public void RestoreState_WithNullOnAnEmptyStore_Succeeds()
     {
         var (system, _, _) = NewSystem();

@@ -385,9 +385,10 @@ public partial class Main
         Hide2D();
         ApplyPlayerAppearance();
         var stoneAtEntry = _store.Get<Location>(_stone);
+        _room.SetStoneVisible(stoneAtEntry.IsSuccess);
         if (stoneAtEntry.IsSuccess)
             _room.SetStonePosition(stoneAtEntry.Value.Position);
-            _room.SetStoneColor(_stoneColor);
+        _room.SetStoneColor(_stoneColor);
         ResetMovementFraction();
         Log($"transition vers 3D : salle du camp à "
             + $"({location.Value.Position.X}, {location.Value.Position.Y})");
@@ -435,6 +436,7 @@ public partial class Main
         {
             Log($"retour vers 2D : position réconciliée "
                 + $"({reconciled.X}, {reconciled.Y})");
+            SynchronizeDynamicRegions();
         }
         else
         {

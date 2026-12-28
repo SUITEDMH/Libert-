@@ -44,6 +44,7 @@ public partial class Main
             }
 
             PresentWorld();
+            SynchronizeDynamicRegions();
             AnnounceResume();
             Log($"session {RequireSession().Id} initialisée - tick 0");
         }
@@ -129,6 +130,11 @@ public partial class Main
                 _resumeTest = true;
                 Log("hook de test : reprise après sauvegarde");
             }
+            else if (argument == "--dynamic-world")
+            {
+                _dynamicWorld = true;
+                Log("chargement dynamique : archive complète, projection autour du joueur");
+            }
             else if (argument == "--soak-test")
             {
                 _soakTest = true;
@@ -213,12 +219,16 @@ public partial class Main
     private SimulationScheduler BuildScheduler(
         EntityStore store, ComponentCodecRegistry codecs,
         SimulationRandomness randomness, Func<EntityId?> inhabitant,
-        DomainEventDispatcher? events = null)
+        DomainEventDispatcher? events = null,
+        DynamicRegionStreamer? dynamicRegions = null)
     {
         var eventDispatcher = events ?? _events
             ?? throw new InvalidOperationException("Le dispatcher d'événements doit exister.");
         var scheduler = new SimulationScheduler();
-        if (!scheduler.Register(new EntityStoreSystem(store, codecs)).IsSuccess)
+        var registeredStore = dynamicRegions is null
+            ? scheduler.Register(new EntityStoreSystem(store, codecs))
+            : scheduler.Register(dynamicRegions);
+        if (!registeredStore.IsSuccess)
             throw new InvalidOperationException(
                 "Enregistrement du système de capture impossible");
 
@@ -280,7 +290,14 @@ public partial class Main
         // cannot encode and takes the whole save with it.
         var codecs = SessionCodecs.Build();
         var randomness = new SimulationRandomness();
-        var scheduler = BuildScheduler(store, codecs, randomness, () => _habitant);
+        if (_dynamicWorld)
+        {
+            _dynamicRegions = new DynamicRegionStreamer(
+                store, codecs, focusProvider: () => _habitant,
+                radiusCells: _simulationRadius);
+        }
+        var scheduler = BuildScheduler(store, codecs, randomness, () => _habitant,
+            dynamicRegions: _dynamicRegions);
 
         var capture = RestorableCapture();
         _session = new SessionCoordinator(capture?.SessionId ?? SessionId.New(), scheduler,

@@ -141,6 +141,7 @@ public partial class Main
             case PlayerStepStatus.Moved:
                 _lastRefusedCell = NoCell;
                 UpdatePlayerVisual();
+                SynchronizeDynamicRegions();
                 return true;
             case PlayerStepStatus.Collision:
                 SetNotice("Impossible d'y entrer.");

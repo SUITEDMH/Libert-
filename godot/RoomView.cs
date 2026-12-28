@@ -137,6 +137,13 @@ public partial class RoomView : Node3D
                 position.X, StoneHalfExtent, position.Y);
     }
 
+    /// <summary>Shows the stone only while its entity is loaded in the active store.</summary>
+    public void SetStoneVisible(bool visible)
+    {
+        if (_stone is not null)
+            _stone.Visible = visible;
+    }
+
     /// <summary>Albedo of the carried box, from the stone definition of
     /// the loaded prehistoric document.</summary>
     public void SetStoneColor(Color color)

@@ -40,6 +40,8 @@ public partial class Main : Control
 
     private SessionCoordinator? _session;
     private EntityStore? _store;
+    private DynamicRegionStreamer? _dynamicRegions;
+    private bool _dynamicWorld;
     private EntityId _habitant;
     private readonly List<(EntityId Id, ColorRect Visual)> _npcs = [];
     private readonly List<Control> _overlays = [];
@@ -243,6 +245,15 @@ public partial class Main : Control
         if (_store is null)
             return;
 
+        // Dynamic projection can change the loaded zones. Rebuild only the
+        // overlays owned by the map, never the player or the status views.
+        foreach (var overlay in _overlays)
+        {
+            RemoveChild(overlay);
+            overlay.QueueFree();
+        }
+        _overlays.Clear();
+
         foreach (var id in _store.With<Zone>())
         {
             var zone = _store.Get<Zone>(id);
@@ -386,6 +397,7 @@ public partial class Main : Control
                         MovePlayer(delta);
                         UpdateAvatarAnimation(delta);
                         UpdateNpcVisuals();
+                        UpdateBushVisuals();
                     }
 
                     UpdateStoneState();

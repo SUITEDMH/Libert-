@@ -104,7 +104,15 @@ public partial class Main
         var restoredStore = new EntityStore();
         var codecs = SessionCodecs.Build();
         var randomness = new SimulationRandomness();
-        var scheduler = BuildScheduler(restoredStore, codecs, randomness, () => _habitant);
+        DynamicRegionStreamer? restoredDynamic = null;
+        if (_dynamicWorld)
+        {
+            restoredDynamic = new DynamicRegionStreamer(
+                restoredStore, codecs, focusProvider: () => _habitant,
+                radiusCells: _simulationRadius);
+        }
+        var scheduler = BuildScheduler(restoredStore, codecs, randomness, () => _habitant,
+            dynamicRegions: restoredDynamic);
         var restoredSession = new SessionCoordinator(
             capture.SessionId, scheduler, randomness: randomness, saveOptions: null);
 
@@ -124,6 +132,17 @@ public partial class Main
             return;
         }
 
+        if (restoredDynamic is not null)
+        {
+            var projected = restoredDynamic.Update();
+            if (projected.IsFailure)
+            {
+                Fail($"projection dynamique après reprise refusée : {projected.Error?.Code}");
+                await restoredSession.StopAsync();
+                return;
+            }
+        }
+
         var after = Describe(restoredStore, player.Value);
         var appearanceAfter = DescribeAppearance(restoredStore, player.Value);
         Log($"reprise-test : après, {after}");
@@ -138,10 +157,13 @@ public partial class Main
         if (appearanceBefore != appearanceAfter)
             problems.Add("l'apparence restaurée diffère");
 
+        var sourceWorld = _dynamicRegions?.ArchiveStore ?? store;
+        var restoredWorld = restoredDynamic?.ArchiveStore ?? restoredStore;
+
         if (_carriedResumeTest)
         {
-            var restoredStone = restoredStore.With<Location>()
-                .FirstOrDefault(id => restoredStore.GetEntity(id) is { IsSuccess: true } info
+            var restoredStone = restoredWorld.With<Location>()
+                .FirstOrDefault(id => restoredWorld.GetEntity(id) is { IsSuccess: true } info
                     && info.Value.DefinitionId?.Value == StoneId);
             if (restoredStone == default)
             {
@@ -150,17 +172,17 @@ public partial class Main
             else
             {
                 var carriedAfter = StoneInteractions.IsCarriedBy(
-                    restoredStore, restoredStone, player.Value);
+                    restoredWorld, restoredStone, player.Value);
                 if (carriedAfter.IsFailure || !carriedAfter.Value)
                     problems.Add("le porteur de la pierre diffère après restauration");
             }
         }
 
-        var camp = Zones.Named(restoredStore, "camp");
+        var camp = Zones.Named(restoredWorld, "camp");
         if (camp.IsFailure)
             problems.Add($"camp introuvable ({camp.Error?.Code})");
         else
-            problems.AddRange(CompareWorldState(store, restoredStore, camp.Value));
+            problems.AddRange(CompareWorldState(sourceWorld, restoredWorld, camp.Value));
 
         if (restoredSession.Clock.CurrentInstant.Ticks != capture.Instant.Ticks)
             problems.Add($"instant restauré {restoredSession.Clock.CurrentInstant.Ticks}"
@@ -173,16 +195,16 @@ public partial class Main
             problems.Add($"tick {restoredSession.LastCompletedTickIndex?.ToString() ?? "-"}"
                 + $" au lieu de {capture.LastCompletedTickIndex?.ToString() ?? "-"}");
 
-        var npcs = restoredStore.With<Walker>().Length;
-        if (npcs != store.With<Walker>().Length)
-            problems.Add($"{npcs} PNJ restaurés au lieu de {store.With<Walker>().Length}");
+        var npcs = restoredWorld.With<Walker>().Length;
+        if (npcs != sourceWorld.With<Walker>().Length)
+            problems.Add($"{npcs} PNJ restaurés au lieu de {sourceWorld.With<Walker>().Length}");
 
         await restoredSession.StopAsync();
 
         // The host also exercises the selective API on the real composed world,
         // in an isolated store. This does not replace the full resume above and
         // does not write to the player's save database.
-        var regionRestoreProblems = CheckRegionRestoreInHost(store);
+        var regionRestoreProblems = CheckRegionRestoreInHost(sourceWorld);
         if (regionRestoreProblems is not null)
             problems.AddRange(regionRestoreProblems);
 

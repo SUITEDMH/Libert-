@@ -85,14 +85,40 @@ public partial class Main
         _room.SetNpcs(_visibleNpcPositions);
     }
 
+    private void UpdateBushVisuals()
+    {
+        if (_store is null)
+            return;
+
+        foreach (var (id, visual) in _bushVisuals)
+        {
+            var location = _store.Get<Location>(id);
+            if (location.IsFailure)
+            {
+                // A frozen resource is archived, not deleted from the view's
+                // bookkeeping; it reappears when its region is loaded again.
+                visual.Hide();
+                continue;
+            }
+
+            visual.Show();
+            visual.Position = MapOrigin + new Vector2(
+                location.Value.Position.X * PixelsPerUnit,
+                location.Value.Position.Y * PixelsPerUnit) - visual.Size / 2;
+        }
+    }
+
     private void Show2D()
     {
         _background?.Show();
         foreach (var overlay in _overlays)
             overlay.Show();
-        foreach (var (_, visual) in _npcs)
-            visual.Show();
-        _stoneVisual?.Show();
+        UpdateNpcVisuals();
+        UpdateBushVisuals();
+        if (_store is not null && _stone != default && _store.Contains(_stone))
+            _stoneVisual?.Show();
+        else
+            _stoneVisual?.Hide();
         ShowPlayer();
     }
 
@@ -155,6 +181,19 @@ public partial class Main
     {
         if (_store is null || _stone == default)
             return;
+
+        if (!_store.Contains(_stone))
+        {
+            _stoneVisual?.Hide();
+            _room?.SetStoneVisible(false);
+            return;
+        }
+
+        if (_room is null)
+            _stoneVisual?.Show();
+        else
+            _stoneVisual?.Hide();
+        _room?.SetStoneVisible(true);
 
         var stone = StoneInteractions.FollowPlayer(
             _store, _habitant, _stone, EffectivePlayerPosition());

@@ -333,6 +333,56 @@ public static class WorldRegionRestore
     private static Result Failure(string code, string message)
         => Result.Failure(Error(code, message));
 
+    /// <summary>
+    /// Entity references carried by the world and character components. The
+    /// dynamic region planner uses the same reference contract as selective
+    /// restore, so a projection cannot leave an active component pointing at
+    /// an entity that was unloaded with its region.
+    /// </summary>
+    public static IEnumerable<EntityId> References(IEnumerable<object> components)
+    {
+        ArgumentNullException.ThrowIfNull(components);
+        foreach (var component in components)
+        {
+            switch (component)
+            {
+                case WorldRegion region:
+                    if (region.Parent is { } regionParent)
+                        yield return regionParent;
+                    if (!region.Zones.IsDefault)
+                    {
+                        foreach (var zone in region.Zones)
+                            yield return zone;
+                    }
+                    break;
+                case Zone zone:
+                    if (zone.Parent is { } zoneParent)
+                        yield return zoneParent;
+                    break;
+                case CarriedBy carried:
+                    yield return carried.Carrier;
+                    break;
+                case Parentage parentage:
+                    if (!parentage.Links.IsDefault)
+                    {
+                        foreach (var link in parentage.Links)
+                            yield return link.Parent;
+                    }
+                    break;
+                case SocialRelations relations:
+                    if (!relations.Links.IsDefault)
+                    {
+                        foreach (var link in relations.Links)
+                            yield return link.Other;
+                    }
+                    break;
+                case FamilyMembership membership:
+                    yield return membership.Family;
+                    break;
+            }
+        }
+    }
+
     /// <summary>Read-only view of the capture plus the existing target store.</summary>
     private sealed class RestoreGraph
     {
@@ -373,47 +423,7 @@ public static class WorldRegionRestore
         }
 
         public IEnumerable<EntityId> References(EntityId id)
-        {
-            foreach (var component in Components(id))
-            {
-                switch (component)
-                {
-                    case WorldRegion region:
-                        if (region.Parent is { } regionParent)
-                            yield return regionParent;
-                        if (!region.Zones.IsDefault)
-                        {
-                            foreach (var zone in region.Zones)
-                                yield return zone;
-                        }
-                        break;
-                    case Zone zone:
-                        if (zone.Parent is { } zoneParent)
-                            yield return zoneParent;
-                        break;
-                    case CarriedBy carried:
-                        yield return carried.Carrier;
-                        break;
-                    case Parentage parentage:
-                        if (!parentage.Links.IsDefault)
-                        {
-                            foreach (var link in parentage.Links)
-                                yield return link.Parent;
-                        }
-                        break;
-                    case SocialRelations relations:
-                        if (!relations.Links.IsDefault)
-                        {
-                            foreach (var link in relations.Links)
-                                yield return link.Other;
-                        }
-                        break;
-                    case FamilyMembership membership:
-                        yield return membership.Family;
-                        break;
-                }
-            }
-        }
+            => WorldRegionRestore.References(Components(id));
 
         private IReadOnlyList<object> Components(EntityId id)
         {

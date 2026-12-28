@@ -150,6 +150,45 @@ public sealed class EntityStoreSystem
     }
 
     /// <summary>
+    /// Copies the live store into the decoded representation used by selective
+    /// restore, without encoding JSON. Component values are immutable by rule,
+    /// so the copy is detached from subsequent store writes just like
+    /// <see cref="CaptureRawState"/>. This is intended for composition-level
+    /// planners that run between two ticks; an unregistered component type is
+    /// refused instead of being silently omitted.
+    /// </summary>
+    public Result<CapturedEntityStoreState> CaptureDecodedState()
+    {
+        var entities = new List<CapturedEntityState>(Store.Count);
+        foreach (var id in Store.All())
+        {
+            var infoResult = Store.GetEntity(id);
+            if (infoResult.IsFailure)
+                return Result<CapturedEntityStoreState>.Failure(infoResult.Error!);
+            var componentsResult = Store.GetComponents(id);
+            if (componentsResult.IsFailure)
+                return Result<CapturedEntityStoreState>.Failure(componentsResult.Error!);
+
+            var components = new List<CapturedComponentState>(componentsResult.Value.Length);
+            foreach (var entry in componentsResult.Value)
+            {
+                if (!_codecs.TryGet(entry.Type, out var codec))
+                    return Result<CapturedEntityStoreState>.Failure(new Error(
+                        "entity.capture_unknown_component",
+                        $"No codec is registered for component '{entry.Type.FullName}'.",
+                        ErrorSeverity.Error));
+                components.Add(new CapturedComponentState(codec, entry.Value));
+            }
+
+            entities.Add(new CapturedEntityState(infoResult.Value,
+                components));
+        }
+
+        return Result<CapturedEntityStoreState>.Success(
+            new CapturedEntityStoreState(entities));
+    }
+
+    /// <summary>
     /// Reads and decodes a capture without changing the store. A null state is
     /// the legacy representation of an empty capture. The returned values are
     /// detached from the JSON document and can be used by a selective restore.

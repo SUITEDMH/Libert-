@@ -193,6 +193,38 @@ public sealed class EntityStore
     public ImmutableArray<EntityId> All() => [.. _creationOrder];
 
     /// <summary>
+    /// Restores the canonical creation order of the live entities without
+    /// changing any entity or component. <paramref name="canonicalOrder"/> may
+    /// be a superset containing archived ids; every live id must occur exactly
+    /// once. This is used by dynamic region streaming, where remove/re-add must
+    /// not change zone tie-breaking or subsequent capture order.
+    /// </summary>
+    public Result ReorderCreation(IReadOnlyCollection<EntityId> canonicalOrder)
+    {
+        ArgumentNullException.ThrowIfNull(canonicalOrder);
+        var live = _entities.Keys.ToHashSet();
+        var seen = new HashSet<EntityId>();
+        var reordered = new List<EntityId>(live.Count);
+        foreach (var id in canonicalOrder)
+        {
+            if (!seen.Add(id))
+                return Failure("entity.invalid_state",
+                    $"Entity '{id}' appears twice in the canonical creation order.");
+            if (live.Contains(id))
+                reordered.Add(id);
+        }
+
+        if (reordered.Count != live.Count
+            || reordered.Any(id => !live.Contains(id)))
+            return Failure("entity.invalid_state",
+                "The canonical creation order must contain every live entity exactly once.");
+
+        _creationOrder.Clear();
+        _creationOrder.AddRange(reordered);
+        return Result.Success();
+    }
+
+    /// <summary>
     /// Every component of an entity with the type it was stored under, in no
     /// defined order; the caller sorts by codec key when it serializes.
     /// </summary>

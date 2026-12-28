@@ -232,6 +232,31 @@ public sealed class EntityStoreTests
     }
 
     [Fact]
+    public void ReorderCreation_FiltersArchivedIdsAndRefusesIncompleteOrders()
+    {
+        var store = new EntityStore();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        var third = store.Create().Value;
+        Assert.True(store.Remove(second).IsSuccess);
+
+        var reordered = store.ReorderCreation([third, second, first]);
+
+        Assert.True(reordered.IsSuccess, reordered.Error?.Message);
+        Assert.Equal([third, first], store.All().ToArray());
+
+        var before = store.All().ToArray();
+        var incomplete = store.ReorderCreation([first]);
+        Assert.True(incomplete.IsFailure);
+        Assert.Equal("entity.invalid_state", incomplete.Error?.Code);
+        Assert.Equal(before, store.All().ToArray());
+
+        var duplicate = store.ReorderCreation([first, first, third]);
+        Assert.True(duplicate.IsFailure);
+        Assert.Equal(before, store.All().ToArray());
+    }
+
+    [Fact]
     public void With_ReturnsHoldersInCreationOrderOnly()
     {
         var store = new EntityStore();
