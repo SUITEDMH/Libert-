@@ -51,9 +51,17 @@ L'habitant est dessiné par empilement de couches, une par couche composée par 
 
 Huit directions et huit images de marche, aux lignes et colonnes de la planche de l'atelier (9 colonnes de 192 px dont une pose fixe, 8 lignes).
 
-Les sprites sont versionnés : un clone neuf affiche le personnage sans aucune étape de génération. Ils sont produits par l'extracteur et le manifeste en porte les empreintes, contrôlées par `Char001AssetsTests`.
+Les sprites sources sont versionnés : ils sont produits par l'extracteur et le manifeste en porte les empreintes, contrôlées par `Char001AssetsTests`. Avant un import Godot ou un export sur une copie neuve, préparez leur copie non importée :
 
-L'hôte cherche `donnees.json` et `sprites/` dans `assets/characters/CHAR-001` (dépôt), puis dans `Production_Artistique/assets/characters/CHAR-001` (dossier d'art à côté du dépôt, pratique pour itérer sur des images sans recommitter). Un chemin explicite est possible avec la variable d'environnement `LIBERT_CHAR001_SPRITES`. Sans sprites, l'habitant reste le carré orange : le jeu démarre toujours, et le journal dit lequel des deux cas s'applique.
+```bash
+dotnet run --project tools/PrepareChar001Assets -c Release -- \
+  --source assets/characters/CHAR-001 \
+  --output godot/assets/characters/CHAR-001
+```
+
+Cette étape vérifie chaque taille et chaque SHA-256, copie le manifeste sans le modifier et écrit chaque sprite sous la forme `sprites/….webp.bin`. Le suffixe empêche Godot d'importer les WebP comme textures : `WorkshopSpriteSet` lit ensuite les octets originaux avec `Godot.FileAccess`, y compris depuis un PCK exporté. Le dossier `godot/assets/characters/CHAR-001/` est régénéré et ignoré par Git ; il ne devient pas une seconde source de vérité.
+
+L'hôte privilégie `res://assets/characters/CHAR-001`. Pour itérer sur l'art sur le bureau, un chemin explicite reste possible avec `LIBERT_CHAR001_SPRITES`, puis les anciens dossiers du dépôt et de `Production_Artistique` servent de repli. Ces replis utilisent aussi `FileAccess`. Sans sprites lisibles, l'habitant reste le carré orange : le jeu démarre toujours, et le journal dit quel cas s'applique. Le manifeste et chaque sprite sont de nouveau contrôlés à la décodation ; un chemin absolu, une traversée ou une empreinte incorrecte est refusé.
 
 Fidélité à l'atelier : les couches d'ombre (`ombre:`) passent sous les couches teintées à l'alpha de l'atelier (0,34). Le contour sombre de l'atelier n'est pas repris : il est obtenu en décalant la planche entière quatre fois, ce qui suppose un canevas. Un contour par shader est une décision séparée.
 
@@ -61,7 +69,7 @@ Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 1
 
 ## Limites connues
 
-- **Export et Android :** les sprites vivent hors du projet Godot, donc hors de `res://`. Un APK construit aujourd'hui afficherait le carré de remplacement. Il faudra une étape d'export qui copie `donnees.json` et `sprites/` dans le projet, et une lecture par `FileAccess` plutôt que par les chemins du système.
+- **Export et Android :** l'APK doit être reconstruit après `PrepareChar001Assets`. Le preset `Android` inclut `assets/characters/CHAR-001/*` dans `include_filter`, car les `.json` et `.webp.bin` ne sont pas des resources importées. La validation de l'APK reste distincte du hook headless de l'éditeur.
 - **Tenue du catalogue :** la touche `P` change la couleur du cube 3D, mais pas l'avatar 2D, parce que les couches de l'atelier ne portent pas la tenue du catalogue. Le journal le dit explicitement depuis le 2026-12-22.
 - **Sauvegardes :** au démarrage, la dernière sauvegarde lisible est restaurée dans un magasin vide. Le climat n'est créé que pour une partie neuve et l'avatar restauré lit les caractéristiques de la sauvegarde, sans réappliquer l'apparence par défaut. `--new-game` ignore la sauvegarde et `--no-saves` désactive la sauvegarde.
 - **Codecs :** la liste des codecs vient de `SessionCodecs.Build()` (`Libert.Composition`), pas de l'hôte. Un module qui ajoute un composant ajoute son codec là, sinon la première sauvegarde après l'apparition de ce composant est refusée pour toute la session.
@@ -71,7 +79,8 @@ Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 1
 
 - `Libert.Host.csproj` - SDK `Godot.NET.Sdk/4.8.0`, références **directes** aux bibliothèques du moteur (`../src/…`) : même arbre, mêmes commits.
 - `Main.cs` - crée `EntityStore` + `EntityStoreSystem` + `NeedsSystem`, démarre un `SessionCoordinator`, alimente `Update(delta)` à chaque frame Godot.
-- `WorkshopSpriteSet.cs` - lit le manifeste `donnees.json` versionné, localise `sprites/`, décode les WebP une seule fois et les garde en cache. Aucune texture ne remonte vers le moteur.
+- `WorkshopSpriteSet.cs` - lit le manifeste `donnees.json` versionné avec `Godot.FileAccess`, localise `sprites/`, contrôle les empreintes, décode les WebP une seule fois et les garde en cache. Aucune texture ne remonte vers le moteur.
+- `../tools/PrepareChar001Assets` - prépare la copie `res://` non importée et son inclusion dans le preset Android.
 - `CharacterAvatar.cs` - empile les couches teintées, choisit la cellule de la planche (direction, image de marche) et pose les pieds de la figure sur la position du composant `Location`.
 - `RoomView.cs` - la salle 3D, construite en code, qui lit la même position.
 - Aucune logique métier dans ce projet : il compose et affiche, c'est tout (ARCH-003 §1).

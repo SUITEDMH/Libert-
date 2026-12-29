@@ -58,6 +58,13 @@ jobs:
           echo "GODOT=$godot" >> "$GITHUB_ENV"
           "$godot" --version
 
+      - name: Préparer les sprites CHAR-001
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/PrepareChar001Assets --configuration Release -- \
+            --source assets/characters/CHAR-001 \
+            --output godot/assets/characters/CHAR-001
+
       - name: Compiler l'hôte
         run: |
           set -euo pipefail

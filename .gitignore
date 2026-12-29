@@ -10,6 +10,9 @@ obj/
 # Godot generated data
 .godot/
 .import/
+# Prepared CHAR-001 bytes are regenerated from the committed source assets.
+# They must be present for an export, but are not a second source of truth.
+godot/assets/characters/CHAR-001/
 
 # Build and test outputs
 [Bb]uild/
