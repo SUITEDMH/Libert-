@@ -22,6 +22,7 @@ public sealed class FamilyRestoreTests
         EntityId motherId;
         EntityId childId;
         EntityId familyId;
+        EntityId otherFamilyId;
 
         // A mother, her child, a family they both belong to: save and stop.
         await using (var store = await database.OpenStoreAsync())
@@ -43,6 +44,7 @@ public sealed class FamilyRestoreTests
             childId = CharacterFactory.Create(entitySystem.Store, "Ayla",
                 new SimulationInstant(2 * TimeSpan.TicksPerSecond)).Value;
             familyId = Families.Create(entitySystem.Store, "Dawn").Value;
+            otherFamilyId = Families.Create(entitySystem.Store, "Dusk").Value;
             Assert.True(Lineage.AddParent(
                 entitySystem.Store, childId, motherId).IsSuccess);
             Assert.True(Families.Join(
@@ -53,6 +55,10 @@ public sealed class FamilyRestoreTests
                 entitySystem.Store, familyId, motherId,
                 new SimulationInstant(3 * TimeSpan.TicksPerSecond));
             Assert.True(designation.IsSuccess, designation.Error?.Message);
+            var alliance = Alliances.Form(
+                entitySystem.Store, familyId, otherFamilyId,
+                new SimulationInstant(4 * TimeSpan.TicksPerSecond));
+            Assert.True(alliance.IsSuccess, alliance.Error?.Message);
             var save = await session.SaveAsync();
             Assert.True(save.IsSuccess, $"save failed: {save.Error}");
 
@@ -81,7 +87,11 @@ public sealed class FamilyRestoreTests
         var restore = await restored.InitializeRestoredAsync(restoredCapture);
         Assert.True(restore.IsSuccess, $"restore failed: {restore.Error}");
 
-        Assert.Equal(3, restoredSystem.Store.Count);
+        Assert.Equal(4, restoredSystem.Store.Count);
+        Assert.True(Alliances.AreAllied(
+            restoredSystem.Store, familyId, otherFamilyId).Value);
+        Assert.Equal([otherFamilyId], Alliances.Allies(
+            restoredSystem.Store, familyId).Value.ToArray());
         Assert.Equal("Dawn",
             restoredSystem.Store.Get<Family>(familyId).Value.Name);
         Assert.Equal(new[] { motherId, childId },
@@ -122,6 +132,7 @@ public sealed class FamilyRestoreTests
         Assert.True(codecs.Register(new FamilyCodec()).IsSuccess);
         Assert.True(codecs.Register(new FamilyMembershipCodec()).IsSuccess);
         Assert.True(codecs.Register(new FamilySuccessionCodec()).IsSuccess);
+        Assert.True(codecs.Register(new FamilyAlliancesCodec()).IsSuccess);
         return new EntityStoreSystem(
             new EntityStore(randomness.CreateEntityIdFactory()), codecs);
     }
