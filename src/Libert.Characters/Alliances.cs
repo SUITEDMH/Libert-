@@ -40,6 +40,13 @@ public static class Alliances
         if (otherCheck.IsFailure)
             return otherCheck;
 
+        var conflict = Conflicts.AreInConflict(store, family, otherFamily);
+        if (conflict.IsFailure)
+            return Result.Failure(conflict.Error!);
+        if (conflict.Value)
+            return Failure("alliance.conflict",
+                $"Families '{family}' and '{otherFamily}' have an active conflict; resolve it first.");
+
         var own = Links(store, family);
         if (own.IsFailure)
             return Result.Failure(own.Error!);
