@@ -1,6 +1,6 @@
 # ARCH-007 — Stratégie de tests et critères de performance
 
-**Version :** 1.1
+**Version :** 1.2
 **Statut :** Proposé
 **Dépendances :** ARCH-001, ARCH-003, ARCH-005
 **Document parent :** ARCH-001 — Architecture générale
@@ -59,6 +59,7 @@ tenu par des tests nommés, pas par une intention.
 | Rétention et sauvegardes décisives | Une sauvegarde décisive survit à toute rétention, n'en déclenche pas elle-même, et ne se compte pas avec les automatiques même à horodatage identique. La règle s'applique par session, jamais d'une session à l'autre, et vaut pour le fichier : deux instances du store partagent la même rétention. | `RetentionAdversarialTests.ADecisiveSave_OutlivesEveryAutomaticOne`, `ADecisiveSave_DoesNotPruneTheAutomatics`, `Retention_CountsPerSessionEvenWhenWritesInterleave`, `OneSessionsPruning_NeverTouchesAnother`, `TwoStoresOnOneFile_ShareTheSameRetention`, `ADecisiveAndAnAutomaticAtTheSameInstant_BothSurvive` |
 | Rétention et sauvegardes décisives | L'ordre d'écriture décide, jamais l'horloge : une sauvegarde écrite en dernier avec un horodatage plus ancien est celle que la reprise prend et celle que la rétention garde. Une sauvegarde refusée ne déplace aucune sauvegarde gardée, et abaisser la rétention n'élague pas à l'ouverture, seulement à la prochaine écriture. | `TheClockGoingBackwards_KeepsTheLastWrittenSave`, `ARefusedSave_DoesNotDisturbTheKeptSaves`, `ALowerRetention_AppliesOnTheNextWriteNotAtOpen`, `TwoHundredAutomatics_LeaveExactlyTheLastOne` |
 | Contenu (éditeur) | Un libellé n'est jamais vide ni fait de symboles ; un identifiant proposé passe toujours `ContentId.TryParse` et garde trois segments ; un brouillon appliqué deux fois écrit une fois ; un changement sur un élément supprimé avant l'enregistrement est refusé sans toucher au fichier. | `ContentEditorAdversarialTests` |
+| Requêtes de zones | Le BVH conserve les limites incluses, la priorité de profondeur, l'ordre de création et le repli sur hiérarchie trafiquée ; les mutations de zones et les changements d'ordre invalident le snapshot. | `ZoneIndexTests.DeepestAt_MatchesLinearReference_OnEveryCell`, `At_InvalidatesWhenZonesAreCreatedAndRemoved`, `At_InvalidatesWhenCreationOrderChanges`, `At_FallsBackWhenAnUnrelatedHierarchyIsBroken`, `SpatialTree_HandlesExtremeCoordinatesWithoutOverflow` |
 
 Défaut trouvé par la première de ces campagnes, et corrigé : `RestoreState` validait les
 identifiants avec `Guid.TryParse` sans refuser l'identifiant vide. Un payload dont la
@@ -90,7 +91,7 @@ dotnet run --project benchmarks/Libert.Benchmarks -c Release
 | Indicateur | Cible | Seuil d'alerte | Avant d'atteindre |
 |---|---|---|---|
 | Entités vivantes par session | ≤ 1 000 (copie sous le lock ≈ 0,5 ms) | ~1 500 (copie ≈ 1,6 ms, très sous une image) | 10 000 (copie ≈ 11 ms sous le lock, encodage ≈ 50 ms en tâche de fond, §5) |
-| Zones dans `Zones.At` | ≤ 1 000 (≈ 0,2 ms) | ~5 000 (≈ 1 ms) | un index spatial (Phase 5) |
+| Zones dans `Zones.At` | ≤ 1 000 (requête indexée, §5.1) | ~5 000 (remesurer) | reconstruction après mutation et cartes très larges |
 | Éléments d'un historique / d'un ensemble de traits ou de compétences | centaines, composant lu d'un bloc | — | pagination du composant si un personnage dépasse ~1 000 entrées |
 
 Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locales). Les grandes populations relèvent de la Phase 5 (optimisations).
@@ -100,8 +101,8 @@ Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locale
 - **`EntityStore.Remove` et `With<T>` sont O(n)** sur l'ordre de création (dette notée en revue, assumée dans le code : « O(n): fine while populations stay modest »). Mesure §5 : le cycle create+add+remove passe de ~4 µs à ~31 µs par entité entre 100 et 10 000 entités — **sans effet à la cible ≤ 1 000**. Point de réévaluation : si ce cycle dépasse 50 µs/entité à la population cible, ou si un profilage le montre chaud, indexer l'ordre de création.
 - **Capture en deux temps depuis SES-022** : sous le lock de session, seule la copie brute tourne (0,5 ms à 1 000 entités, 10,8 ms à 10 000, §5) ; l'encodage JSON part en tâche de fond dans la file de sauvegarde. Avant SES-022, l'encodage entier tenait le lock (114 ms à 10 000). Reste en Phase 5 si les populations dépassent ces seuils : réduire encore la copie.
 - **Chargement à la demande (principe du porteur, Phase 5) : ne charger et ne simuler que ce qui est visible autour du joueur.** État des lieux honnête : la reprise complète charge tout le store et les systèmes (besoins, santé) parcourent toutes les entités à chaque tick. Le socle de restauration partielle par région est maintenant dans ARCH-009, mais la capture est encore lue en entier et les systèmes ne sont pas filtrés. Restent : systèmes filtrés sur les zones actives, capture réellement découpée et chargement/déchargement des zones selon la position du joueur (le rendu Godot, lui, découpe déjà par frustum). Question de gameplay à trancher au moment du chantier : simuler ou gérer au gel les zones éloignées.
-- **`Zones.At` est un balayage linéaire** : mesuré 168 µs à 1 000 zones. Un index spatial viendra avec les cartes larges (Phase 5), pas avant.
-- **Le déplacement payait ce balayage à chaque pas, et la mesure ne le voyait pas (corrigé).** `ai.wander` appelait `Zones.IsBlocked` pour chaque marcheur et chaque pas, donc un `Zones.At` complet, qui alloue l'ensemble des ancêtres de chaque zone candidate. Le tick à 1 000 PNJ coûtait **10,7 ms**, soit 2,7 fois le budget de mise à jour, alors que la ligne du tableau 3.1 annonçait encore 0,7 ms hérités d'une mesure antérieure à la collision. `ZoneIndex` lit la hiérarchie une fois par tick (profondeur et drapeau précalculés) et répond sans allocation : **0,72 ms** à 1 000 PNJ, 4,9 ms à 10 000, soit un facteur 15 (0,68 ms avant la correction de débordement de `Interest` arrivée par `main`, qui passe les distances en décimal : 6 % de coût pour un filtre qui ne peut plus déborder). Le chemin d'origine est conservé en repli quand la hiérarchie est refusée (sauvegarde trafiquée), pour que le comportement ne change pas.
+- **`Zones.At` était un balayage linéaire** : référence de 170,7 µs à 1 000 zones dans le benchmark du 2026-12-23. **Corrigé par un index spatial BVH** : le snapshot est réutilisé tant que les composants `Zone` et l'ordre relatif des zones n'ont pas changé ; une hiérarchie trafiquée retombe sur l'ancien parcours point par point pour conserver ses erreurs. Mesure avant/après : §5.1.
+- **Le déplacement payait ce balayage à chaque pas, et la mesure ne le voyait pas (corrigé).** `ai.wander` appelait `Zones.IsBlocked` pour chaque marcheur et chaque pas, donc un `Zones.At` complet, qui alloue l'ensemble des ancêtres de chaque zone candidate. Le tick à 1 000 PNJ coûtait **10,7 ms**, soit 2,7 fois le budget de mise à jour, alors que la ligne du tableau 3.1 annonçait encore 0,7 ms hérités d'une mesure antérieure à la collision. `ZoneIndex` lit la hiérarchie une fois par tick, ou réutilise le snapshot si aucun `Zone` ni l'ordre de création n'a changé (profondeur et drapeau précalculés), et répond sans allocation de balayage : **0,72 ms** à 1 000 PNJ, 4,9 ms à 10 000, soit un facteur 15 (0,68 ms avant la correction de débordement de `Interest` arrivée par `main`, qui passe les distances en décimal : 6 % de coût pour un filtre qui ne peut plus déborder). Le chemin d'origine est conservé en repli quand la hiérarchie est refusée (sauvegarde trafiquée), pour que le comportement ne change pas.
 - **Le foyer d'intérêt était relu pour chaque entité (corrigé).** `Interest.IsNear` lisait la `Location` du joueur à chaque appel, soit un composant de plus par PNJ et par système. `Interest.FocusPoint` le lit une fois et `Interest.IsNear(point, point, rayon)` applique la même règle : mesure §5, le filtre de vue passe de 195 à 67 µs par image à 1 000 PNJ.
 - **Le rendu de la salle payait `Zones.At` par PNJ et par image (corrigé).** Hôte : `UpdateRoomNpcs` appelait `Zones.At` pour chaque PNJ de chaque image, soit 10,4 ms par image à 1 000 PNJ. Les bornes du camp, gardées à la création, donnent la même réponse en temps constant : 0,06 ms. Le panneau de statut est reconstruit toutes les 200 ms au lieu de chaque image, et la pierre portée n'est réécrite que quand elle bouge.
 
@@ -164,10 +165,31 @@ Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, m�
 
 ### Zones
 
+Référence historique ; le couple avant/après du chantier d'index spatial est
+donné en §5.1.
+
 | | 100 zones | 1 000 zones |
 |---|---|---|
 | `Zones.At(un point)` | 19,5 µs | 168 µs |
 | `Zones.Create` (contrôle de chevauchement) | 20,7 µs | 101 µs |
+
+#### 5.1 Index spatial des zones — avant/après (2026-12-23)
+
+| Mesure | Avant | Après |
+|---|---:|---:|
+| `Zones.At(un point)`, 100 zones | 20,20 µs | 1,00 µs |
+| `Zones.At(un point)`, 1 000 zones | 170,70 µs | 1,30 µs |
+| Vue historique `Zones.At` par PNJ, N=10 000 | 193,656 µs/PNJ (1 936 556,10 µs/image) | 0,090 µs/PNJ (895,40 µs/image) |
+| Panneau de statut complet | 13,90 µs | 1,10 µs |
+| `Zones.Create`, 1 000 zones (contrôle) | 59,70 µs | 49,10 µs |
+
+Les valeurs « avant » sont lues dans `build/benchmarks-before.log`, les valeurs
+« après » dans `build/benchmarks-performance-final.log` : médianes Release sur
+le bac Linux, avec chauffage. La reconstruction après une mutation n'est pas
+incluse dans ces médianes de requête. Le scénario de vue historique n'est plus
+le chemin de `UpdateRoomNpcs`, qui utilise `_campBounds` ; il mesure l'impact de
+la requête elle-même. Les autres familles du log final restent des mesures de
+référence, pas des gains revendiqués.
 
 ### Locomotion des PNJ : `ai.wander`, une exécution (SES-024)
 

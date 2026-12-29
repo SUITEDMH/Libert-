@@ -122,7 +122,7 @@ public sealed class WanderSystem : ISimulationSystem
             // means no new goal, and the character stays where it stands.
             if (position == target)
             {
-                var drawn = DrawTarget(random, position);
+                var drawn = DrawTarget(random, position, zoneIndex);
                 if (drawn.IsFailure)
                 {
                     if (drawn.Error?.Code != "world.no_zone")
@@ -163,7 +163,7 @@ public sealed class WanderSystem : ISimulationSystem
                     // A step into a collision zone (or an unreadable
                     // hierarchy) never lands: the walker stays where it
                     // stands and draws another goal instead of entering.
-                    var drawn = DrawTarget(random, position);
+                    var drawn = DrawTarget(random, position, zoneIndex);
                     if (drawn.IsFailure)
                     {
                         if (drawn.Error?.Code != "world.no_zone")
@@ -197,7 +197,7 @@ public sealed class WanderSystem : ISimulationSystem
                     // run is spent standing still on purpose.
                     if (walked.Value.Arrived)
                     {
-                        var drawn = DrawTarget(random, position);
+                        var drawn = DrawTarget(random, position, zoneIndex);
                         if (drawn.IsFailure)
                         {
                             if (drawn.Error?.Code != "world.no_zone")
@@ -282,13 +282,31 @@ public sealed class WanderSystem : ISimulationSystem
     /// of the system; anything else is reported to the caller.
     /// </summary>
     private Result<WorldPosition> DrawTarget(
-        SimulationRandomStream random, WorldPosition position)
+        SimulationRandomStream random, WorldPosition position,
+        Result<ZoneIndex> zoneIndex)
     {
-        var zone = Zones.At(_store, position);
-        if (zone.IsFailure)
-            return Result<WorldPosition>.Failure(zone.Error!);
+        EntityId zoneId;
+        if (zoneIndex.IsSuccess)
+        {
+            var found = zoneIndex.Value.DeepestAt(position);
+            if (found is null)
+                return Result<WorldPosition>.Failure(new Error(
+                    "world.no_zone",
+                    $"No zone contains ({position.X}, {position.Y}).",
+                    ErrorSeverity.Error));
+            zoneId = found.Value;
+        }
+        else
+        {
+            // A refused snapshot keeps the original per-point path, including
+            // its precise broken-hierarchy behaviour on a tampered save.
+            var zone = Zones.At(_store, position);
+            if (zone.IsFailure)
+                return Result<WorldPosition>.Failure(zone.Error!);
+            zoneId = zone.Value;
+        }
 
-        var bounds = _store.Get<Zone>(zone.Value);
+        var bounds = _store.Get<Zone>(zoneId);
         if (bounds.IsFailure)
             return Result<WorldPosition>.Failure(bounds.Error!);
 

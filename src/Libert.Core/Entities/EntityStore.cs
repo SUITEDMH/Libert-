@@ -17,12 +17,43 @@ public sealed class EntityStore
     private readonly Dictionary<EntityId, Dictionary<Type, object>> _components = [];
     private readonly List<EntityId> _creationOrder = [];
     private readonly Func<EntityId> _newId;
+    private readonly Dictionary<Type, long> _componentVersions = [];
+    private Type? _singleComponentVersionType;
+    private long _orderVersion;
 
     public EntityStore(Func<EntityId>? idFactory = null)
         => _newId = idFactory ?? EntityId.New;
 
     /// <summary>Number of live entities.</summary>
     public int Count => _entities.Count;
+
+    /// <summary>
+    /// Monotonic token for explicit creation-order changes. It changes when
+    /// ReorderCreation succeeds. Adding or removing a component is tracked by
+    /// GetComponentVersion instead, so loading an unrelated entity does not
+    /// invalidate an ordered component snapshot.
+    /// </summary>
+    public long OrderVersion => _orderVersion;
+
+    /// <summary>
+    /// Monotonic token for one component type. Once observed by an indexed
+    /// reader, a successful add, replace, or remove of that component changes
+    /// it. This lets indexed views invalidate only when their component data
+    /// can actually have changed.
+    /// </summary>
+    public long GetComponentVersion(Type componentType)
+    {
+        ArgumentNullException.ThrowIfNull(componentType);
+        if (!_componentVersions.TryGetValue(componentType, out var version))
+        {
+            version = 0;
+            _componentVersions[componentType] = version;
+            _singleComponentVersionType = _componentVersions.Count == 1
+                ? componentType
+                : null;
+        }
+        return version;
+    }
 
     /// <summary>
     /// Creates an entity, optionally referencing a content definition. A version
@@ -84,7 +115,11 @@ public sealed class EntityStore
             return Failure("entity.unknown",
                 $"Entity '{id}' does not exist.");
 
-        _components.Remove(id);
+        if (_components.Remove(id, out var components))
+        {
+            foreach (var componentType in components.Keys)
+                BumpComponentVersion(componentType);
+        }
         _creationOrder.Remove(id); // O(n): fine while populations stay modest.
         return Result.Success();
     }
@@ -131,6 +166,7 @@ public sealed class EntityStore
                 $"Entity '{id}' already has a {componentType.Name} component.");
 
         components[componentType] = component;
+        BumpComponentVersion(componentType);
         return Result.Success();
     }
 
@@ -149,6 +185,7 @@ public sealed class EntityStore
                 $"A null {typeof(TComponent).Name} component is refused.");
 
         components[typeof(TComponent)] = component;
+        BumpComponentVersion(typeof(TComponent));
         return Result.Success();
     }
 
@@ -183,6 +220,7 @@ public sealed class EntityStore
             return Failure("entity.component_missing",
                 $"Entity '{id}' has no {typeof(TComponent).Name} component.");
 
+        BumpComponentVersion(typeof(TComponent));
         return Result.Success();
     }
 
@@ -221,6 +259,7 @@ public sealed class EntityStore
 
         _creationOrder.Clear();
         _creationOrder.AddRange(reordered);
+        _orderVersion = unchecked(_orderVersion + 1);
         return Result.Success();
     }
 
@@ -256,6 +295,25 @@ public sealed class EntityStore
         }
 
         return builder.ToImmutable();
+    }
+
+    private void BumpComponentVersion(Type componentType)
+    {
+        // Types not observed by an indexed reader need no bookkeeping. The
+        // first observation starts at zero and therefore describes the
+        // snapshot built from that moment onward.
+        if (_componentVersions.Count == 0)
+            return;
+
+        // The common indexed view has one component type (usually Zone).
+        // Other component edits can then be ignored by reference comparison,
+        // rather than paying a dictionary lookup on every Location/Walker Set.
+        if (_singleComponentVersionType is { } trackedType
+            && trackedType != componentType)
+            return;
+
+        if (_componentVersions.TryGetValue(componentType, out var version))
+            _componentVersions[componentType] = unchecked(version + 1);
     }
 
     private static Result Failure(string code, string message)

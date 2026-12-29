@@ -170,6 +170,28 @@ public static class Zones
     {
         ArgumentNullException.ThrowIfNull(store);
 
+        // A complete valid snapshot lets the spatial index answer without
+        // rescanning every zone. If any hierarchy is broken, use the original
+        // per-point walk: it only reports a broken chain when that chain is
+        // actually needed, which is observable on a tampered save.
+        var index = ZoneIndex.Read(store);
+        if (index.IsSuccess)
+        {
+            var found = index.Value.DeepestAt(position);
+            return found is { } id
+                ? Result<EntityId>.Success(id)
+                : Failure<EntityId>("world.no_zone",
+                    $"No zone contains ({position.X}, {position.Y}).");
+        }
+
+        return AtLinear(store, position);
+    }
+
+    private static Result<EntityId> AtLinear(
+        EntityStore store, WorldPosition position)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
         EntityId? best = null;
         var bestDepth = -1;
         foreach (var id in store.With<Zone>())

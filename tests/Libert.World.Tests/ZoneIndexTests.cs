@@ -7,8 +7,9 @@ namespace Libert.World.Tests;
 /// <summary>
 /// The zone index is the same rule as <see cref="Zones.At"/> and
 /// <see cref="Zones.IsBlocked"/>, read once instead of once per point. These
-/// facts do not fuzz: they compare the two implementations on every cell of a
-/// small map, so a disagreement cannot hide between two random draws.
+/// facts do not fuzz: they compare the spatial tree with an independent linear
+/// reference on every cell of a small map, so a disagreement cannot hide
+/// between two random draws.
 /// </summary>
 public sealed class ZoneIndexTests
 {
@@ -40,35 +41,27 @@ public sealed class ZoneIndexTests
     }
 
     [Fact]
-    public void DeepestAt_AgreesWithZonesAt_OnEveryCell()
+    public void DeepestAt_MatchesLinearReference_OnEveryCell()
     {
         var store = BuildMap(out _, out _, out _);
         var index = ZoneIndex.Read(store).Value;
 
         foreach (var position in EveryCell())
         {
-            var expected = Zones.At(store, position);
+            var expected = LinearDeepestAt(store, position);
             var actual = index.DeepestAt(position);
-
-            if (expected.IsFailure)
-            {
-                Assert.Equal("world.no_zone", expected.Error?.Code);
-                Assert.Null(actual);
-                continue;
-            }
-
-            Assert.Equal(expected.Value, actual);
+            Assert.Equal(expected, actual);
         }
     }
 
     [Fact]
-    public void IsBlocked_AgreesWithZonesIsBlocked_OnEveryCell()
+    public void IsBlocked_MatchesLinearReference_OnEveryCell()
     {
         var store = BuildMap(out _, out _, out _);
         var index = ZoneIndex.Read(store).Value;
 
         foreach (var position in EveryCell())
-            Assert.Equal(Zones.IsBlocked(store, position).Value,
+            Assert.Equal(LinearIsBlocked(store, position),
                 index.IsBlocked(position));
     }
 
@@ -127,4 +120,137 @@ public sealed class ZoneIndexTests
         Assert.Null(index.DeepestAt(new WorldPosition(0, 0)));
         Assert.False(index.IsBlocked(new WorldPosition(0, 0)));
     }
+
+    [Fact]
+    public void Read_InvalidatesAfterAZoneComponentChanges()
+    {
+        var store = BuildMap(out _, out var water, out _);
+        var position = new WorldPosition(10, 5);
+        var before = ZoneIndex.Read(store).Value;
+        Assert.True(before.IsBlocked(position));
+
+        var zone = store.Get<Zone>(water).Value;
+        Assert.True(store.Set(water, zone with { BlocksMovement = false }).IsSuccess);
+
+        var after = ZoneIndex.Read(store).Value;
+        Assert.NotSame(before, after);
+        Assert.False(after.IsBlocked(position));
+        Assert.False(Zones.IsBlocked(store, position).Value);
+    }
+
+    [Fact]
+    public void At_InvalidatesWhenZonesAreCreatedAndRemoved()
+    {
+        var store = new EntityStore();
+        var root = Zones.Create(store, "root",
+            new ZoneBounds(0, 0, 100, 100)).Value;
+        var position = new WorldPosition(10, 10);
+        Assert.Equal(root, Zones.At(store, position).Value);
+
+        var child = Zones.Create(store, "child",
+            new ZoneBounds(0, 0, 50, 50), root).Value;
+        Assert.Equal(child, Zones.At(store, position).Value);
+
+        Assert.True(store.Remove(child).IsSuccess);
+        Assert.Equal(root, Zones.At(store, position).Value);
+    }
+
+    [Fact]
+    public void At_InvalidatesWhenCreationOrderChanges()
+    {
+        var store = new EntityStore();
+        var left = Zones.Create(store, "left",
+            new ZoneBounds(0, 0, 50, 50)).Value;
+        var right = Zones.Create(store, "right",
+            new ZoneBounds(50, 0, 100, 50)).Value;
+        var border = new WorldPosition(50, 25);
+        Assert.Equal(left, Zones.At(store, border).Value);
+
+        Assert.True(store.ReorderCreation(new[] { right, left }).IsSuccess);
+        Assert.Equal(right, Zones.At(store, border).Value);
+    }
+
+    [Fact]
+    public void Read_KeepsTheSnapshotWhenOnlyNonZoneDataChanges()
+    {
+        var store = BuildMap(out _, out _, out _);
+        var npc = store.Create().Value;
+        Assert.True(store.Set(npc,
+            new Location(new WorldPosition(1, 1))).IsSuccess);
+        var before = ZoneIndex.Read(store).Value;
+
+        Assert.True(store.Set(npc,
+            new Location(new WorldPosition(2, 2))).IsSuccess);
+
+        Assert.Same(before, ZoneIndex.Read(store).Value);
+
+        var unrelated = store.Create().Value;
+        Assert.Same(before, ZoneIndex.Read(store).Value);
+        Assert.True(store.Remove(unrelated).IsSuccess);
+        Assert.Same(before, ZoneIndex.Read(store).Value);
+    }
+
+    [Fact]
+    public void At_FallsBackWhenAnUnrelatedHierarchyIsBroken()
+    {
+        var store = BuildMap(out var camp, out _, out _);
+        var broken = Zones.Create(store, "broken",
+            new ZoneBounds(100, 100, 110, 110)).Value;
+        var zone = store.Get<Zone>(broken).Value;
+        Assert.True(store.Set(broken, zone with { Parent = broken }).IsSuccess);
+
+        // The old per-point rule did not inspect an unrelated broken chain.
+        Assert.Equal(camp, Zones.At(store, new WorldPosition(8, 8)).Value);
+        Assert.Equal("world.broken_hierarchy",
+            Zones.At(store, new WorldPosition(105, 105)).Error?.Code);
+    }
+
+    [Fact]
+    public void SpatialTree_HandlesExtremeCoordinatesWithoutOverflow()
+    {
+        var store = new EntityStore();
+        var root = Zones.Create(store, "root", new ZoneBounds(
+            long.MinValue, long.MinValue, long.MaxValue, long.MaxValue)).Value;
+        var low = Zones.Create(store, "low", new ZoneBounds(
+            long.MinValue, long.MinValue,
+            long.MinValue + 10, long.MinValue + 10), root).Value;
+        var high = Zones.Create(store, "high", new ZoneBounds(
+            long.MaxValue - 10, long.MaxValue - 10,
+            long.MaxValue, long.MaxValue), root).Value;
+        var index = ZoneIndex.Read(store).Value;
+
+        Assert.Equal(low, index.DeepestAt(
+            new WorldPosition(long.MinValue, long.MinValue)));
+        Assert.Equal(high, index.DeepestAt(
+            new WorldPosition(long.MaxValue, long.MaxValue)));
+        Assert.Equal(root, index.DeepestAt(new WorldPosition(0, 0)));
+    }
+
+    private static EntityId? LinearDeepestAt(
+        EntityStore store, WorldPosition position)
+    {
+        EntityId? best = null;
+        var bestDepth = -1;
+        foreach (var id in store.With<Zone>())
+        {
+            var zone = store.Get<Zone>(id);
+            Assert.True(zone.IsSuccess);
+            if (!zone.Value.Bounds.Contains(position))
+                continue;
+
+            var ancestors = Zones.Ancestors(store, id);
+            Assert.True(ancestors.IsSuccess);
+            if (ancestors.Value.Length > bestDepth)
+            {
+                best = id;
+                bestDepth = ancestors.Value.Length;
+            }
+        }
+        return best;
+    }
+
+    private static bool LinearIsBlocked(
+        EntityStore store, WorldPosition position)
+        => LinearDeepestAt(store, position) is { } id
+            && store.Get<Zone>(id).Value.BlocksMovement;
 }
