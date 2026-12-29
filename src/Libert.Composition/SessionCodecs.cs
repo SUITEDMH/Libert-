@@ -38,6 +38,7 @@ public static class SessionCodecs
         Register(codecs, new HistoryCodec());
         Register(codecs, new FamilyCodec());
         Register(codecs, new FamilyMembershipCodec());
+        Register(codecs, new FamilySuccessionCodec());
         Register(codecs, new SocialRelationsCodec());
         Register(codecs, new PersonalityCodec());
         Register(codecs, new SkillsCodec());

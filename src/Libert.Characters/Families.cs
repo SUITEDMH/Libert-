@@ -38,9 +38,10 @@ public static class Families
     }
 
     /// <summary>
-    /// Puts a character into a family with a role. Refuses unknown entities,
-    /// a target that is not a family, a member that is not a character, an
-    /// undefined role and a character that already belongs to a family.
+/// Puts a character into a family with a role. Refuses unknown entities,
+/// a target that is not a family, a member that is not a character, an
+/// undefined role, a character that already belongs to a family, and a second
+/// Head. Guardian is family custody, not the ParentKind.Guardian tutelle link.
     /// </summary>
     public static Result Join(
         EntityStore store, EntityId character, EntityId family,
@@ -74,6 +75,23 @@ public static class Families
                 $"Character '{character}' already belongs to a family.");
         if (existing.Error?.Code != "entity.component_missing")
             return Result.Failure(existing.Error!);
+
+        if (role == FamilyRole.Head)
+        {
+            // Authority has one role per family. Succession demotes the dead
+            // head before promoting its heir, so it never needs to bypass this
+            // invariant by adding a second Head.
+            foreach (var id in store.With<FamilyMembership>())
+            {
+                var membership = store.Get<FamilyMembership>(id);
+                if (membership.IsFailure)
+                    return Result.Failure(membership.Error!);
+                if (membership.Value.Family == family
+                    && membership.Value.Role == FamilyRole.Head)
+                    return Failure("family.head_exists",
+                        $"Family '{family}' already has a head.");
+            }
+        }
 
         return store.Add(character, new FamilyMembership(family, role));
     }

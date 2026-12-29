@@ -49,6 +49,10 @@ public sealed class FamilyRestoreTests
                 entitySystem.Store, childId, familyId, FamilyRole.Head).IsSuccess);
             Assert.True(Families.Join(
                 entitySystem.Store, motherId, familyId).IsSuccess);
+            var designation = Succession.Designate(
+                entitySystem.Store, familyId, motherId,
+                new SimulationInstant(3 * TimeSpan.TicksPerSecond));
+            Assert.True(designation.IsSuccess, designation.Error?.Message);
             var save = await session.SaveAsync();
             Assert.True(save.IsSuccess, $"save failed: {save.Error}");
 
@@ -84,6 +88,12 @@ public sealed class FamilyRestoreTests
             Families.Members(restoredSystem.Store, familyId).Value.ToArray());
         Assert.Equal(FamilyRole.Head,
             Families.Membership(restoredSystem.Store, childId).Value.Role);
+        var restoredDesignation = Succession.Designation(
+            restoredSystem.Store, familyId);
+        Assert.True(restoredDesignation.IsSuccess, restoredDesignation.Error?.Message);
+        Assert.Equal(motherId, restoredDesignation.Value!.Heir);
+        Assert.Equal(new SimulationInstant(3 * TimeSpan.TicksPerSecond),
+            restoredDesignation.Value.DesignatedAt);
         var parent = Assert.Single(
             Lineage.Parents(restoredSystem.Store, childId).Value);
         Assert.Equal(motherId, parent.Parent);
@@ -108,8 +118,10 @@ public sealed class FamilyRestoreTests
         Assert.True(codecs.Register(new CharacterIdentityCodec()).IsSuccess);
         Assert.True(codecs.Register(new VitalAttributesCodec()).IsSuccess);
         Assert.True(codecs.Register(new ParentageCodec()).IsSuccess);
+        Assert.True(codecs.Register(new HistoryCodec()).IsSuccess);
         Assert.True(codecs.Register(new FamilyCodec()).IsSuccess);
         Assert.True(codecs.Register(new FamilyMembershipCodec()).IsSuccess);
+        Assert.True(codecs.Register(new FamilySuccessionCodec()).IsSuccess);
         return new EntityStoreSystem(
             new EntityStore(randomness.CreateEntityIdFactory()), codecs);
     }

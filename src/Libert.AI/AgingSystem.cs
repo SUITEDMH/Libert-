@@ -16,13 +16,14 @@ namespace Libert.AI;
 /// is never undone. The lifespan arrives from the era content, so the
 /// clock of a life is a rule of the epoch, not a constant of the engine
 /// (ARCH-001 §9). One crossing to zero asks for the pause, exactly like
-/// the needs coupling, and never re-asks on later runs.
+/// the needs coupling, and never re-asks on later runs. When the deceased
+/// is a family Head, the same pass also invokes the Characters succession
+/// command, including when restoring an already-dead Head.
 /// </summary>
 public sealed class AgingSystem : ISimulationSystem
 {
     /// <summary>Kind of the death fact recorded once per life.</summary>
-    public static readonly ContentId DeathKind =
-        ContentId.Parse("character.death");
+    public static readonly ContentId DeathKind = CharacterLife.DeathKind;
 
     private readonly EntityStore _store;
     private readonly int _lifespanYears;
@@ -81,6 +82,14 @@ public sealed class AgingSystem : ISimulationSystem
                         return SystemExecutionResult.Failed(pinned.Error!);
                 }
 
+                // A restored save can contain a dead head whose succession was
+                // not resolved yet. Retry the owner command without recording
+                // another death or asking for another pause.
+                var restoredSuccession = Succession.TransferOnDeath(
+                    _store, id, context.Instant, _events, context.SessionId);
+                if (restoredSuccession.IsFailure)
+                    return SystemExecutionResult.Failed(restoredSuccession.Error!);
+
                 continue;
             }
 
@@ -107,6 +116,14 @@ public sealed class AgingSystem : ISimulationSystem
             _events?.Publish(CharacterEvents.Died(
                 id, identity.Value.Name, age.Value, context.Instant,
                 context.SessionId));
+
+            // Death and succession are separate facts. The death event is
+            // queued first, then the Characters module performs its explicit
+            // transfer command; observers therefore see death before authority.
+            var succession = Succession.TransferOnDeath(
+                _store, id, context.Instant, _events, context.SessionId);
+            if (succession.IsFailure)
+                return SystemExecutionResult.Failed(succession.Error!);
 
             // The first crossing to zero pauses, later runs stay silent.
             pauseRequested = true;
