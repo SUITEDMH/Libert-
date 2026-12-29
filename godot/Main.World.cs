@@ -98,46 +98,32 @@ public partial class Main
         => StoneCarriedByPlayerResult.IsSuccess && StoneCarriedByPlayerResult.Value;
 
     /// <summary>
-    /// A berry bush of the camp: a resource node the player can gather, three units
-    /// to start with, gone from the ground once it is picked clean. The item comes
-    /// from the content document, so the ground yields what the era says it yields.
+    /// Draws every resource node materialized by the active world document. The
+    /// document owns identity, item, position and quantities; the host only mirrors
+    /// those engine entities into the view.
     /// </summary>
-    private void SpawnBush()
+    private void SpawnResourceNodes()
     {
         var store = RequireStore();
         if (_catalog is null)
             throw new InvalidOperationException("Catalogue de contenus non chargé.");
-        if (FruitId is not { } fruit)
-        {
-            Log("buisson : aucun fruit dans le catalogue, rien à récolter");
-            return;
-        }
 
-        var definitionVersion = _catalog.DefinitionVersions[fruit];
-
-        // Three nodes, not one: two in the camp and one out on the plain, so the
-        // ground has more than a single thing to find.
-        var spots = new (long X, long Y, int Units)[]
+        foreach (var id in store.With<ResourceNode>())
         {
-            (35, 12, BushUnits), (16, 33, BushUnits), (70, 45, BushUnits)
-        };
-        foreach (var (x, y, units) in spots)
-        {
-            var node = store.Create(fruit, definitionVersion);
-            if (!node.IsSuccess)
+            var location = store.Get<Location>(id);
+            var node = store.Get<ResourceNode>(id);
+            if (location.IsFailure || node.IsFailure)
                 throw new InvalidOperationException(
-                    $"Création d'un buisson impossible : {node.Error?.Code}");
-
-            var position = new WorldPosition(x, y);
-            if (!store.Set(node.Value, new Location(position)).IsSuccess
-                || !store.Set(node.Value,
-                    new ResourceNode(fruit, units, BushUnits)).IsSuccess)
-                throw new InvalidOperationException("Équipement d'un buisson impossible");
-
-            _bushes.Add(node.Value);
-            AddBushVisual(node.Value, position);
-            Log($"buisson posé à ({x}, {y}) : {units} fruits, capacité {BushUnits}");
+                    $"Gisement entité {id} illisible : "
+                    + $"{location.Error?.Code ?? node.Error?.Code}");
+            if (_bushes.Contains(id))
+                continue;
+            _bushes.Add(id);
+            AddBushVisual(id, location.Value.Position);
+            Log($"gisement posé à ({location.Value.Position.X}, {location.Value.Position.Y}) : "
+                + $"{node.Value.Item} ×{node.Value.Quantity}, capacité {node.Value.FullCapacity}");
         }
+        Log($"{_bushes.Count} gisement(s) materialisé(s) par le catalogue {_eraName}");
     }
 
     private void AddBushVisual(EntityId id, WorldPosition position)
@@ -145,7 +131,7 @@ public partial class Main
         var visual = new ColorRect
         {
             Size = new Vector2(12, 12),
-            Color = new Color(0.35f, 0.6f, 0.25f, 1f),
+            Color = ResourceColour(id),
             MouseFilter = MouseFilterEnum.Ignore,
             Position = MapOrigin
                 + new Vector2(position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
@@ -153,6 +139,34 @@ public partial class Main
         };
         AddChild(visual);
         _bushVisuals[id] = visual;
+    }
+
+    private Color ResourceColour(EntityId id)
+    {
+        var fallback = new Color(0.35f, 0.6f, 0.25f, 1f);
+        if (_store is null || _catalog is null)
+            return fallback;
+        var node = _store.Get<ResourceNode>(id);
+        if (node.IsFailure)
+            return fallback;
+        var item = _catalog.Get(node.Value.Item);
+        if (item.IsFailure)
+            return fallback;
+        var red = OptionalNumber(item.Value, "color_r");
+        var green = OptionalNumber(item.Value, "color_g");
+        var blue = OptionalNumber(item.Value, "color_b");
+        return red is not null && green is not null && blue is not null
+            ? new Color((float)red.Value, (float)green.Value, (float)blue.Value, 1f)
+            : fallback;
+    }
+
+    private static decimal? OptionalNumber(ContentEntry entry, string name)
+    {
+        var parameter = entry.Parameter(name);
+        if (parameter.IsFailure)
+            return null;
+        var number = parameter.Value.AsNumber(name);
+        return number.IsSuccess ? number.Value : (decimal?)null;
     }
 
     /// <summary>The closest node a hand can reach, or null when the ground is empty there.</summary>
@@ -203,11 +217,11 @@ public partial class Main
 
         var left = Harvesting.Remaining(_store, _bush);
         var stock = Stocks.Quantity(_store, _habitant, gathered.Value);
-        Log($"récolte : {gathered.Value.Value}, {left} restant(s) sur le buisson,"
+        Log($"récolte : {gathered.Value.Value}, {left} restant(s) sur le gisement,"
             + $" réserve {stock.Value}");
         SetNotice(left == 0
-            ? "Buisson vide : il disparaît."
-            : $"Récolté. Il reste {left} sur le buisson.");
+            ? "Gisement vide : il disparaît."
+            : $"Récolté. Il reste {left} sur le gisement.");
 
         if (left == 0)
         {

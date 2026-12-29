@@ -27,10 +27,33 @@ public sealed record WorldRegionDefinition(
     RegionSimulationState InitialSimulation);
 
 /// <summary>
+/// A gatherable node declared by the world document. The item is an ordinary
+/// content entry; the region and canonical position make its placement explicit.
+/// Quantity is what is present at creation and capacity is what regrowth may restore.
+/// </summary>
+public sealed record WorldResourceDefinition(
+    ContentId Id,
+    ContentId Item,
+    ContentId Region,
+    WorldPosition Position,
+    int Quantity,
+    int Capacity)
+{
+    /// <summary>The same upper bound as the runtime resource-node codec.</summary>
+    public const int MaxQuantity = 1000;
+}
+
+/// <summary>
 /// Optional world data in a version-1 content document. The ordinary contents
 /// array and its categories are unchanged; old documents simply have no block.
+/// Resources is an init-only addition so existing constructors and legacy callers
+/// keep an explicitly empty array rather than a default immutable array.
 /// </summary>
 public sealed record WorldContentDefinitions(
     ImmutableArray<WorldScaleDefinition> Scales,
     ImmutableArray<WorldZoneDefinition> Zones,
-    ImmutableArray<WorldRegionDefinition> Regions);
+    ImmutableArray<WorldRegionDefinition> Regions)
+{
+    public ImmutableArray<WorldResourceDefinition> Resources { get; init; }
+        = ImmutableArray<WorldResourceDefinition>.Empty;
+}

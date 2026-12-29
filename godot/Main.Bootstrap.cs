@@ -57,14 +57,39 @@ public partial class Main
                 _status.Text = $"Échec du démarrage :\n{exception.Message}";
             else
                 GD.PrintErr($"[Libert] échec du démarrage avant le statut : {exception.Message}");
+            // A startup refusal is a verdict, not a blank running window. In
+            // particular an unknown --era must give headless callers a failure
+            // exit code instead of leaving them waiting for a session that cannot
+            // exist.
+            GetTree().Quit(1);
         }
     }
 
     /// <summary>Headless test hooks: each flag arms one scenario the engine runs on its own.</summary>
     private void ReadTestHooks()
     {
-        foreach (var argument in OS.GetCmdlineUserArgs())
+        var arguments = OS.GetCmdlineUserArgs();
+        for (var index = 0; index < arguments.Length; index++)
         {
+            var argument = arguments[index];
+            if (argument == "--era" || argument.StartsWith("--era=", StringComparison.Ordinal))
+            {
+                if (_requestedEra is not null)
+                    throw new InvalidOperationException("L'option --era ne peut pas être répétée.");
+                if (argument == "--era")
+                {
+                    if (index + 1 >= arguments.Length)
+                        throw new InvalidOperationException(
+                            "L'option --era attend une ère : prehistoire ou neolithique.");
+                    _requestedEra = arguments[++index];
+                }
+                else
+                {
+                    _requestedEra = argument["--era=".Length..];
+                }
+                continue;
+            }
+
             if (argument == "--transition-test")
             {
                 _testEnterAtTick = 2;
@@ -270,7 +295,7 @@ public partial class Main
                     break;
                 default:
                     throw new InvalidOperationException(
-                        $"Système inconnu dans l'ère préhistoire : {systemId}");
+                        $"Système inconnu dans l'ère {_eraName} : {systemId}");
             }
 
             if (!registered.IsSuccess)
@@ -350,7 +375,7 @@ public partial class Main
                     $"Matérialisation du monde impossible : {materialized.Error?.Code}"
                     + $" - {materialized.Error?.Message}");
             _worldContent = materialized.Value;
-            var campId = ContentId.Parse("prehistoire.zone.camp");
+            var campId = ContentId.Parse(CampZoneId);
             if (!_worldContent.Zones.TryGetValue(campId, out var materializedCamp))
                 throw new InvalidOperationException(
                     "Le contenu monde ne définit pas la zone du camp.");
@@ -450,7 +475,7 @@ public partial class Main
         {
             SpawnNpcs();
             SpawnStone();
-            SpawnBush();
+            SpawnResourceNodes();
         }
 
         // Zone overlays and NPC squares were added after the player:
@@ -477,21 +502,33 @@ public partial class Main
     /// stone definition. Any refusal stops the startup.</summary>
     private void LoadContentCatalog()
     {
+        var selected = ContentEraCatalog.Select(_requestedEra);
+        if (selected.IsFailure)
+            throw new InvalidOperationException(
+                $"Sélection d'ère impossible : {selected.Error?.Code} - {selected.Error?.Message}");
+        _eraName = selected.Value.Name;
+        _contentDocumentPath = "res://" + selected.Value.DocumentPath;
+        if (selected.Value.EraId.Value != EraId)
+            throw new InvalidOperationException(
+                $"Le document {selected.Value.DocumentPath} ne déclare pas {EraId}.");
+
         using var file = Godot.FileAccess.Open(
-            "res://content/prehistoire.json", Godot.FileAccess.ModeFlags.Read);
+            _contentDocumentPath, Godot.FileAccess.ModeFlags.Read);
         if (file is null)
             throw new InvalidOperationException(
-                $"Lecture du contenu impossible (erreur {Godot.FileAccess.GetOpenError()})");
+                $"Lecture du contenu impossible ({_contentDocumentPath}, erreur {Godot.FileAccess.GetOpenError()})");
 
         var loaded = ContentCatalog.Load(file.GetAsText());
         if (loaded.IsFailure)
             throw new InvalidOperationException(
                 $"Catalogue de contenus impossible : {loaded.Error?.Code} - {loaded.Error?.Message}");
+        ValidateActiveEra(loaded.Value, selected.Value.EraId);
         _catalog = loaded.Value;
-        Log($"catalogue monde : {(loaded.Value.WorldContent is null
+        Log($"catalogue {_eraName} : {(loaded.Value.WorldContent is null
             ? "legacy sans bloc world"
             : $"{loaded.Value.WorldContent.Zones.Length} zone(s), "
-                + $"{loaded.Value.WorldContent.Regions.Length} région(s)")}");
+                + $"{loaded.Value.WorldContent.Regions.Length} région(s), "
+                + $"{loaded.Value.WorldContent.Resources.Length} gisement(s)")}");
 
         var era = RequireEntry(EraId);
         _interactionReach = (long)RequireNumber(era, "interaction_reach_cells");
@@ -510,11 +547,10 @@ public partial class Main
         _outfits.Sort((left, right) => RequireNumber(left, "order")
             .CompareTo(RequireNumber(right, "order")));
 
-        // The bush yields what the era says it yields: the first item of the document
-        // that is not the stone, or nothing if there is none.
-        _fruitId = _catalog!.OfCategory(ContentCategory.Item)
-            .Select(entry => entry.Id)
-            .FirstOrDefault(id => id.Value != StoneId);
+        // The economy and the world-test hooks use the fruit declared by this era;
+        // other gathered items (for example neolithic flint) remain independent.
+        var fruit = _catalog!.Get(ContentId.Parse(FruitEntryId));
+        _fruitId = fruit.IsSuccess ? fruit.Value.Id : (ContentId?)null;
 
         var stone = RequireEntry(StoneId);
         _stoneLabel = RequireText(stone, "label");
@@ -533,7 +569,7 @@ public partial class Main
             _eraSystems.Add(RequireText(entry, "system_id"));
         }
 
-        Log($"catalogue de contenus : {_catalog.Count} entrées, ère préhistoire"
+        Log($"catalogue de contenus : {_catalog.Count} entrées, ère {_eraName}"
             + $" (portée {_interactionReach}, errance {_wanderSpeed},"
             + $" longévité {_lifespanYears} ans,"
             + $" saisons {_daysPerSeason} j, tenues {_outfits.Count},"
@@ -542,6 +578,20 @@ public partial class Main
         Log($"portée de simulation : {_simulationRadius} cases"
             + " autour du joueur");
     }
+    private static void ValidateActiveEra(ContentCatalog catalog, ContentId expectedEra)
+    {
+        var eras = catalog.OfCategory(ContentCategory.Era);
+        if (eras.Length != 1 || eras[0].Id != expectedEra)
+            throw new InvalidOperationException(
+                $"Le document doit déclarer exactement l'ère {expectedEra}.");
+        foreach (var entry in catalog.Entries)
+        {
+            if (entry.Era is { } entryEra && entryEra != expectedEra)
+                throw new InvalidOperationException(
+                    $"Le document mélange les ères : {entry.Id} appartient à {entryEra}.");
+        }
+    }
+
     private ContentEntry RequireEntry(string rawId)
         => RequireEntry(ContentId.Parse(rawId));
     private ContentEntry RequireEntry(ContentId id)

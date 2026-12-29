@@ -56,6 +56,50 @@ public sealed class ContentVersionResumeTests
     }
 
     [Fact]
+    public async Task DecideAsync_WithAdditiveContentVersions_IsResumableAndUpgraded()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var oldVersions = new Dictionary<ContentId, int> { [Stone] = 3 };
+        var writer = new SqliteSessionCaptureWriter(store, contentVersions: oldVersions);
+        Assert.True((await writer.WriteAsync(Capture())).IsSuccess);
+        var expected = new Dictionary<ContentId, int>
+        {
+            [Stone] = 3,
+            [ContentId.Parse("prehistoire.item.fruit")] = 1
+        };
+
+        var decision = await SessionResume.DecideAsync(store, expected);
+
+        Assert.Equal(ResumeOutcome.Resumable, decision.Outcome);
+        Assert.Equal(expected.Count, decision.Capture?.ContentVersions?.Count);
+        Assert.Equal(1, decision.Capture?.ContentVersions?[ContentId.Parse("prehistoire.item.fruit")]);
+        Assert.True((await new SqliteSessionCaptureWriter(store,
+            contentVersions: expected).WriteAsync(decision.Capture!)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task DecideAsync_WithUnknownContentVersion_IsStillRefused()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var oldVersions = new Dictionary<ContentId, int>
+        {
+            [Stone] = 3,
+            [ContentId.Parse("prehistoire.item.removed")] = 1
+        };
+        Assert.True((await new SqliteSessionCaptureWriter(store,
+            contentVersions: oldVersions).WriteAsync(Capture())).IsSuccess);
+
+        var decision = await SessionResume.DecideAsync(store,
+            new Dictionary<ContentId, int> { [Stone] = 3 });
+
+        Assert.Equal(ResumeOutcome.Refused, decision.Outcome);
+        Assert.Equal("composition.content_version_mismatch", decision.Reason?.Code);
+        Assert.Null(decision.Capture);
+    }
+
+    [Fact]
     public async Task DecideAsync_WithoutDeclaredVersions_KeepsLegacySaveReadable()
     {
         await using var database = new TestDatabase();

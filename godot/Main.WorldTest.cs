@@ -36,6 +36,7 @@ public partial class Main
                 CheckTerrain("plaine", TerrainKind.Plain);
                 CheckTerrain("camp", TerrainKind.Camp);
                 CheckTerrain("eau", TerrainKind.Water);
+                CheckTerrain("forêt", TerrainKind.Forest);
                 CheckTerrain("bord_nord", TerrainKind.Rock);
                 CheckBushDefinitions();
                 break;
@@ -52,7 +53,14 @@ public partial class Main
                 }
 
                 var units = Harvesting.Remaining(_store!, node);
-                var before = Stock();
+                var resource = _store!.Get<ResourceNode>(node);
+                if (resource.IsFailure)
+                {
+                    _hooks.Check(false, "le gisement sélectionné doit avoir un ResourceNode");
+                    break;
+                }
+                var item = resource.Value.Item;
+                var before = Stock(item);
                 for (var press = 0; press < units; press++)
                 {
                     var gathered = Harvesting.Take(_store!, _habitant, node);
@@ -67,9 +75,11 @@ public partial class Main
                 _hooks.Check(!_store!.Contains(node), "un gisement vidé doit quitter le sol");
                 _hooks.Check(Harvesting.Remaining(_store, node) == 0,
                     "un gisement vidé ne doit rien laisser");
-                _hooks.Check(Stock() == before + units,
-                    $"la réserve doit gagner {units} unité(s) (vue {Stock() - before})");
-                Log($"monde : gisement vidé de {units} unité(s), réserve {Stock()}");
+                _hooks.Check(Stock(item) == before + units,
+                    $"la réserve {item} doit gagner {units} unité(s)"
+                    + $" (vue {Stock(item) - before})");
+                Log($"monde : gisement vidé de {units} unité(s) de {item},"
+                    + $" réserve {Stock(item)}");
                 break;
             }
 
@@ -109,9 +119,47 @@ public partial class Main
                         + $" sur {_worldFilledBefore}");
                 }
 
+                CheckFlintHarvest();
+
                 FinishWorldTest();
                 break;
         }
+    }
+
+    /// <summary>The neolithic item is not merely present: the real interaction
+    /// path must harvest it and update both the node and the player's stock.</summary>
+    private void CheckFlintHarvest()
+    {
+        var flint = ContentId.Parse($"{_eraName}.item.flint");
+        if (_store is null)
+        {
+            _hooks.Check(false, "le magasin doit être disponible pour le silex");
+            return;
+        }
+        if (_catalog?.Get(flint).IsSuccess != true)
+            return;
+
+        var node = _store.With<ResourceNode>().FirstOrDefault(id =>
+            _store.Get<ResourceNode>(id) is { IsSuccess: true } resource
+            && resource.Value.Item == flint);
+        var location = node == default ? default : _store.Get<Location>(node);
+        if (node == default || location.IsFailure)
+        {
+            _hooks.Check(false, "un gisement de silex doit être présent dans cette ère");
+            return;
+        }
+
+        _hooks.Check(_store.Set(_habitant, location.Value).IsSuccess,
+            "le joueur doit pouvoir rejoindre le silex");
+        var before = Stock(flint);
+        var remaining = Harvesting.Remaining(_store, node);
+        var harvested = TryHarvest();
+        _hooks.Check(harvested, "la touche E doit récolter le silex");
+        _hooks.Check(Stock(flint) == before + 1,
+            $"le silex doit ajouter une unité à la réserve ({Stock(flint) - before})");
+        _hooks.Check(Harvesting.Remaining(_store, node) == remaining - 1,
+            "le gisement de silex doit perdre une unité");
+        Log($"monde : silex récolté via TryHarvest, réserve {Stock(flint)}");
     }
 
     private void FinishWorldTest()
@@ -148,32 +196,35 @@ public partial class Main
         return false;
     }
 
-    /// <summary>Every fruit entity must be a real node with the catalog's
-    /// definition version; a creation left without components is a ghost.</summary>
+    /// <summary>Every resource entity must be a real node stamped with a
+    /// definition and version from the active catalog; no ghost creations.</summary>
     private void CheckBushDefinitions()
     {
-        if (_store is null || _catalog is null || FruitId is not { } fruit)
+        if (_store is null || _catalog is null)
         {
-            _hooks.Check(false, "le catalogue et le fruit doivent être disponibles");
+            _hooks.Check(false, "le catalogue doit être disponible");
             return;
         }
 
-        var expectedVersion = _catalog.DefinitionVersions[fruit];
-        var fruitEntities = _store.All().Where(id =>
-            _store.GetEntity(id) is { IsSuccess: true } info
-            && info.Value.DefinitionId == fruit).ToArray();
-        _hooks.Check(fruitEntities.Length == _bushes.Count,
-            $"chaque buisson doit avoir une entité, sans création fantôme"
-            + $" (entités fruit {fruitEntities.Length}, buissons {_bushes.Count})");
+        var nodes = _store.With<ResourceNode>();
+        _hooks.Check(nodes.Length == _bushes.Count,
+            $"chaque gisement doit avoir une vue, sans création fantôme"
+            + $" (nœuds {nodes.Length}, vues {_bushes.Count})");
 
-        foreach (var id in fruitEntities)
+        foreach (var id in nodes)
         {
-            var info = _store.GetEntity(id).Value;
-            _hooks.Check(info.DefinitionVersion == expectedVersion,
-                $"le buisson {id} doit utiliser la définition v{expectedVersion}"
-                + $" (vu v{info.DefinitionVersion})");
+            var info = _store.GetEntity(id);
+            if (info.IsFailure || info.Value.DefinitionId is not { } definition
+                || !_catalog.DefinitionVersions.TryGetValue(definition, out var expectedVersion))
+            {
+                _hooks.Check(false, $"le gisement {id} doit avoir une définition du catalogue");
+                continue;
+            }
+            _hooks.Check(info.Value.DefinitionVersion == expectedVersion,
+                $"le gisement {id} doit utiliser la définition v{expectedVersion}"
+                + $" (vu v{info.Value.DefinitionVersion})");
             _hooks.Check(_store.Get<ResourceNode>(id).IsSuccess,
-                $"chaque entité fruit doit porter un ResourceNode ({id})");
+                $"chaque entité de gisement doit porter un ResourceNode ({id})");
         }
     }
 
@@ -193,9 +244,12 @@ public partial class Main
         Log($"monde : terrain de {zoneName} = {component.Value?.Terrain}");
     }
 
-    /// <summary>The fruits the player carries, which is what a harvest must raise.</summary>
-    private long Stock()
-        => FruitId is { } fruit && _store is not null
-            ? Stocks.Quantity(_store, _habitant, fruit).Value
+    /// <summary>The requested resource in the player's stock; fruit remains the default.</summary>
+    private long Stock(ContentId? item = null)
+    {
+        var resource = item ?? FruitId;
+        return resource is { } id && _store is not null
+            ? Stocks.Quantity(_store, _habitant, id).Value
             : 0L;
+    }
 }

@@ -62,6 +62,7 @@ public partial class Main
         _saves = store;
         _writer = new SqliteSessionCaptureWriter(
             store, gameVersion: SaveGameVersion,
+            universeContext: EraId,
             contentVersions: _catalog?.DefinitionVersions);
 
         var existing = await store.ListAsync();
@@ -81,7 +82,9 @@ public partial class Main
             return;
 
         _resume = await SessionResume.DecideAsync(
-            _saves, _catalog?.DefinitionVersions);
+            _saves, _catalog?.DefinitionVersions,
+            expectedUniverseContext: EraId,
+            allowLegacyUniverseContext: _eraName == ContentEraCatalog.DefaultName);
         if (_resume.Outcome == ResumeOutcome.Resumable
             && _resume.Capture?.ContentVersions is null && _catalog is not null)
         {

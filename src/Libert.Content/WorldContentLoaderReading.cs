@@ -60,6 +60,54 @@ internal static partial class WorldContentLoader
             "Bounds min cannot be past max.");
     }
 
+    private static Error? ReadResource(
+        JsonElement element, out WorldResourceDefinition? definition)
+    {
+        definition = null;
+        if (EnsureObject(element, "id", "item", "region", "position",
+                "quantity", "capacity") is { } error)
+            return error;
+        if (ReadRequiredId(element, "id", out var id) is { } idError)
+            return idError;
+        if (ReadRequiredId(element, "item", out var item) is { } itemError)
+            return itemError;
+        if (ReadRequiredId(element, "region", out var region) is { } regionError)
+            return regionError;
+        if (!element.TryGetProperty("position", out var rawPosition))
+            return MakeError("content.invalid_document", "A resource needs a position.");
+        if (ReadPosition(rawPosition, out var position) is { } positionError)
+            return positionError;
+        if (!ReadRequiredInt32(element, "quantity", out var quantity))
+            return MakeError("content.invalid_document", "A resource needs an integer quantity.");
+
+        var capacity = quantity;
+        if (element.TryGetProperty("capacity", out _)
+            && !ReadRequiredInt32(element, "capacity", out capacity))
+            return MakeError("content.invalid_document", "A resource capacity must be an integer.");
+        if (quantity <= 0 || quantity > WorldResourceDefinition.MaxQuantity
+            || capacity <= 0 || capacity > WorldResourceDefinition.MaxQuantity
+            || capacity < quantity)
+            return MakeError("content.out_of_range",
+                "Resource quantity and capacity must be positive, bounded, and capacity >= quantity.");
+
+        definition = new WorldResourceDefinition(
+            id, item, region, position, quantity, capacity);
+        return null;
+    }
+
+    private static Error? ReadPosition(JsonElement raw, out WorldPosition position)
+    {
+        position = default;
+        if (EnsureObject(raw, "x", "y") is { } error)
+            return error;
+        if (!ReadRequiredInt64(raw, "x", out var x)
+            || !ReadRequiredInt64(raw, "y", out var y))
+            return MakeError("content.invalid_document",
+                "A resource position needs two integer coordinates.");
+        position = new WorldPosition(x, y);
+        return null;
+    }
+
     private static Error? ReadSimulation(
         JsonElement raw, out RegionSimulationState simulation)
     {
@@ -186,6 +234,15 @@ internal static partial class WorldContentLoader
         return raw.TryGetProperty(field, out var element)
             && element.ValueKind == JsonValueKind.Number
             && element.TryGetInt64(out value);
+    }
+
+    private static bool ReadRequiredInt32(
+        JsonElement raw, string field, out int value)
+    {
+        value = 0;
+        return ReadRequiredInt64(raw, field, out var parsed)
+            && parsed is >= int.MinValue and <= int.MaxValue
+            && (value = (int)parsed) == parsed;
     }
 
     private static bool ReadRequiredDecimal(

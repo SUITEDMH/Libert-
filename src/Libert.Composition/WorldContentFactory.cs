@@ -3,6 +3,7 @@ using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
+using Libert.Economy;
 using Libert.World;
 
 namespace Libert.Composition;
@@ -10,7 +11,11 @@ namespace Libert.Composition;
 /// <summary>Entity ids created from the stable ids of a world content block.</summary>
 public sealed record MaterializedWorld(
     ImmutableDictionary<ContentId, EntityId> Zones,
-    ImmutableDictionary<ContentId, EntityId> Regions);
+    ImmutableDictionary<ContentId, EntityId> Regions)
+{
+    public ImmutableDictionary<ContentId, EntityId> Resources { get; init; }
+        = ImmutableDictionary<ContentId, EntityId>.Empty;
+}
 
 /// <summary>
 /// Materializes validated world definitions into ordinary zone and region
@@ -35,6 +40,7 @@ public static class WorldContentFactory
 
         var zones = new Dictionary<ContentId, EntityId>();
         var regions = new Dictionary<ContentId, EntityId>();
+        var resources = new Dictionary<ContentId, EntityId>();
         var zoneDefinitions = new Dictionary<ContentId, WorldZoneDefinition>();
         var regionDefinitions = new Dictionary<ContentId, WorldRegionDefinition>();
         var scales = new Dictionary<ContentId, ZoneScale>();
@@ -58,6 +64,24 @@ public static class WorldContentFactory
         {
             if (!allIds.Add(region.Id) || !regionDefinitions.TryAdd(region.Id, region))
                 return Failure(Duplicate(region.Id));
+        }
+        foreach (var resource in world.Resources)
+        {
+            if (!allIds.Add(resource.Id))
+                return Failure(Duplicate(resource.Id));
+            if (resource.Quantity <= 0 || resource.Quantity > ResourceNode.MaxQuantity
+                || resource.Capacity <= 0 || resource.Capacity > ResourceNode.MaxQuantity
+                || resource.Capacity < resource.Quantity
+                || resource.Quantity > WorldResourceDefinition.MaxQuantity
+                || resource.Capacity > WorldResourceDefinition.MaxQuantity)
+                return Failure(Error("content.out_of_range",
+                    $"Resource '{resource.Id}' has invalid quantity or capacity."));
+            if (!regionDefinitions.TryGetValue(resource.Region, out var region))
+                return Failure(Error("content.missing_reference",
+                    $"Resource '{resource.Id}' references missing region '{resource.Region}'."));
+            if (!region.Bounds.Contains(resource.Position))
+                return Failure(Error("content.incompatible_content",
+                    $"Resource '{resource.Id}' is outside region '{resource.Region}'."));
         }
 
         // A content id is a stable identity, not a name to match again. Only
@@ -179,6 +203,37 @@ public static class WorldContentFactory
             return null;
         }
 
+        Error? CreateResource(WorldResourceDefinition definition)
+        {
+            if (resources.ContainsKey(definition.Id))
+                return null;
+            if (!regions.TryGetValue(definition.Region, out _))
+                return Error("content.missing_reference",
+                    $"Resource '{definition.Id}' references missing region '{definition.Region}'.");
+
+            if (existingByDefinition.TryGetValue(definition.Id, out var existingId))
+            {
+                if (CheckExistingResource(store, existingId, definition, definitionVersion)
+                    is { } reuseError)
+                    return reuseError;
+                resources.Add(definition.Id, existingId);
+                return null;
+            }
+
+            var added = store.Create(definition.Id, definitionVersion);
+            if (added.IsFailure)
+                return added.Error;
+            created.Add(added.Value);
+            if (store.Set(added.Value, new Location(definition.Position)) is { IsSuccess: false } located)
+                return located.Error;
+            if (store.Set(added.Value,
+                    new ResourceNode(definition.Item, definition.Quantity, definition.Capacity))
+                is { IsSuccess: false } stocked)
+                return stocked.Error;
+            resources.Add(definition.Id, added.Value);
+            return null;
+        }
+
         foreach (var id in zoneDefinitions.Keys)
         {
             if (CreateZone(id) is { } error)
@@ -195,9 +250,45 @@ public static class WorldContentFactory
                 return Result<MaterializedWorld>.Failure(error);
             }
         }
+        foreach (var definition in world.Resources)
+        {
+            if (CreateResource(definition) is { } error)
+            {
+                Rollback(store, created);
+                return Result<MaterializedWorld>.Failure(error);
+            }
+        }
 
         return Result<MaterializedWorld>.Success(new MaterializedWorld(
-            zones.ToImmutableDictionary(), regions.ToImmutableDictionary()));
+            zones.ToImmutableDictionary(), regions.ToImmutableDictionary())
+        {
+            Resources = resources.ToImmutableDictionary()
+        });
+    }
+
+    private static Error? CheckExistingResource(
+        EntityStore store,
+        EntityId entityId,
+        WorldResourceDefinition definition,
+        int definitionVersion)
+    {
+        if (CheckDefinitionVersion(store, entityId, definitionVersion) is { } versionError)
+            return versionError;
+        if (store.Get<Zone>(entityId).IsSuccess || store.Get<WorldRegion>(entityId).IsSuccess)
+            return Incompatible($"Entity '{entityId}' cannot be both a resource and world geometry.");
+        var location = store.Get<Location>(entityId);
+        var node = store.Get<ResourceNode>(entityId);
+        if (location.IsFailure || node.IsFailure
+            || location.Value.Position != definition.Position
+            || node.Value.Item != definition.Item
+            || node.Value.FullCapacity != definition.Capacity
+            || node.Value.Quantity <= 0
+            || node.Value.Quantity > node.Value.FullCapacity)
+            return Incompatible(
+                $"Entity '{entityId}' does not match resource definition '{definition.Id}'.");
+        // Quantity is live state: harvesting may legitimately make it lower than
+        // the document's initial value. Reuse must never refill or overwrite it.
+        return null;
     }
 
     private static Error? CheckExistingZone(

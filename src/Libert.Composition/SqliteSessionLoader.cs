@@ -1,6 +1,7 @@
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
+using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;
 using Libert.Simulation.Sessions;
 
@@ -21,6 +22,22 @@ public sealed class SqliteSessionLoader
     public SqliteSessionLoader(SqliteSessionSnapshotStore store)
         => _store = store ?? throw new ArgumentNullException(nameof(store));
 
+    /// <summary>Reads the latest snapshot once, including its universe metadata.</summary>
+    public async ValueTask<Result<SessionSnapshot>> LoadLatestSnapshotAsync(
+        SessionId sessionId, CancellationToken cancellationToken = default)
+    {
+        var snapshot = await _store
+            .LoadLatestAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        if (snapshot.IsFailure)
+            return Result<SessionSnapshot>.Failure(snapshot.Error!);
+        if (snapshot.Value is null)
+            return Result<SessionSnapshot>.Failure(new Error(
+                "composition.no_snapshot",
+                "This session has never been saved.",
+                ErrorSeverity.Error));
+        return Result<SessionSnapshot>.Success(snapshot.Value);
+    }
+
     /// <summary>
     /// Reads the latest capture of a session, whatever its kind. Fails with
     /// composition.no_snapshot when the session was never saved, and with the
@@ -30,15 +47,10 @@ public sealed class SqliteSessionLoader
     public async ValueTask<Result<SessionCapture>> LoadLatestAsync(
         SessionId sessionId, CancellationToken cancellationToken = default)
     {
-        var snapshot = await _store
-            .LoadLatestAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var snapshot = await LoadLatestSnapshotAsync(sessionId, cancellationToken)
+            .ConfigureAwait(false);
         if (snapshot.IsFailure)
             return Result<SessionCapture>.Failure(snapshot.Error!);
-        if (snapshot.Value is null)
-            return Result<SessionCapture>.Failure(new Error(
-                "composition.no_snapshot",
-                "This session has never been saved.",
-                ErrorSeverity.Error));
         return SqliteSessionCaptureWriter.ReadCapture(snapshot.Value);
     }
 

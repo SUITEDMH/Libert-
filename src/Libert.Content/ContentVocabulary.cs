@@ -30,7 +30,7 @@ public static class ContentVocabulary
         ["activity"] = "Activité"
     };
 
-    // The entries the shipped document holds without a label of their own. An
+    // The entries the shipped documents hold without a label of their own. An
     // entry that carries a "label" parameter shows that label instead: someone
     // who renames "la pierre" in the editor must see the new name in the list.
     private static readonly Dictionary<string, string> Entries = new(StringComparer.Ordinal)
@@ -41,7 +41,14 @@ public static class ContentVocabulary
         ["prehistoire.simulation.wander"] = "Déplacements des habitants",
         ["prehistoire.simulation.aging"] = "Vieillissement",
         ["prehistoire.simulation.weather"] = "Météo",
-        ["prehistoire.simulation.incidents"] = "Incidents"
+        ["prehistoire.simulation.incidents"] = "Incidents",
+        ["neolithique.era.base"] = "Époque néolithique",
+        ["neolithique.appearance.outfit"] = "Tenue d'origine",
+        ["neolithique.simulation.needs"] = "Besoins des habitants",
+        ["neolithique.simulation.wander"] = "Déplacements des habitants",
+        ["neolithique.simulation.aging"] = "Vieillissement",
+        ["neolithique.simulation.weather"] = "Météo",
+        ["neolithique.simulation.incidents"] = "Incidents"
     };
 
     private static readonly Dictionary<string, string> Parameters = new(StringComparer.Ordinal)

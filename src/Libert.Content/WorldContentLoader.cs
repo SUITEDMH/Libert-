@@ -14,15 +14,17 @@ internal static partial class WorldContentLoader
     {
         if (raw.ValueKind == JsonValueKind.Undefined)
             return Result<WorldContentDefinitions?>.Success(null);
-        if (EnsureObject(raw, "scales", "zones", "regions") is { } rootError)
+        if (EnsureObject(raw, "scales", "zones", "regions", "resources") is { } rootError)
             return Fail(rootError);
 
         var scales = new List<WorldScaleDefinition>();
         var zones = new List<WorldZoneDefinition>();
         var regions = new List<WorldRegionDefinition>();
+        var resources = new List<WorldResourceDefinition>();
         var scaleById = new Dictionary<ContentId, WorldScaleDefinition>();
         var zoneById = new Dictionary<ContentId, WorldZoneDefinition>();
         var regionById = new Dictionary<ContentId, WorldRegionDefinition>();
+        var resourceById = new Dictionary<ContentId, WorldResourceDefinition>();
         var allIds = new HashSet<ContentId>(existing.Keys);
 
         if (!raw.TryGetProperty("scales", out var rawScales))
@@ -67,6 +69,20 @@ internal static partial class WorldContentLoader
             regions.Add(definition);
         }
 
+        if (!raw.TryGetProperty("resources", out var rawResources))
+            rawResources = default;
+        if (ReadArray(rawResources, "resources", false, out var resourceElements) is { } resourcesArrayError)
+            return Fail(resourcesArrayError);
+        foreach (var element in resourceElements)
+        {
+            if (ReadResource(element, out var definition) is { } error)
+                return Fail(error);
+            if (!allIds.Add(definition!.Id))
+                return Fail(Duplicate(definition.Id));
+            resourceById.Add(definition.Id, definition);
+            resources.Add(definition);
+        }
+
         var parents = new Dictionary<ContentId, ContentId?>();
         foreach (var zone in zones)
             parents.Add(zone.Id, zone.Parent);
@@ -79,11 +95,16 @@ internal static partial class WorldContentLoader
             return Fail(referenceError);
         if (ValidateZoneGeometry(zoneById) is { } geometryError)
             return Fail(geometryError);
+        if (ValidateResources(resourceById, regionById, existing) is { } resourceError)
+            return Fail(resourceError);
 
         return Result<WorldContentDefinitions?>.Success(
             new WorldContentDefinitions(
                 scales.ToImmutableArray(), zones.ToImmutableArray(),
-                regions.ToImmutableArray()));
+                regions.ToImmutableArray())
+            {
+                Resources = resources.ToImmutableArray()
+            });
     }
 
     private static Error? ReadScale(
@@ -216,6 +237,27 @@ internal static partial class WorldContentLoader
                         $"Zone '{zoneId}' belongs to regions '{owner}' and '{region.Id}'.");
                 zoneOwners.Add(zoneId, region.Id);
             }
+        }
+        return null;
+    }
+
+    private static Error? ValidateResources(
+        IReadOnlyDictionary<ContentId, WorldResourceDefinition> resources,
+        IReadOnlyDictionary<ContentId, WorldRegionDefinition> regions,
+        IReadOnlyDictionary<ContentId, ContentEntry> existing)
+    {
+        foreach (var resource in resources.Values)
+        {
+            if (!existing.TryGetValue(resource.Item, out var item))
+                return Missing(resource.Id, resource.Item);
+            if (item.Category != ContentCategory.Item)
+                return MakeError("content.incompatible_content",
+                    $"Resource '{resource.Id}' must reference an item, not '{item.Category}'.");
+            if (!regions.TryGetValue(resource.Region, out var region))
+                return Missing(resource.Id, resource.Region);
+            if (!region.Bounds.Contains(resource.Position))
+                return MakeError("content.incompatible_content",
+                    $"Resource '{resource.Id}' is outside region '{resource.Region}'.");
         }
         return null;
     }

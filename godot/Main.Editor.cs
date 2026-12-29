@@ -38,7 +38,7 @@ public partial class Main
     /// </summary>
     private void OpenEditorForShot()
     {
-        var source = ProjectSettings.GlobalizePath("res://content/prehistoire.json");
+        var source = ProjectSettings.GlobalizePath(_contentDocumentPath);
         var copy = ProjectSettings.GlobalizePath("user://editor-shot.json");
         try
         {
@@ -58,7 +58,7 @@ public partial class Main
         }
 
         _contentPanel.Show();
-        var shown = _contentPanel.ShowEntry("prehistoire.appearance.outfit_red");
+        var shown = _contentPanel.ShowEntry($"{_eraName}.appearance.outfit_red");
         Log($"éditeur : ouvert pour la capture, tenue rouge affichée = {shown}");
     }
 
@@ -76,7 +76,7 @@ public partial class Main
         if (_contentPanel is not null)
             return _contentPanel;
         _contentPanel = new ContentEditorPanel(ProjectSettings
-            .GlobalizePath("res://content/prehistoire.json"));
+            .GlobalizePath(_contentDocumentPath));
         AddChild(_contentPanel);
         return _contentPanel;
     }
@@ -111,8 +111,7 @@ public partial class Main
         // same path a click on Enregistrer takes, minus the repo.
         if (_editorTest && _frameCount == 30)
         {
-            var source = ProjectSettings.GlobalizePath(
-                "res://content/prehistoire.json");
+            var source = ProjectSettings.GlobalizePath(_contentDocumentPath);
             var copy = ProjectSettings.GlobalizePath(
                 "user://editor-test.json");
             try
@@ -145,7 +144,7 @@ public partial class Main
             && _contentPanel is not null)
         {
             var staged = _contentPanel.StageValue(
-                "prehistoire.era.base", "wander_speed_per_second", "9");
+                EraId, "wander_speed_per_second", "9");
             Log($"éditeur : valeur9 épinglée = {staged}");
             _hooks.Check(staged, "la valeur doit être épinglée dans le panneau");
         }

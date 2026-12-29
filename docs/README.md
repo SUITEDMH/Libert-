@@ -94,10 +94,15 @@ Le payload d’une capture peut porter `contentVersions`, un tableau d’entrée
 existe, sinon la version du document. Les versions sont positives et les identifiants
 ne peuvent pas être dupliqués.
 
-À la reprise, `SessionResume` refuse un désaccord entre les versions enregistrées et
-le catalogue courant avec `composition.content_version_mismatch`. Une capture legacy
-sans `contentVersions` reste lisible pour ne pas casser les sauvegardes existantes ;
-l’hôte le signale dans le journal comme une sauvegarde legacy. Les graines aléatoires
+À la reprise, `SessionResume` refuse les versions modifiées ou les identifiants
+inconnus avec `composition.content_version_mismatch`. Une ancienne liste strictement
+incluse dans le catalogue courant est une extension additive : la capture reste
+reprenable et ses versions sont complétées avant la prochaine écriture. Les
+sauvegardes modernes de l’hôte portent aussi l’ère dans le champ `UniverseContext` :
+`composition.universe_context_mismatch` refuse une reprise dans une autre ère.
+Une capture legacy sans ces champs reste lisible en préhistoire ; la néolithique
+refuse une capture sans contexte, car son origine ne peut pas être identifiée.
+L’hôte le signale dans le journal comme une sauvegarde legacy. Les graines aléatoires
 et les versions de contrats des systèmes restent portées séparément par le payload.
 
 La lisibilité legacy ne dispense pas de la restauration complète. Pour ce type de

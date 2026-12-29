@@ -268,7 +268,7 @@ public sealed class ContentCatalogTests
         var outfit = catalog.Get(ContentId.Parse("prehistoire.appearance.outfit"));
         Assert.True(outfit.IsSuccess);
         Assert.Equal(4, outfit.Value.References.Length);
-        Assert.Equal(17, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
+        Assert.Equal(18, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
 
         // The era declares its systems in document order: the host builds
         // its registration list from exactly this sequence.
@@ -284,15 +284,15 @@ public sealed class ContentCatalogTests
             systems);
         Assert.Equal(1, catalog.Version);
         Assert.NotNull(catalog.WorldContent);
-        Assert.Equal(7, catalog.WorldContent.Zones.Length);
-        Assert.Single(catalog.WorldContent.Regions);
+        Assert.Equal(8, catalog.WorldContent.Zones.Length);
+        Assert.Equal(2, catalog.WorldContent.Regions.Length);
 
         // The jobs and resources of the base economy travel with the era.
         var jobs = catalog.OfCategory(ContentCategory.Job).ToArray();
         Assert.Equal(2, jobs.Length);
         Assert.Equal("cueilleur",
             jobs[0].Parameter("label").Value.AsText("label").Value);
-        Assert.Equal(3, catalog.OfCategory(ContentCategory.Item).Length);
+        Assert.Equal(4, catalog.OfCategory(ContentCategory.Item).Length);
     }
 
     /// <summary>Walks up from the test bin directory to the repository

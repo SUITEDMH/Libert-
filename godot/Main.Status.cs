@@ -174,7 +174,7 @@ public partial class Main
 
         // What the hand finds first is what the key does: the ground before the stone.
         if (NearestNode() is not null)
-            return "E : récolter des fruits";
+            return "E : récolter";
 
         if (_stone == default)
             return null;

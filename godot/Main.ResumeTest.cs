@@ -2,6 +2,7 @@ using Godot;
 using Libert.AI;
 using Libert.Characters;
 using Libert.Composition;
+using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Snapshots;
@@ -84,6 +85,7 @@ public partial class Main
 
         var written = await new SqliteSessionCaptureWriter(
             testStore, gameVersion: "resume-test",
+            universeContext: EraId,
             contentVersions: _catalog?.DefinitionVersions)
             .WriteAsync(captured.Value, CancellationToken.None);
         if (written.IsFailure)
@@ -92,7 +94,10 @@ public partial class Main
             return;
         }
 
-        var decision = await SessionResume.DecideAsync(testStore);
+        var decision = await SessionResume.DecideAsync(
+            testStore, _catalog?.DefinitionVersions,
+            expectedUniverseContext: EraId,
+            allowLegacyUniverseContext: _eraName == ContentEraCatalog.DefaultName);
         if (decision.Outcome != ResumeOutcome.Resumable || decision.Capture is null)
         {
             Fail($"reprise de la sauvegarde de test refusée : "
@@ -178,11 +183,11 @@ public partial class Main
             }
         }
 
-        var camp = Zones.Named(restoredWorld, "camp");
-        if (camp.IsFailure)
-            problems.Add($"camp introuvable ({camp.Error?.Code})");
+        var camp = FindCampZone(restoredWorld);
+        if (camp == default)
+            problems.Add("camp introuvable après restauration");
         else
-            problems.AddRange(CompareWorldState(sourceWorld, restoredWorld, camp.Value));
+            problems.AddRange(CompareWorldState(sourceWorld, restoredWorld, camp));
 
         if (restoredSession.Clock.CurrentInstant.Ticks != capture.Instant.Ticks)
             problems.Add($"instant restauré {restoredSession.Clock.CurrentInstant.Ticks}"

@@ -2,6 +2,7 @@ using Godot;
 using Libert.AI;
 using Libert.Characters;
 using Libert.Core.Entities;
+using Libert.Core.Identity;
 using Libert.Economy;
 using Libert.World;
 
@@ -44,13 +45,12 @@ public partial class Main
                 + " commencer une partie neuve.");
         _habitant = player.Value;
 
-        var camp = Zones.Named(store, "camp");
-        if (camp.IsFailure)
+        var camp = FindCampZone(store);
+        if (camp == default)
             throw new InvalidOperationException(
-                $"Reprise impossible : le camp n'est pas dans la sauvegarde"
-                + $" ({camp.Error?.Code}). Relancez avec --new-game pour commencer"
-                + " une partie neuve.");
-        _campZone = camp.Value;
+                "Reprise impossible : le camp n'est pas dans la sauvegarde. "
+                + "Relancez avec --new-game pour commencer une partie neuve.");
+        _campZone = camp;
         var bounds = store.Get<Zone>(_campZone);
         if (bounds.IsFailure)
             throw new InvalidOperationException(
@@ -71,6 +71,22 @@ public partial class Main
         DrawRestoredBushes(store);
 
         Log($"reprise : {_npcs.Count} PNJ et la pierre retrouvés dans le store restauré");
+    }
+
+    private EntityId FindCampZone(EntityStore store)
+    {
+        var definition = ContentId.Parse(CampZoneId);
+        foreach (var id in store.With<Zone>())
+        {
+            var info = store.GetEntity(id);
+            if (info.IsSuccess && info.Value.DefinitionId == definition)
+                return id;
+        }
+
+        // Saves written before definition stamps still carry the stable display
+        // name. They remain readable; new saves use the definition above.
+        var legacy = Zones.Named(store, "camp");
+        return legacy.IsSuccess ? legacy.Value : default;
     }
 
     private void DrawRestoredNpcs(EntityStore store)

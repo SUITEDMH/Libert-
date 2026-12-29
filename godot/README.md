@@ -22,6 +22,29 @@ Le contour bleu visible sur la carte est la couleur que l'hôte donne à toute z
 
 Dans la salle 3D, seuls les PNJ dont la position relève du camp y sont projetés : les errants de la plaine restent invisibles plutôt que d'apparaître en boîtes vertes derrière les murs. Le cube du joueur, lui, est borné aux limites du camp par `RoomView`.
 
+## Éres et gisements du monde
+
+La préhistoire est le document par défaut. Pour choisir explicitement une autre
+ère autonome :
+
+```bash
+godot --headless --path godot -- --era prehistoire --no-saves
+godot --headless --path godot -- --era neolithique --new-game --no-saves
+```
+
+`godot/content/prehistoire.json` contient la forêt, sa région, trois gisements
+de fruits et un gisement de silex. `godot/content/neolithique.json` déclare ses propres entrées et deux
+gisements de silex. Le bloc `world.resources` porte pour chaque gisement un
+identifiant stable, un item, une région, une position canonique, une quantité
+initiale et une capacité ; les valeurs manquantes ou invalides sont refusées.
+Les nœuds sont materialisés avec leurs définitions, puis récoltés par la touche
+`E` comme les fruits. Une ère inconnue arrête le démarrage avec un code non nul.
+
+Les sauvegardes modernes portent l'identifiant de l'ère dans
+`UniverseContext` ; une reprise demandée dans une autre ère est refusée. Une
+ancienne sauvegarde sans contexte reste lisible en préhistoire, mais est refusée
+pour la néolithique plutôt que de supposer son contenu.
+
 ## Habillage 2D par les sprites CHAR-001
 
 L'habitant est dessiné par empilement de couches, une par couche composée par l'atelier (corps, yeux, ocre, pagne, haut, collier, barbe, cheveux), chacune teintée par la couleur que le moteur enregistre dans `appearance.*`. L'apparence par défaut vient de `content/appearance-default.json`, passée par le pont `WorkshopAppearance` : le host ne code aucune règle de composition et n'écrit aucune couleur en dur.

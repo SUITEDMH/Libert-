@@ -83,7 +83,7 @@ public partial class Main
             return;
         _economyLastTick = tick;
 
-        var fruit = ContentId.Parse("prehistoire.item.fruit");
+        var fruit = ContentId.Parse(FruitEntryId);
         switch (tick)
         {
             case 1:
@@ -91,7 +91,7 @@ public partial class Main
                 break;
             case 2:
             {
-                var job = ContentId.Parse("prehistoire.job.gatherer");
+                var job = ContentId.Parse(GathererJobId);
                 var entry = _catalog.Get(job);
                 var assigned = entry.IsSuccess
                     && entry.Value.Category == ContentCategory.Job
@@ -226,14 +226,23 @@ public partial class Main
             case 7:
             {
                 // A diagonal between two blocked cells. The water strip is too wide
-                // for that: any diagonal into it also lands in it. A single rock cell
-                // is added for the proof, then removed.
-                var plain = Zones.Named(_store!, "plaine");
-                var rock = plain.IsSuccess
+                // for that: any diagonal into it also lands in it. The forest now
+                // owns this part of the map, so both temporary rocks are explicit
+                // children of it; their overlap with the ancestor forest is legal,
+                // and their own single cells do not overlap each other.
+                var forest = Zones.Named(_store!, "forêt");
+                var rock = forest.IsSuccess
                     ? Zones.Create(_store!, "rocher_test",
-                        new ZoneBounds(59, 60, 59, 60), plain.Value,
+                        new ZoneBounds(59, 60, 59, 60), forest.Value,
                         blocksMovement: true)
                     : default(Result<EntityId>);
+                var secondRock = forest.IsSuccess
+                    ? Zones.Create(_store!, "rocher_test_second",
+                        new ZoneBounds(58, 61, 58, 61), forest.Value,
+                        blocksMovement: true)
+                    : default(Result<EntityId>);
+                _hooks.Check(rock.IsSuccess && secondRock.IsSuccess,
+                    "les deux rochers de la diagonale doivent être créés");
                 var placed = _store!.Set(_habitant,
                     new Location(new WorldPosition(58, 60)));
                 if (placed.IsSuccess)
@@ -244,7 +253,9 @@ public partial class Main
                 _hooks.Check(!corner, "la diagonale entre deux cases bloquées doit être refusée");
                 if (rock.IsSuccess)
                     _store.Remove(rock.Value);
-                Log($"collision : rocher de test retiré = {rock.IsSuccess}");
+                if (secondRock.IsSuccess)
+                    _store.Remove(secondRock.Value);
+                Log($"collision : rochers de test retirés = {rock.IsSuccess && secondRock.IsSuccess}");
                 break;
             }
             case 8:

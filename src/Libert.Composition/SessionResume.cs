@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Persistence.Snapshots;
@@ -46,17 +47,33 @@ public static class SessionResume
         SqliteSessionSnapshotStore store,
         CancellationToken cancellationToken = default)
         => DecideAsync(store, expectedContentVersions: null,
-            cancellationToken: cancellationToken);
+            expectedUniverseContext: null, cancellationToken: cancellationToken);
 
     /// <summary>
-    /// Reads the saves and, when expected versions are supplied, refuses a capture
-    /// whose declared content versions differ from the current catalog. A legacy
+    /// Reads the saves and, when expected versions are supplied, refuses changed
+    /// versions or unknown ids. An older strict subset is additive content: it is
+    /// resumable and its capture is completed with the current versions. A legacy
     /// capture without the optional field remains readable; the host can report
     /// that limitation explicitly.
+    /// </summary>
+    public static ValueTask<ResumeDecision> DecideAsync(
+        SqliteSessionSnapshotStore store,
+        IReadOnlyDictionary<ContentId, int>? expectedContentVersions,
+        CancellationToken cancellationToken = default)
+        => DecideAsync(store, expectedContentVersions,
+            expectedUniverseContext: null, cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// Also checks the snapshot's universe/era metadata when an expected context is
+    /// supplied. A null context is the legacy case and remains readable here unless
+    /// <paramref name="allowLegacyUniverseContext"/> is false, which the host uses
+    /// when it cannot safely identify the era of an unlabelled save.
     /// </summary>
     public static async ValueTask<ResumeDecision> DecideAsync(
         SqliteSessionSnapshotStore store,
         IReadOnlyDictionary<ContentId, int>? expectedContentVersions,
+        string? expectedUniverseContext,
+        bool allowLegacyUniverseContext = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -77,15 +94,55 @@ public static class SessionResume
         // its refusals: version, payload, mismatch. Asking it here means one place
         // decides what a readable save is, instead of two that could drift.
         var loader = new SqliteSessionLoader(store);
-        var capture = await loader.LoadLatestAsync(newest.SessionId, cancellationToken)
-            .ConfigureAwait(false);
+        var snapshot = await loader.LoadLatestSnapshotAsync(
+            newest.SessionId, cancellationToken).ConfigureAwait(false);
+        if (snapshot.IsFailure)
+            return Refused(snapshot.Error, newest);
+        var capture = SqliteSessionCaptureWriter.ReadCapture(snapshot.Value);
         if (capture.IsFailure)
             return Refused(capture.Error, newest);
 
         var checkedCapture = Check(capture.Value)
             ?? CheckContentVersions(capture.Value, expectedContentVersions);
+        var captureToResume = capture.Value;
+        if (checkedCapture is null && expectedContentVersions is not null
+            && capture.Value.ContentVersions is not null)
+        {
+            // An older catalog may be a strict subset of the current one. Keep
+            // every old definition/version, then stamp the complete current set
+            // on the capture so the next save does not fail its writer check.
+            captureToResume = capture.Value with
+            {
+                ContentVersions = expectedContentVersions.ToImmutableDictionary(
+                    pair => pair.Key, pair => pair.Value)
+            };
+        }
+        if (checkedCapture is null && expectedUniverseContext is not null)
+        {
+            // Capture and metadata come from the same snapshot read, so a save
+            // written between two reads cannot make the decision inconsistent.
+            var actualContext = snapshot.Value.UniverseContext;
+            if (actualContext is null && !allowLegacyUniverseContext)
+            {
+                checkedCapture = new Error(
+                    "composition.universe_context_mismatch",
+                    $"The legacy save has no universe context; '{expectedUniverseContext}' "
+                    + "cannot be identified safely. Start a new game or choose the original era.",
+                    ErrorSeverity.Error);
+            }
+            else if (actualContext is not null
+                && !string.Equals(actualContext, expectedUniverseContext,
+                    StringComparison.Ordinal))
+            {
+                checkedCapture = new Error(
+                    "composition.universe_context_mismatch",
+                    $"The save belongs to '{actualContext}', not '{expectedUniverseContext}'.",
+                    ErrorSeverity.Error);
+            }
+        }
+
         return checkedCapture is null
-            ? new ResumeDecision(ResumeOutcome.Resumable, capture.Value, newest, null)
+            ? new ResumeDecision(ResumeOutcome.Resumable, captureToResume, newest, null)
             : Refused(checkedCapture, newest);
     }
 
@@ -118,7 +175,10 @@ public static class SessionResume
         if (expected is null || capture.ContentVersions is not { } actual)
             return null;
 
-        if (actual.Count != expected.Count || actual.Any(pair =>
+        // Missing entries are additive content: the old capture remains readable
+        // and is upgraded on resume. Changed versions and unknown ids remain a
+        // hard refusal; a capture can never be resumed under a different catalog.
+        if (actual.Count > expected.Count || actual.Any(pair =>
             !expected.TryGetValue(pair.Key, out var version) || version != pair.Value))
         {
             return new Error(

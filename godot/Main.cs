@@ -58,9 +58,15 @@ public partial class Main : Control
     private const int AppearanceDocumentVersion = 1;
 
     private const string PlayerName = "habitant";
-    private const string EraId = "prehistoire.era.base";
-    private const string OutfitFeatureId = "prehistoire.appearance.outfit";
-    private const string StoneId = "prehistoire.item.stone";
+    private string _eraName = ContentEraCatalog.DefaultName;
+    private string? _requestedEra;
+    private string _contentDocumentPath = "res://content/prehistoire.json";
+    private string EraId => $"{_eraName}.era.base";
+    private string OutfitFeatureId => $"{_eraName}.appearance.outfit";
+    private string StoneId => $"{_eraName}.item.stone";
+    private string CampZoneId => $"{_eraName}.zone.camp";
+    private string FruitEntryId => $"{_eraName}.item.fruit";
+    private string GathererJobId => $"{_eraName}.job.gatherer";
     private ContentCatalog? _catalog;
     private MaterializedWorld? _worldContent;
     private ContentId _outfitFeature;
@@ -71,9 +77,6 @@ public partial class Main : Control
     private int _lifespanYears;
     private string _stoneLabel = "la pierre";
     private Color _stoneColor = new(0.55f, 0.52f, 0.48f, 1f);
-
-    /// <summary>Units a freshly grown bush carries, and how many are left.</summary>
-    private const int BushUnits = 3;
 
     private readonly List<EntityId> _bushes = [];
     private readonly Dictionary<EntityId, ColorRect> _bushVisuals = [];

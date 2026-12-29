@@ -120,18 +120,30 @@ anciens, qui n'ont pas ce bloc, restent lisibles. Le lecteur conserve les noms
 JSON `world_units_per_cell`, `blocks_movement`, `initial_simulation`, etc., et
 applique des valeurs legacy optionnelles explicites :
 
-- `scales`, `zones` et `regions` peuvent être absents du bloc ;
+- `scales`, `zones`, `regions` et `resources` peuvent être absents du bloc ;
 - une zone sans `scale`, `parent`, `blocks_movement` ou `terrain` utilise
   respectivement l'identité, l'absence de parent, `false` et `plain` ;
 - une région sans `initial_simulation` utilise l'état initial ;
+- `resources` est une liste optionnelle de gisements : chaque entrée porte un
+  `id`, un item (`item`), une région (`region`), une position canonique
+  (`position.x`/`position.y`), une `quantity` et une `capacity` optionnelle
+  (par défaut la quantité initiale). L'item doit être une entrée `item` du
+  catalogue, la position doit appartenir à la région déclarée, et les
+  quantités doivent rester positives et bornées ; la capacité ne peut pas être
+  inférieure à la quantité initiale ;
 - toute valeur présente mais invalide, tout champ inconnu, tout doublon,
   toute référence absente, tout cycle et toute incohérence géométrique sont
   refusés.
 
 Les définitions stables portent leurs identifiants et leur version dans les
 entités et dans `contentVersions`. Le document livré
-`godot/content/prehistoire.json` utilise ce bloc avec deux scales, sept zones
-et une région ; le camp utilise l'échelle `0,5` unités monde par case.
+`godot/content/prehistoire.json` utilise ce bloc avec trois scales, huit zones,
+deux régions, trois gisements de fruits et un gisement de silex ; le camp
+utilise l'échelle `0,5` unités monde par case et la forêt est une zone `forest`
+rattachée à une région enfant. Le second document `godot/content/neolithique.json` est autonome :
+il déclare l'ère `neolithique.era.base`, ses propres items et deux gisements de
+silex. Le chargeur de l'hôte sélectionne l'un de ces documents avec `--era` ;
+aucun document ne mélange les identifiants d'une autre ère.
 
 Si une nouvelle catégorie ou un changement de sémantique lisible est
 indispensable, le chantier s'arrête pour révision au lieu de prétendre rester
@@ -147,6 +159,9 @@ compatibilité sont donc :
 - les nouvelles captures écrivent `worldUnitsPerCell` dans `world.zone` et un
   composant `world.region` pour les régions ;
 - une valeur présente mais invalide est refusée plutôt que migrée silencieusement ;
+- une ancienne liste `contentVersions` strictement incluse dans le catalogue courant
+  est une extension additive : elle est complétée à la reprise, tandis qu'une version
+  modifiée ou un identifiant inconnu est refusé ;
 - un aller-retour sans perte est testé pour les nouvelles captures, et la
   restauration d'une région réutilise les identifiants des zones sans les
   recréer.
