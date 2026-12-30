@@ -214,6 +214,28 @@ Le hook Godot headless du même lot donne, avec/sans LOD, **6,903/6,905 ms en 2D
 et **6,902/6,914 ms en 3D**. C'est un instantané headless Linux, pas une preuve de
 gain GPU ni un seuil de rendu.
 
+### Chargement initial et allocations — instantanés du 2026-12-30
+
+`StreamingCalibrationBenchmarks` est appelé en fin de benchmark pour ne pas perturber
+les autres séries. Les valeurs sont les fourchettes de deux passes Linux Release
+isolées : 10 itérations et 2 warmups pour `N=100` et `N=1 000`, 5 itérations et
+2 warmups pour `N=10 000`. La projection initiale part du store complet ; chaque
+échantillon utilise un monde neuf. Les allocations de transition sont mesurées sur
+un monde déjà projeté, après deux warmups. Le setup et les warmups ne sont pas
+chronométrés.
+
+| Entités par région | Projection initiale (µs/op) | Allocations initiales (Kio/op) | Allocations transition (Kio/op) |
+|---:|---:|---:|---:|
+| 100 | 476,10–498,60 | 273,89–273,98 | 476,03–476,12 |
+| 1 000 | 2 599,70–2 677,40 | 2 934,15–2 934,24 | 4 548,49–4 548,59 |
+| 10 000 | 84 809,00–84 877,10 | 25 847,33–25 847,40 | 41 653,76–41 657,41 |
+
+Les allocations sont les octets managés alloués sur le thread appelant pendant
+`Update`, convertis en Kio (1 024 octets), pas la mémoire résidente du processus.
+Les temps peuvent varier entre passes, notamment à `N=10 000` ; les passes
+précédentes ont montré une variabilité plus large. Ces instantanés ne sont ni des
+assertions de tests ni des seuils de chargement ou de mémoire.
+
 ### Ordonnanceur — un tick complet
 
 | Systèmes | Coût par `Execute` |

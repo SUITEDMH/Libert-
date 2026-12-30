@@ -36,6 +36,7 @@ internal static class Program
         ZonesBenchmarks.Run();
         LocomotionBenchmarks.Run();
         ViewBenchmarks.Run();
+        StreamingCalibrationBenchmarks.Run();
     }
 
     /// <summary>

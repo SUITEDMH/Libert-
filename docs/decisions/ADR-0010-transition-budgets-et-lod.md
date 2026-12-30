@@ -46,8 +46,9 @@ constituent pas un budget par système.
    `max(1, _presentationRadiusCells / 2)` ; c'est une convention visuelle
    provisoire, pas un seuil CPU universel.
 6. **Les mesures restent hors des tests.** Aucun test n'assert une durée. Les
-   benchmarks .NET mesurent les transitions et la règle de vue ; le hook Godot
-   `--view-benchmark` mesure les frames avec et sans LOD.
+   benchmarks .NET mesurent les transitions, la projection initiale, les allocations
+   managées et la règle de vue ; le hook Godot `--view-benchmark` mesure les frames
+   avec et sans LOD.
 
 ## Commandes de mesure
 
@@ -78,6 +79,11 @@ atomique entre deux régions de `N` entités chacune ; le setup n'est pas chrono
 La règle pure de culling/LOD, foyer lu une fois, donne les médianes totales
 suivantes sur le même bac : 16,10 µs pour 100 entités, 166,30 µs pour 1 000 et
 1 034,40 µs pour 10 000. Ces valeurs mesurent la sélection, pas le dessin Godot.
+
+`StreamingCalibrationBenchmarks` ajoute la projection initiale depuis le store
+complet et les allocations managées de `Update`. Les fourchettes de deux passes
+isolées sont consignées dans ARCH-007 §5. Les allocations ne mesurent pas la
+mémoire résidente et ne constituent pas un seuil de chargement ou de mémoire.
 
 Passe Godot sous Xvfb avec Mesa llvmpipe (petit scénario de trois PNJ visibles) :
 
