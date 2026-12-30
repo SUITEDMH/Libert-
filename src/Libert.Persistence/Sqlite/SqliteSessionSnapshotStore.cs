@@ -77,6 +77,7 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
     private static readonly UTF8Encoding StrictUtf8 = new(
         encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+    private readonly string _databasePath;
     private readonly string _connectionString;
     private readonly int _automaticSnapshotsToKeep;
 
@@ -102,6 +103,7 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
+        _databasePath = fullPath;
         _automaticSnapshotsToKeep = automaticSnapshotsToKeep;
         _connectionString = new SqliteConnectionStringBuilder
         {
@@ -131,6 +133,19 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(snapshot);
         return RunAsync(() => Save(snapshot, cancellationToken), Result.Failure,
             "persistence.snapshot_save_failed", cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes a consistent online backup to a new database file. An existing
+    /// destination is never replaced, and a failed backup leaves no partial file.
+    /// </summary>
+    public ValueTask<Result> BackupAsync(
+        string destinationPath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        return RunAsync(() => Backup(destinationPath, cancellationToken), Result.Failure,
+            "persistence.snapshot_backup_failed", cancellationToken);
     }
 
     /// <summary>Reads one save. Succeeds with null when it does not exist.</summary>
@@ -345,6 +360,74 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         return Result.Success();
     }
 
+    private Result Backup(string destinationPath, CancellationToken cancellationToken)
+    {
+        if (!_initialized)
+            return Result.Failure(NotInitialized());
+
+        string? temporaryPath = null;
+        try
+        {
+            var fullDestination = Path.GetFullPath(destinationPath);
+            var pathComparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            if (string.Equals(fullDestination, _databasePath, pathComparison)
+                || File.Exists(fullDestination)
+                || Directory.Exists(fullDestination))
+            {
+                return Result.Failure(Failure("persistence.snapshot_backup_failed",
+                    "The backup destination must be a new file and cannot be the source database."));
+            }
+
+            var directory = Path.GetDirectoryName(fullDestination);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+            temporaryPath = Path.Combine(
+                directory ?? Directory.GetCurrentDirectory(),
+                $".{Path.GetFileName(fullDestination)}.{Guid.NewGuid():N}.tmp");
+
+            cancellationToken.ThrowIfCancellationRequested();
+            using (var source = OpenConnection())
+            using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = temporaryPath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                ForeignKeys = true,
+                Pooling = false
+            }.ToString()))
+            {
+                destination.Open();
+                Execute(destination, "PRAGMA journal_mode=DELETE;");
+                source.BackupDatabase(destination);
+                // Close the destination in rollback mode so the temporary file is
+                // a standalone database, not a main file depending on a WAL sidecar.
+                Execute(destination, "PRAGMA journal_mode=DELETE;");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, fullDestination);
+            return Result.Success();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is SqliteException or IOException or UnauthorizedAccessException
+                or ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            return Result.Failure(Error.FromException(
+                "persistence.snapshot_backup_failed",
+                "The snapshot backup failed", ErrorSeverity.Error, exception));
+        }
+        finally
+        {
+            if (temporaryPath is not null)
+                TryDeleteBackupFiles(temporaryPath);
+        }
+    }
+
     private Result<SessionSnapshot?> Load(
         string condition,
         params (string Name, object Value)[] parameters)
@@ -509,6 +592,26 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         catch (Exception exception) when (exception is JsonException or EncoderFallbackException)
         {
             return $"The snapshot payload is not valid JSON: {exception.Message}";
+        }
+    }
+
+    private static void TryDeleteBackupFiles(string path)
+    {
+        foreach (var candidate in new[] { path, path + "-wal", path + "-shm", path + "-journal" })
+        {
+            try
+            {
+                if (File.Exists(candidate))
+                    File.Delete(candidate);
+            }
+            catch (IOException)
+            {
+                // Preserve the original backup result; a later cleanup can remove
+                // a temporary file that the operating system still has open.
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 

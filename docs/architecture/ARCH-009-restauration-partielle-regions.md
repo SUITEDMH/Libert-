@@ -126,7 +126,7 @@ une insertion partielle. `WorldContentRegionLoaderTests` couvre la création de 
 régions dans un store qui contient déjà une entité localisée sans rapport, et le refus
 sans mutation du store réel. Sous Godot, `--resume-test` et `--carried-resume-test`
 prouvent le branchement hôte ; la campagne Linux est verte avec **10/10 hooks**, dont
-la longue course et l'activité. La suite complète compte **1 377 tests verts en Release
+la longue course et l'activité. La suite complète compte **1 381 tests verts en Release
 et en Debug** sur cette passe. Le mode `--dynamic-world` est également couvert par la
 reprise Godot et par les tests `DynamicRegionStreamerTests`.
 

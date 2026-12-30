@@ -14,7 +14,7 @@ Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas v
 | `Libert.World` | 2 200 lignes, 28 fichiers | Positions, échelles exactes, zones, régions, collisions et codecs. |
 | `Libert.Economy` | 559 lignes, 8 fichiers | Stocks, échanges, gisements et repousse. |
 | `Libert.Content` | 2 519 lignes, 17 fichiers | Documents versionnés, catalogue, validation, métadonnées, éditeur et vocabulaire. |
-| `Libert.Persistence` | 754 lignes, 5 fichiers | SQLite v4, migrations, snapshots, slots et rétention. |
+| `Libert.Persistence` | 857 lignes, 5 fichiers | SQLite v4, migrations, snapshots, slots et rétention. |
 | `Libert.Composition` | 2 869 lignes, 11 fichiers | Codecs, payload, écritures/lectures SQLite, reprise par slot, création transactionnelle, restauration partielle et streaming dynamique. |
 | `godot/` (hôte) | 7 911 lignes, 30 fichiers | Scène, HUD, vues 2D/3D, éditeur, sauvegardes, reprise, streaming et hooks. |
 
@@ -24,14 +24,14 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 377 tests réussis en Debug et 1 377 en Release**, 0 échec :
+**1 381 tests réussis en Debug et 1 381 en Release**, 0 échec :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 82 |
 | `Libert.Simulation.Tests` | 272 |
 | `Libert.Characters.Tests` | 193 |
-| `Libert.Persistence.Tests` | 86 |
+| `Libert.Persistence.Tests` | 90 |
 | `Libert.Content.Tests` | 219 |
 | `Libert.World.Tests` | 132 |
 | `Libert.Economy.Tests` | 43 |
@@ -39,7 +39,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.Composition.Tests` | 145 |
 | `Libert.Robustness.Tests` | 143 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 377** |
+| **Total** | **1 381** |
 
 ### Godot et hooks
 
@@ -63,6 +63,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Le parseur de capture refuse désormais les champs d'enveloppe JSON inconnus à la racine, sur une entité et sur un composant, avec trois cas de non-régression et aucune écriture partielle.
 - La lecture SQLite vérifie les classes de stockage avec `typeof(...)` : huit lignes altérées sont refusées dans une `Result`, sans conversion implicite ; `UniverseContext NULL` et les migrations legacy restent valides.
 - Les listes de snapshots refusent un `SessionId` vide avec `persistence.invalid_session_id`, comme les autres lectures par session ; `null` continue de désigner toutes les sessions.
+- `BackupAsync` produit une copie SQLite en ligne réouvrable et indépendante, refuse une destination existante ou la base source, et ne laisse pas de destination partielle en cas d’échec.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues sont comparées à celles de la liste pour refuser toute mutation entre les deux.
 
 ## 3. Ce qui n'est pas prouvé

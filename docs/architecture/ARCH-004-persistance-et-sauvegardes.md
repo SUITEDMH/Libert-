@@ -142,6 +142,7 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 
 - `InitializeAsync` : ouvre la base, applique les migrations.
 - `SaveAsync` : valide version et contenu (objet JSON), insère dans une transaction ; identifiant déjà utilisé → refus.
+- `BackupAsync(destinationPath)` : copie en ligne SQLite vers un nouveau fichier, sans écraser une destination existante. Le fichier temporaire est écrit dans le dossier de destination puis déplacé atomique ; un échec ou une annulation ne laisse pas de destination partielle.
 - `LoadAsync` : succès avec valeur nulle si absent ; erreur explicite si format inconnu ou contenu invalide. La surcharge `LoadAsync(snapshotId, slotId)` filtre `SnapshotId` et `SlotId` dans la même requête SQL.
 - `LoadLatestAsync(sessionId)` et `ListAsync(sessionId)` conservent leurs signatures legacy et lisent le slot `default`. Les surcharges avec `SaveSlotId` filtrent explicitement la session et le slot ; `ListAsync(slotId)` décrit toutes les sessions d'un slot.
 - `SessionResume.DecideAsync(store, slotId, ...)` filtre la liste par slot puis relit le `SnapshotId` exact avec le filtre `SnapshotId + SlotId` dans la même requête. Si la ligne change de slot entre ces deux lectures, le rechargement ne trouve rien et la reprise est refusée : elle ne peut pas basculer dans un autre slot. Les métadonnées de session, type, version, instant, horodatage et slot sont également comparées avant de proposer la capture. Les appels legacy de reprise restent sur `default` ; un slot vide donne `Fresh`, jamais une sauvegarde d'un autre slot.
@@ -156,11 +157,11 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 - Mode WAL, attente maximale de 5 secondes si un autre programme verrouille.
 - Échec d'un writer testé : la transaction existante est **préservée** (le témoin écrit avant échec survit, celui d'après est annulé).
 - Le contrôle d'intégrité SQLite au démarrage et la récupération après corruption restent à prototyper.
-- Les sauvegardes physiques du fichier devront utiliser l'API backup SQLite ou une fermeture sûre ; copier `session.db` pendant une écriture, ou après un arrêt brutal sans `-wal`, n'est pas garanti.
+- Les sauvegardes physiques utilisent `BackupAsync` : copie en ligne SQLite vers un nouveau fichier, sans écraser une destination existante. Copier directement `session.db` pendant une écriture, ou après un arrêt brutal sans `-wal`, reste déconseillé.
 
 ## 7. Tests (exigés, existants)
 
-La suite complète de cette passe compte **1 377 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
+La suite complète de cette passe compte **1 381 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
 
 - migrations idempotentes, répétées, migration des bases versions 1, 2 et 3, migration v3 → v4 vers `default` sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
 - métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
@@ -169,6 +170,7 @@ La suite complète de cette passe compte **1 377 tests verts en Debug et en Rele
 - rétention : limite des automatiques par session et slot, manuelles/décisives/checkpoints jamais supprimées, remplacement des plus anciennes sans effacer un autre slot ;
 - slots : round-trip du `SlotId`, lectures/latest/list par slot, APIs legacy sur `default`, reprise isolée et slot vide sans fallback ; lecture par `(SnapshotId, SlotId)` qui refuse un identifiant connu dans un autre slot ;
 - listes : un `SessionId` vide est refusé avec `persistence.invalid_session_id` dans toutes les surcharges, tandis que `null` continue de lister toutes les sessions (`List_RejectsAnEmptySessionId`) ;
+- sauvegardes physiques : `BackupAsync` produit une base réouvrable et indépendante, refuse une destination existante ou la source, et retourne un refus pour un parent invalide (`BackupAsync_*` dans `SqliteSessionSnapshotStoreTests`) ;
 - accès avant initialisation ; opération après fermeture (`persistence.store_closed`) ; annulation sans écriture ;
 - sauvegardes simultanées ; fermeture pendant des sauvegardes ; base verrouillée par un autre programme ;
 - fixtures WAL + clés étrangères ; écriture qui échoue sans corrompre l'existant ;
@@ -244,7 +246,7 @@ création du monde sont sautées, et la vue est reconstruite à partir du store 
 2. ✅ Migrations transactionnelles et idempotentes ; base plus récente refusée.
 3. ✅ Une sauvegarde est écrite entièrement ou pas du tout, et n'en remplace aucune autre.
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
-5. ✅ Gate Release + Debug verte (**1 377 tests** sur cette passe) — à relancer sur Windows au moment de la validation.
+5. ✅ Gate Release + Debug verte (**1 381 tests** sur cette passe) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
 7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).

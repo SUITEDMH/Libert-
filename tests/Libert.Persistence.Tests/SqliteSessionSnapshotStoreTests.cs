@@ -333,6 +333,8 @@ public sealed class SqliteSessionSnapshotStoreTests
         Assert.Equal("persistence.not_initialized", (await store.LoadAsync(SnapshotId.New())).Error?.Code);
         Assert.Equal("persistence.not_initialized", (await store.LoadLatestAsync(SessionId.New())).Error?.Code);
         Assert.Equal("persistence.not_initialized", (await store.ListAsync()).Error?.Code);
+        Assert.Equal("persistence.not_initialized",
+            (await store.BackupAsync(database.Path + ".backup")).Error?.Code);
     }
 
     [Fact]
@@ -401,6 +403,75 @@ public sealed class SqliteSessionSnapshotStoreTests
         Assert.Contains((await store.ListAsync(session)).Value,
             info => info.Kind == SnapshotKind.Checkpoint && info.Id == checkpoint.Id);
         Assert.Equal(2, (await store.ListAsync(session)).Value.Count);
+    }
+
+    [Fact]
+    public async Task BackupAsync_CreatesAnIndependentConsistentDatabase()
+    {
+        await using var sourceDatabase = new TestDatabase();
+        await using var store = await sourceDatabase.OpenStoreAsync();
+        var snapshot = CreateSnapshot();
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+
+        await using var backupDatabase = new TestDatabase();
+        var backup = await store.BackupAsync(backupDatabase.Path);
+
+        Assert.True(backup.IsSuccess, backup.Error?.Message);
+        Assert.Equal([backupDatabase.Path], Directory.GetFiles(backupDatabase.Folder));
+
+        await using var reopened = await backupDatabase.OpenStoreAsync();
+        Assert.Equal(snapshot, (await reopened.LoadAsync(snapshot.Id)).Value);
+
+        var later = CreateSnapshot();
+        Assert.True((await store.SaveAsync(later)).IsSuccess);
+        Assert.Null((await reopened.LoadAsync(later.Id)).Value);
+    }
+
+    [Fact]
+    public async Task BackupAsync_RefusesAnExistingDestinationWithoutChangingIt()
+    {
+        await using var sourceDatabase = new TestDatabase();
+        await using var store = await sourceDatabase.OpenStoreAsync();
+        Assert.True((await store.SaveAsync(CreateSnapshot())).IsSuccess);
+
+        await using var destination = new TestDatabase();
+        Directory.CreateDirectory(destination.Folder);
+        await File.WriteAllTextAsync(destination.Path, "keep");
+
+        var result = await store.BackupAsync(destination.Path);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("persistence.snapshot_backup_failed", result.Error?.Code);
+        Assert.Equal("keep", await File.ReadAllTextAsync(destination.Path));
+        Assert.Equal([destination.Path], Directory.GetFiles(destination.Folder));
+    }
+
+    [Fact]
+    public async Task BackupAsync_RefusesTheSourceDatabase()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var snapshot = CreateSnapshot();
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+
+        var result = await store.BackupAsync(database.Path);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("persistence.snapshot_backup_failed", result.Error?.Code);
+        Assert.Equal(snapshot, (await store.LoadAsync(snapshot.Id)).Value);
+    }
+
+    [Fact]
+    public async Task BackupAsync_WithAnInvalidDestinationParent_ReturnsAFailure()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var invalidDestination = Path.Combine(database.Path, "backup.db");
+
+        var result = await store.BackupAsync(invalidDestination);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("persistence.snapshot_backup_failed", result.Error?.Code);
     }
 
     [Fact]
