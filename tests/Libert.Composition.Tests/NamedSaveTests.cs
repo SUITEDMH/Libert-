@@ -80,6 +80,24 @@ public sealed class NamedSaveTests
         Assert.Null(saves.Single(save => save.Kind == SnapshotKind.Automatic).Name);
     }
 
+    [Fact]
+    public async Task Rename_DoesNotChangeTheExactResumeDecision()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var coordinator = NewCoordinator(store);
+        Assert.True((await coordinator.InitializeAsync()).IsSuccess);
+        Assert.True((await coordinator.SaveNamedAsync(SnapshotKind.Manual, "initiale")).IsSuccess);
+        var before = Assert.Single((await store.ListAsync(coordinator.Id)).Value);
+
+        Assert.True((await store.RenameAsync(before.Id, before.SlotId, "renommée")).IsSuccess);
+
+        var decision = await SessionResume.DecideAsync(store, SaveSlotId.Default);
+        Assert.Equal(ResumeOutcome.Resumable, decision.Outcome);
+        Assert.Equal(before.Id, decision.Source?.Id);
+        Assert.Equal("renommée", decision.Source?.Name?.Value);
+    }
+
     private static SessionCoordinator NewCoordinator(SqliteSessionSnapshotStore store)
         => new(
             SessionId.New(),
