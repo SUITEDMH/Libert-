@@ -2,7 +2,7 @@
 
 **Version :** 1.0
 
-**Statut :** Proposé — contrats minimaux implémentés et testés, validation du porteur et branchement runtime ouverts
+**Statut :** Accepté — contrats minimaux validés par le porteur le 2026-12-30 ; branchement runtime et effets différés restent ouverts
 
 **Date :** 2026-12-30
 
@@ -18,7 +18,7 @@ Le hook d'activité existant démontre un parcours spécifique (entrer, agir, qu
 
 Le choix de cette passe est **ADR + contrats minimaux**. Il ne valide ni une activité jouable, ni un format de contenu, ni un exécuteur runtime.
 
-## Décisions proposées
+## Décisions acceptées
 
 ### 1. `ActivityDefinition` : identité et version seulement
 
@@ -75,4 +75,4 @@ Les tests `Libert.Core.Tests/Activities/ActivityContractTests.cs` couvrent :
 4. copie des événements produits ;
 5. erreurs obligatoires pour un refus ou un échec.
 
-La validation du porteur portera sur ces signatures et leurs limites. La compilation et les tests sans Godot constituent la première gate ; une activité pilotée par les documents ne pourra commencer qu'après une validation séparée.
+Le porteur a validé ces signatures et leurs limites le 2026-12-30. La compilation et les tests sans Godot constituent la première gate ; une activité pilotée par les documents ne pourra commencer qu'après une validation séparée de l'exécuteur.

@@ -86,7 +86,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | Identité du joueur | **Corrigé** : marqueur persistant et identifiant stable ; fallback legacy strict et migration explicitement testée. |
 | Camp | Retrouvé par `DefinitionId`, avec fallback legacy par nom ; une zone absente ou ambiguë reste un refus de démarrage. |
 | Sauvegarde | SQLite v4, slots et checkpoint sont implémentés avec migration `default`, rétention isolée et reprise par slot ; les APIs legacy restent sur `default`. L’hôte passe explicitement `SaveSlotId.Default` au writer, à la liste et à la reprise. La sélection UI, l’historique nommé et le workflow Godot du checkpoint restent ouverts. |
-| Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Proposé`. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté. |
+| Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Accepté` après validation du porteur. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté sans validation distincte. |
 | Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. Les budgets atomiques optionnels et le LOD de présentation sont implémentés avec mesures ; la calibration des seuils hard et la politique de simulation lointaine restent à décider. |
 | Capture/restauration | La capture complète et la restauration partielle par région sont testées. L’API de projection en lecture seule des `ResourceNode` est livrée dans ARCH-010 ; la calibration des budgets de transition et la politique de simulation lointaine restent des chantiers distincts. Le chargement asynchrone des scènes Godot n’est pas décidé. |
 | Fichiers longs | Plusieurs fichiers restent au-dessus de 300 lignes ; leur réduction est une dette de lisibilité, pas un blocage fonctionnel démontré. |
@@ -94,7 +94,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ## 5. Ordre des prochains chantiers, sans nouveau contenu
 
-1. **Faire valider les contrats minimaux** : ADR-0009 pour les activités, puis la sélection UI/historique des slots et le workflow Godot du checkpoint. Les APIs et la migration v4 existent, mais leur validation de porteur reste ouverte.
+1. **Finaliser les validations de porteur restantes** : ADR-0009 est `Accepté` pour les contrats minimaux. La sélection UI/historique des slots et le workflow Godot du checkpoint restent à valider ou attribuer ; les APIs et la migration v4 existent.
 2. **N'ajouter un exécuteur d'activités ou un workflow Godot qu'après validation**, avec tests ciblés puis suite Debug/Release et builds Godot. Aucun contenu JSON n'est ajouté dans cette passe.
 3. **Conserver le streaming en opt-in `--dynamic-world`** et mesurer transitions, mémoire, temps de chargement et politique de gel/simulation avant toute activation par défaut.
 4. **Valider Windows et autoriser séparément la CI** lorsque le porteur le demande.
