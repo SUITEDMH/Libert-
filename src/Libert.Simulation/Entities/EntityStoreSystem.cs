@@ -154,66 +154,103 @@ public sealed class EntityStoreSystem
         ArgumentNullException.ThrowIfNull(capture);
         ArgumentNullException.ThrowIfNull(entityIds);
 
-        var byId = new Dictionary<EntityId, CapturedEntityState>();
-        foreach (var entity in capture.Entities)
-        {
-            if (!byId.TryAdd(entity.Info.Id, entity))
-            {
-                return Failure<string>("entity.capture_duplicate_id",
-                    $"Entity '{entity.Info.Id}' appears twice in the capture.");
-            }
-        }
-
-        var selectedIds = new HashSet<EntityId>();
-        foreach (var id in entityIds)
-        {
-            if (id.IsEmpty)
-            {
-                return Failure<string>("entity.capture_invalid_selection",
-                    "A selected entity cannot have an empty id.");
-            }
-            if (!selectedIds.Add(id))
-                continue;
-            if (!byId.ContainsKey(id))
-            {
-                return Failure<string>("entity.capture_missing_entity",
-                    $"Entity '{id}' is missing from the capture.");
-            }
-        }
-
-        var entities = ImmutableArray.CreateBuilder<RawEntityCapture>();
-        foreach (var entity in capture.Entities)
-        {
-            if (!selectedIds.Contains(entity.Info.Id))
-                continue;
-
-            var components = ImmutableArray.CreateBuilder<RawComponentCapture>();
-            foreach (var component in entity.Components)
-            {
-                if (!_codecs.TryGet(component.Codec.ComponentType, out var codec)
-                    || codec.Key != component.Codec.Key)
-                {
-                    return Failure<string>("entity.capture_unknown_component",
-                        $"No compatible codec is registered for component '{component.Codec.Key}'.");
-                }
-                components.Add(new RawComponentCapture(
-                    component.Codec.ComponentType, component.Value));
-            }
-
-            entities.Add(new RawEntityCapture(
-                entity.Info.Id.Value, entity.Info.DefinitionId,
-                entity.Info.DefinitionVersion, components.ToImmutable()));
-        }
-
         try
         {
+            if (capture.Entities is null)
+            {
+                return Failure<string>("entity.capture_invalid_state",
+                    "The decoded capture has no entity list.");
+            }
+
+            var byId = new Dictionary<EntityId, CapturedEntityState>();
+            foreach (var entity in capture.Entities)
+            {
+                if (entity is null || entity.Info.Id.IsEmpty || entity.Components is null
+                    || entity.Info.DefinitionVersion < 0
+                    || (entity.Info.DefinitionId is null && entity.Info.DefinitionVersion != 0)
+                    || (entity.Info.DefinitionId is { } definition
+                        && !ContentId.TryParse(definition.Value, out _)))
+                {
+                    return Failure<string>("entity.capture_invalid_state",
+                        "The decoded capture contains invalid entity metadata.");
+                }
+                if (!byId.TryAdd(entity.Info.Id, entity))
+                {
+                    return Failure<string>("entity.capture_duplicate_id",
+                        $"Entity '{entity.Info.Id}' appears twice in the capture.");
+                }
+
+                var componentTypes = new HashSet<Type>();
+                var componentKeys = new HashSet<ContentId>();
+                foreach (var component in entity.Components)
+                {
+                    if (component is null || component.Codec is null
+                        || component.Codec.ComponentType is null
+                        || !typeof(IEntityComponent).IsAssignableFrom(component.Codec.ComponentType)
+                        || !ContentId.TryParse(component.Codec.Key.Value, out _)
+                        || component.Value is null
+                        || !component.Codec.ComponentType.IsInstanceOfType(component.Value))
+                    {
+                        return Failure<string>("entity.capture_invalid_state",
+                            $"Entity '{entity.Info.Id}' contains an invalid component.");
+                    }
+                    if (!componentTypes.Add(component.Codec.ComponentType)
+                        || !componentKeys.Add(component.Codec.Key))
+                    {
+                        return Failure<string>("entity.capture_duplicate_component",
+                            $"Entity '{entity.Info.Id}' contains a duplicate component.");
+                    }
+                }
+            }
+
+            var selectedIds = new HashSet<EntityId>();
+            foreach (var id in entityIds)
+            {
+                if (id.IsEmpty)
+                {
+                    return Failure<string>("entity.capture_invalid_selection",
+                        "A selected entity cannot have an empty id.");
+                }
+                if (!selectedIds.Add(id))
+                    continue;
+                if (!byId.ContainsKey(id))
+                {
+                    return Failure<string>("entity.capture_missing_entity",
+                        $"Entity '{id}' is missing from the capture.");
+                }
+            }
+
+            var entities = ImmutableArray.CreateBuilder<RawEntityCapture>();
+            foreach (var entity in capture.Entities)
+            {
+                if (!selectedIds.Contains(entity.Info.Id))
+                    continue;
+
+                var components = ImmutableArray.CreateBuilder<RawComponentCapture>();
+                foreach (var component in entity.Components)
+                {
+                    if (!_codecs.TryGet(component.Codec.ComponentType, out var codec)
+                        || codec.Key != component.Codec.Key)
+                    {
+                        return Failure<string>("entity.capture_unknown_component",
+                            $"No compatible codec is registered for component '{component.Codec.Key}'.");
+                    }
+                    components.Add(new RawComponentCapture(
+                        component.Codec.ComponentType, component.Value));
+                }
+
+                entities.Add(new RawEntityCapture(
+                    entity.Info.Id.Value, entity.Info.DefinitionId,
+                    entity.Info.DefinitionVersion, components.ToImmutable()));
+            }
+
             return Result<string>.Success(
                 EncodeState(new EntityStoreRawCapture(entities.ToImmutable())));
         }
-        catch (Exception exception) when (
-            exception is InvalidOperationException or JsonException
-                or ArgumentException or NotSupportedException)
+        catch (Exception exception)
         {
+            // Codec.Write is allowed to refuse a value by throwing. Keep that
+            // failure inside this Result boundary instead of leaking it to the caller.
             return Result<string>.Failure(Error.FromException(
                 "entity.capture_state_failed",
                 "The selected entity state could not be encoded",

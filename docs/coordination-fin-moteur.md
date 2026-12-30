@@ -13,7 +13,7 @@ L'objectif est de **finir le moteur avec l'ensemble des chantiers encore ouverts
 
 Branche de travail : `feature/moteur-familles-jouables`. La répartition initiale part de `8437319` ; chaque nouveau lot part du HEAD poussé le plus récent.
 
-Le socle déjà livré ne doit pas être refait : SQLite v4, migration vers `default`, rétention par slot, reprise isolée par `SnapshotId + SlotId`, comparaison des métadonnées de reprise, durcissement de la capture et des types SQLite, sauvegarde physique `BackupAsync`, contrôle d’intégrité SQLite, capture active par projection, ainsi que le socle de streaming dynamique. La référence locale au 2026-12-30 est de **1 384 tests en Debug et en Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10** et reprises **2 vérifications chacune**. Ces mesures doivent être rejouées après chaque changement de code ; elles ne valent pas validation Windows ou CI distante.
+Le socle déjà livré ne doit pas être refait : SQLite v4, migration vers `default`, rétention par slot, reprise isolée par `SnapshotId + SlotId`, comparaison des métadonnées de reprise, durcissement de la capture et des types SQLite, sauvegarde physique `BackupAsync`, contrôle d’intégrité SQLite, capture active par projection et validation adverse des captures sélectionnées, ainsi que le socle de streaming dynamique. La référence locale au 2026-12-30 est de **1 389 tests en Debug et en Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10** et reprises **2 vérifications chacune**. Ces mesures doivent être rejouées après chaque changement de code ; elles ne valent pas validation Windows ou CI distante.
 
 ## 2. Responsabilités
 

@@ -47,7 +47,7 @@ Une surcharge accepte également un `CapturedEntityStoreState` déjà décodé. 
 `Libert.Simulation.Entities`. Ils ne changent pas le payload SQLite ni les noms JSON des
 composants : une capture existante peut être utilisée directement.
 
-`EncodeSelectedState` valide la sélection et conserve l’ordre de capture. `CaptureActiveState` applique le planificateur du streamer au focus courant et produit ce fragment sans appeler `Update`. Ce fragment n’est pas une sauvegarde de session complète : `CaptureState` continue de capturer l’archive complète, y compris les entités gelées.
+`EncodeSelectedState` valide la sélection et conserve l’ordre de capture. `CaptureActiveState` applique le planificateur du streamer au focus courant et produit ce fragment sans appeler `Update`. Ce fragment n’est pas une sauvegarde de session complète : `CaptureState` continue de capturer l’archive complète, y compris les entités gelées. La validation refuse les identifiants vides, les doublons, les métadonnées impossibles et les composants invalides ; les erreurs de codec sont retournées dans un `Result` (`entity.capture_state_failed`).
 
 ## 3. Fermeture des dépendances
 
@@ -137,9 +137,9 @@ une insertion partielle. `WorldContentRegionLoaderTests` couvre la création de 
 régions dans un store qui contient déjà une entité localisée sans rapport, et le refus
 sans mutation du store réel. Sous Godot, `--resume-test` et `--carried-resume-test`
 prouvent le branchement hôte ; la campagne Linux est verte avec **10/10 hooks**, dont
-la longue course et l'activité. La suite complète compte **1 384 tests verts en Release
+la longue course et l'activité. La suite complète compte **1 389 tests verts en Release
 et en Debug** sur cette passe. Le mode `--dynamic-world` est également couvert par la
-reprise Godot et par les tests `DynamicRegionStreamerTests`.
+reprise Godot et par les tests `DynamicRegionStreamerTests`. `EntityCaptureSelectionAdversarialTests` attaque aussi les captures décodées malformées et les échecs de codec.
 
 **Activation manuelle :** passer `--dynamic-world` aux arguments utilisateur de Godot,
 par exemple `godot --headless --path godot -- --resume-test --dynamic-world --no-saves`.
