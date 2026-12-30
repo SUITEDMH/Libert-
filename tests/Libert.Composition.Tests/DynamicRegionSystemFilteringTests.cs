@@ -161,6 +161,106 @@ public sealed class DynamicRegionSystemFilteringTests
     }
 
     [Fact]
+    public void Projection_ResourceStatesKeepHarvestRegrowthAndArchiveConsistent()
+    {
+        var world = new WorldFixture();
+        var fruit = ContentId.Parse("prehistoire.item.fruit");
+        Assert.True(world.Store.Set(world.Near,
+            new ResourceNode(fruit, Quantity: 1, Capacity: 3)).IsSuccess);
+        Assert.True(world.Store.Set(world.Far,
+            new ResourceNode(fruit, Quantity: 1, Capacity: 3)).IsSuccess);
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var regrowth = new RegrowthSystem(world.Store);
+
+        Assert.Equal(SystemExecutionStatus.Completed,
+            regrowth.Execute(new SimulationStepContext()).Status);
+        Assert.Equal(2, world.Store.Get<ResourceNode>(world.Near).Value.Quantity);
+        Assert.False(world.Store.Contains(world.Far));
+        Assert.Equal(ResourceNodeProjectionState.Active,
+            ResourceState(streamer, world.Near));
+        Assert.Equal(ResourceNodeProjectionState.Archived,
+            ResourceState(streamer, world.Far));
+        Assert.Equal(2, streamer.ArchiveStore.Get<ResourceNode>(
+            world.Near).Value.Quantity);
+        Assert.Equal(1, streamer.ArchiveStore.Get<ResourceNode>(
+            world.Far).Value.Quantity);
+
+        // Taking the last two units removes the entity, not only its component.
+        // The next archive synchronization must not resurrect that node.
+        Assert.True(Harvesting.Take(world.Store, world.Player, world.Near, 2).IsSuccess);
+        Assert.False(world.Store.Contains(world.Near));
+        Assert.Equal(ResourceNodeProjectionState.Missing,
+            ResourceState(streamer, world.Near));
+        Assert.False(streamer.ArchiveStore.Contains(world.Near));
+        Assert.Equal(2, Stocks.Quantity(world.Store, world.Player, fruit).Value);
+
+        Assert.Equal(SystemExecutionStatus.Completed,
+            regrowth.Execute(new SimulationStepContext()).Status);
+        Assert.False(world.Store.Contains(world.Near));
+        Assert.Equal(1, streamer.ArchiveStore.Get<ResourceNode>(
+            world.Far).Value.Quantity);
+
+        // Reload the distant region: its frozen quantity is restored, while the
+        // depleted node stays absent from both stores and from later plans.
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(105, 105))).IsSuccess);
+        Assert.True(streamer.Update().IsSuccess);
+        Assert.True(world.Store.Contains(world.Far));
+        Assert.False(world.Store.Contains(world.Near));
+        Assert.False(streamer.ArchiveStore.Contains(world.Near));
+        Assert.Equal(ResourceNodeProjectionState.Missing,
+            ResourceState(streamer, world.Near));
+        Assert.Equal(ResourceNodeProjectionState.Active,
+            ResourceState(streamer, world.Far));
+        Assert.Equal(1, world.Store.Get<ResourceNode>(world.Far).Value.Quantity);
+
+        Assert.Equal(SystemExecutionStatus.Completed,
+            regrowth.Execute(new SimulationStepContext()).Status);
+        _ = streamer.CaptureState();
+        Assert.Equal(2, streamer.ArchiveStore.Get<ResourceNode>(
+            world.Far).Value.Quantity);
+        Assert.False(streamer.ArchiveStore.Contains(world.Near));
+    }
+
+    [Fact]
+    public void Projection_PendingStatesFollowAnExplicitDeferredFocus()
+    {
+        var world = new WorldFixture();
+        var fruit = ContentId.Parse("prehistoire.item.fruit");
+        Assert.True(world.Store.Set(world.Near,
+            new ResourceNode(fruit, Quantity: 1, Capacity: 3)).IsSuccess);
+        Assert.True(world.Store.Set(world.Far,
+            new ResourceNode(fruit, Quantity: 1, Capacity: 3)).IsSuccess);
+        var estimate = TimeSpan.Zero;
+        var streamer = new DynamicRegionStreamer(
+            world.Store, SessionCodecs.Build(), focusProvider: () => world.Player,
+            radiusCells: 12,
+            transitionOptions: new DynamicRegionTransitionOptions(
+                maxDuration: TimeSpan.FromMilliseconds(1),
+                estimateDuration: _ => estimate));
+        Assert.True(streamer.Update().IsSuccess);
+        estimate = TimeSpan.FromMilliseconds(10);
+
+        var deferred = streamer.Update(new WorldPosition(105, 105));
+
+        Assert.True(deferred.IsSuccess, deferred.Error?.Message);
+        Assert.True(deferred.Value.Deferred);
+        Assert.Equal(ResourceNodeProjectionState.PendingUnload,
+            ResourceState(streamer, world.Near));
+        Assert.Equal(ResourceNodeProjectionState.PendingLoad,
+            ResourceState(streamer, world.Far));
+    }
+
+    private static ResourceNodeProjectionState ResourceState(
+        DynamicRegionStreamer streamer, EntityId id)
+    {
+        var state = streamer.GetResourceNodeProjectionState(id);
+        Assert.True(state.IsSuccess, state.Error?.Message);
+        return state.Value;
+    }
+
+    [Fact]
     public async Task Scheduler_FailsOpenForEverySystemWhenFocusBecomesUnreadable()
     {
         var world = new WorldFixture();

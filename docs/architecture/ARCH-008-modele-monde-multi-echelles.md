@@ -270,7 +270,8 @@ chantier ; les gates et la validation Windows restent distincts.
   la restauration partielle et une fusion atomique ; la reprise complète reste sur
   son chemin SQLite existant. Le hook de reprise compare les régions, les scales,
   les positions monde et `contentVersions`.
-- La solution complète est verte : **1 456 tests en Debug et en Release** sur la
-  revue du 2026-12-30 ; les builds Godot sont à 0 avertissement/0 erreur et la
-  campagne compte **10 hooks verts**. La validation Windows et la CI distante
+- La solution complète est verte : **1 460 tests en Debug et en Release** sur la
+  revue du 2026-12-30 après le lot de projection des ResourceNode ; les builds
+  Godot sont à 0 avertissement/0 erreur et la campagne compte **10 hooks verts**.
+  La validation Windows et la CI distante
   restent à faire ; les workflows GitHub sont suspendus sur demande.

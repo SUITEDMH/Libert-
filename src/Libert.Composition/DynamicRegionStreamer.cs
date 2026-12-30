@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
+using Libert.Economy;
 using Libert.Simulation.Entities;
 using Libert.Simulation.Systems;
 using Libert.World;
@@ -454,6 +455,80 @@ public sealed partial class DynamicRegionStreamer
             _hasActiveJson = true;
         }
         return encoded;
+    }
+
+    /// <summary>
+    /// Reads the projection state of every currently known resource node. Pending
+    /// states preview the configured focus plan, or the focus of a deferred atomic
+    /// transition; they are not persisted components and do not change harvesting
+    /// or regrowth rules. As with the other capture reads, archive reconciliation
+    /// copies active writes but never changes the active store or resource quantities.
+    /// </summary>
+    public Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>
+        GetResourceNodeProjectionStates()
+        => ReadResourceNodeProjectionStates(null);
+
+    /// <summary>
+    /// Reads one resource node's projection state. An unknown or depleted node is
+    /// reported as <see cref="ResourceNodeProjectionState.Missing"/>.
+    /// </summary>
+    public Result<ResourceNodeProjectionState> GetResourceNodeProjectionState(EntityId node)
+    {
+        var states = ReadResourceNodeProjectionStates([node]);
+        if (states.IsFailure)
+            return Result<ResourceNodeProjectionState>.Failure(states.Error!);
+        return Result<ResourceNodeProjectionState>.Success(states.Value[node]);
+    }
+
+    private Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>
+        ReadResourceNodeProjectionStates(IReadOnlyCollection<EntityId>? requestedIds)
+    {
+        var synchronized = SynchronizeArchive();
+        if (synchronized.IsFailure)
+            return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Failure(
+                synchronized.Error!);
+
+        // A deferred request owns the focus of the atomic transition that is
+        // still waiting. In particular, Update(WorldPosition) may use an
+        // explicit point which is not the focus entity's stored location.
+        var deferred = _deferredTransition;
+        var focusId = deferred?.FocusId ?? _focusProvider?.Invoke() ?? _focus;
+        var focusPoint = deferred?.FocusPoint
+            ?? Interest.FocusPoint(Store, focusId);
+        var includeFocusLocation = deferred?.IncludeFocusLocation ?? true;
+        var captured = GetArchiveCapture();
+        if (captured.IsFailure)
+            return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Failure(
+                captured.Error!);
+        var planned = PlanArchive(captured.Value, focusId, focusPoint,
+            includeFocusLocation);
+        if (planned.IsFailure)
+            return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Failure(
+                planned.Error!);
+
+        var active = Store.With<ResourceNode>().ToHashSet();
+        var archived = _archiveStore.With<ResourceNode>().ToHashSet();
+        var desired = planned.Value.EntityIds;
+        IReadOnlyCollection<EntityId> ids = requestedIds
+            ?? active.Union(archived).ToArray();
+        var states = new Dictionary<EntityId, ResourceNodeProjectionState>();
+        foreach (var id in ids)
+        {
+            var inActive = active.Contains(id);
+            var inArchive = archived.Contains(id);
+            var selected = desired.Contains(id);
+            var state = (inActive, inArchive, selected) switch
+            {
+                (true, _, true) => ResourceNodeProjectionState.Active,
+                (true, _, false) => ResourceNodeProjectionState.PendingUnload,
+                (false, true, true) => ResourceNodeProjectionState.PendingLoad,
+                (false, true, false) => ResourceNodeProjectionState.Archived,
+                _ => ResourceNodeProjectionState.Missing,
+            };
+            states[id] = state;
+        }
+
+        return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Success(states);
     }
 
     /// <summary>

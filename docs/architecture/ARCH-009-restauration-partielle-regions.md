@@ -1,7 +1,7 @@
 # ARCH-009 — Restauration partielle d’une région
 
 **Version :** 0.1  
-**Statut :** Socle, preuve hôte, création neuve, lecture JSON selective et streaming dynamique opt-in (`--dynamic-world`) implémentés ; activation par défaut écartée, LOD de présentation et budgets optionnels implémentés, calibration des seuils en cours<br>
+**Statut :** Socle, preuve hôte, création neuve, lecture JSON selective, streaming dynamique opt-in (`--dynamic-world`) et projection en lecture seule des ResourceNode implémentés ; activation par défaut écartée, calibration des seuils en cours<br>
 **Dépendances :** ARCH-004, ARCH-006, ARCH-008
 
 ## 1. Décision de périmètre
@@ -14,9 +14,10 @@ L’unité de sélection est la région, pas une zone isolée. La fermeture des 
 est calculée avant toute mutation. Le socle décrit ici est réutilisé par
 `DynamicRegionStreamer`, qui charge et décharge les régions selon le focus dans le
 mode Godot `--dynamic-world`. L’activation par défaut est écartée ; les systèmes
-utilisent le store actif filtré par cette projection, tandis que les niveaux de détail
-asynchrones des ressources restent un chantier séparé. Le LOD de présentation est
-décrit dans ADR-0010 et ne modifie ni cette projection ni l'archive.
+utilisent le store actif filtré par cette projection. L’API de projection en lecture
+seule des ResourceNode est décrite dans ARCH-010, sans décider du chargement
+asynchrone des scènes Godot. Le LOD de présentation est décrit dans ADR-0010, distinct
+de ADR-0008, et ne modifie ni cette projection ni l'archive.
 
 ## 2. API
 
@@ -174,8 +175,10 @@ aussi le rollback après une insertion partielle. `WorldContentRegionLoaderTests
 création de plusieurs régions dans un store qui contient déjà une entité localisée sans
 rapport, et le refus sans mutation du store réel. Sous Godot, `--resume-test` et
 `--carried-resume-test` prouvent le branchement hôte ; la campagne Linux est verte avec
-**10/10 hooks**, dont la longue course et l'activité. La suite complète compte
-**1 456 tests verts en Release et en Debug** sur cette passe. Le mode `--dynamic-world`
+**10/10 hooks**, dont la longue course et l'activité. La mesure historique de la
+passe budgets/LOD compte **1 456 tests verts en Release et en Debug** ; le lot de
+projection des ResourceNode du 2026-12-30 porte les totaux courants à **1 460/1 460**
+(voir ARCH-010). Le mode `--dynamic-world`
 est également couvert par la reprise Godot et par les tests `DynamicRegionStreamerTests`.
 `EntityCaptureSelectionAdversarialTests` attaque les captures décodées malformées, les
 échecs de codec et la frontière de lecture selective. `DynamicRegionSystemFilteringTests`
@@ -202,11 +205,19 @@ utilise des carrés/points et la salle des cubes/plans selon une règle pure de
 présentation, sans mutation du store ou de l'archive. Les benchmarks .NET et le
 hook Godot `--view-benchmark` mesurent ces chemins hors des tests. Les seuils hard
 ne sont pas activés par défaut : leur calibration sur la machine cible reste à
-faire selon ADR-0010. Validation de cet incrément : **1 456/1 456 tests en Debug
+faire selon ADR-0010. Mesure historique de cet incrément : **1 456/1 456 tests en Debug
 et Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10 hooks**
 et reprise dynamique **2 vérifications**.
 
+**Incrément livré — projection des états des ResourceNode** : `GetResourceNodeProjectionState(s)`
+établit une lecture typée `Missing`, `Active`, `Archived`, `PendingLoad` et
+`PendingUnload`, sans composant ou codec persisté. Les tests couvrent la transition
+asynchrone bloquée, les préparations obsolètes, la récolte à zéro, la repousse
+active, l’archive figée et le focus explicite. Validation courante du lot du
+2026-12-30 : **1 460/1 460 tests en Debug et Release**, builds Godot **0/0**,
+campagne **10/10**, reprise dynamique **2 vérifications** ; détails dans ARCH-010.
+
 Reste à implémenter ou à arbitrer :
 
-- états asynchrones des ressources et calibration des seuils de transition/LOD ;
+- calibration des seuils de transition/LOD ;
 - choix de gameplay pour geler ou simuler les zones éloignées.

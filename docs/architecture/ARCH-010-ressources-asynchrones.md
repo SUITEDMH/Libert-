@@ -1,7 +1,7 @@
 # ARCH-010 — Préparation asynchrone des ressources de régions
 
-**Statut :** contrat validé le 2026-12-30, implémentation et tests locaux terminés.<br>
-**Périmètre :** préparation des fragments du `DynamicRegionStreamer`, pas chargement de scènes Godot.
+**Statut :** préparation asynchrone existante ; projection en lecture seule des `ResourceNode` implémentée et testée localement le 2026-12-30.<br>
+**Périmètre :** préparation des fragments et projection des ressources du `DynamicRegionStreamer`, pas chargement de scènes Godot.
 
 ## Décision
 
@@ -18,12 +18,39 @@ Si aucun résultat prêt et encore valide n'est disponible, le chemin synchrone 
 5. **Application principale.** Seuls les résultats complets, non annulés et encore associés à la génération, au focus et aux versions courante sont appliqués. Le commit réutilise le chemin atomique existant de restauration, déchargement, ordre et rollback. Les résultats obsolètes sont ignorés.
 6. **Cycle de vie.** `RestoreState` invalide les préparations en cours. `StopAsync` annule le pool et attend la terminaison coopérative hors tick. Aucun worker n'appelle une API Godot.
 
+## Projection des états des ResourceNode — 2026-12-30
+
+`DynamicRegionStreamer.GetResourceNodeProjectionState` et
+`GetResourceNodeProjectionStates` exposent une lecture typée de
+`ResourceNodeProjectionState` : `Missing`, `Active`, `Archived`, `PendingLoad` et
+`PendingUnload`. Les états `Pending*` prévisualisent le plan du focus configuré,
+ou celui d’une transition atomique reportée ; ils ne prouvent pas qu’un worker ou
+un commit est en cours. La lecture suit aussi une position de focus explicite
+lorsqu’une transition reportée la porte.
+
+Ces états sont calculés depuis les stores et `DynamicRegionPlanner`. Ils ne sont
+ni un composant ajouté à `ResourceNode`, ni un codec, ni une donnée de sauvegarde.
+Comme les autres lectures de capture, elles réconcilient l’archive avec les
+écritures actives, mais ne modifient ni le store actif ni les quantités de ressources.
+
+Les invariants sont inchangés : une récolte à zéro supprime l’entité et la
+réconciliation de l’archive empêche sa résurrection ; `RegrowthSystem` ne voit que
+les nœuds du store actif ; un nœud déchargé reste figé dans l’archive jusqu’à son
+rechargement. Les versions de préparation obsolètes sont rejetées avant toute
+application, y compris après une récolte ou une repousse.
+
+Ce contrat ne décide pas du chargement asynchrone des scènes Godot et ne change pas
+l’activation opt-in de `--dynamic-world`.
+
 ## Tests
 
 - `tests/Libert.Core.Tests/Threading/BoundedBackgroundWorkerPoolTests.cs` : concurrence, borne de file, priorité, annulation, token déjà annulé, arrêt et adaptation au nombre de cœurs.
-- `tests/Libert.Composition.Tests/DynamicRegionAsyncPreparationTests.cs` : snapshot détaché, travail de codec hors thread, annulation sans mutation, borne d'entités, repli non bloquant, application sur le thread appelant, absence de référence Godot et conservation du chemin sans options. Les scénarios budgetés couvrent aussi report → retry sans doublon de worker et remplacement explicite par un focus plus récent, sans commit partiel.
+- `tests/Libert.Composition.Tests/DynamicRegionAsyncPreparationTests.cs` : snapshot détaché, travail de codec hors thread, annulation sans mutation, borne d'entités, repli non bloquant, application sur le thread appelant, absence de référence Godot et conservation du chemin sans options. Les scénarios budgetés couvrent aussi report → retry sans doublon de worker, remplacement explicite par un focus plus récent, états `PendingLoad`/`PendingUnload` pendant un worker bloqué et rejet d’une préparation obsolète après récolte/repousse.
+- `tests/Libert.Composition.Tests/DynamicRegionSystemFilteringTests.cs` : repousse active sans advancement de la ressource lointaine, archive figée, récolte à zéro sans résurrection, projection `Missing`/`Active`/`Archived` et focus explicite reporté.
 
-## Preuves de cette passe
+## Preuves historiques de la passe de préparation asynchrone
+
+Ces mesures précèdent le lot de projection des ressources et ne sont pas les totaux actuels.
 
 - .NET Debug : **1 456/1 456 tests**.
 - .NET Release : **1 456/1 456 tests**.
@@ -31,6 +58,16 @@ Si aucun résultat prêt et encore valide n'est disponible, le chemin synchrone 
 - Godot headless `--dynamic-world --no-saves` : démarrage et premier tick verts.
 - Godot headless `--resume-test --dynamic-world --no-saves` : **RÉUSSI, 2 vérifications**.
 
+## Preuves du lot de projection des ResourceNode — 2026-12-30
+
+- Tests ciblés Release : **4/4**.
+- .NET Debug : **1 460/1 460 tests**, dont Composition **190/190**.
+- .NET Release : **1 460/1 460 tests**, dont Composition **190/190**.
+- Godot Debug et Release : **0 avertissement, 0 erreur**.
+- Campagne `HookCampaign` : **10/10 hooks verts**.
+- Godot headless `--resume-test --dynamic-world --no-saves` : **RÉUSSI, 2 vérifications**.
+- Windows et la CI distante ne sont pas validés par ce lot.
+
 ## Hors périmètre
 
-Les états asynchrones des ressources, la calibration des seuils de transition/LOD, la politique de simulation ou de gel des zones lointaines, la validation Windows et la CI distante restent ouverts. Le LOD de présentation et les budgets atomiques optionnels sont décrits dans ADR-0010. L'activation par défaut du monde dynamique et le chargement asynchrone de scènes Godot ne sont pas décidés par cet ADR.
+La calibration des seuils de transition/LOD, la politique de simulation ou de gel des zones lointaines, la validation Windows et la CI distante restent ouverts. Le LOD de présentation et les budgets atomiques optionnels sont décrits dans ADR-0010, distinct de ADR-0008. L'activation par défaut du monde dynamique et le chargement asynchrone de scènes Godot ne sont pas décidés par cet ADR.
