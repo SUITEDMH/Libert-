@@ -48,6 +48,12 @@ public partial class Main
     /// </summary>
     private async Task OpenSavesAsync()
     {
+        if (_slotsTest)
+        {
+            Log("sauvegardes : hook slots isolé, base du joueur non ouverte");
+            return;
+        }
+
         if (_noSaves && !_checkpointTest)
         {
             Log("sauvegardes : désactivées par --no-saves");
@@ -150,9 +156,12 @@ public partial class Main
         if (!_restored || _resume?.Source is not { } source)
             return;
 
-        SetNotice($"Partie reprise, sauvegarde du "
+        var slotSuffix = _resumeSlot == SaveSlotId.Default
+            ? string.Empty
+            : $" - slot '{_resumeSlot.Value}'";
+        SetNotice($"Partie reprise{slotSuffix}, sauvegarde du "
             + $"{source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
-        Log($"reprise : session {source.SessionId.Value:D}, "
+        Log($"reprise : slot '{_resumeSlot.Value}', session {source.SessionId.Value:D}, "
             + $"tick {source.SimulationInstant.Ticks}, "
             + $"sauvegarde du {source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
     }

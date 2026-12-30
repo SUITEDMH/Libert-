@@ -14,8 +14,8 @@ namespace Libert.Host;
 
 /// <summary>
 /// Player checkpoint command and its isolated headless proof. The checkpoint is
-/// a new snapshot in a fixed host slot; it never replaces the default save and
-/// does not add a slot-selection UI to this foundation.
+/// a new snapshot in a fixed host slot; it never replaces the default save.
+/// Slot selection can explicitly resume this slot without changing write routing.
 /// </summary>
 public partial class Main
 {

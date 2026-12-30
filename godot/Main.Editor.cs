@@ -92,6 +92,11 @@ public partial class Main
         if (_checkpointTest && !_checkpointTestDone && _frameCount == 90 && _session is not null)
             _ = RunCheckpointTestAsync();
 
+        // --slots-test: use the real panel and exact-slot resume API on an
+        // isolated database, without opening the player's database.
+        if (_slotsTest && !_slotsTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunSlotSelectionTestAsync();
+
         // --resume-test: once the world is up, save it and open a second session
         // on the capture, on a fresh store, then compare what a player would see.
         if (_resumeTest && !_resumeTestDone && _frameCount == 90 && _session is not null)

@@ -9,6 +9,7 @@ using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
 using Libert.Economy;
+using Libert.Persistence.Snapshots;
 using Libert.Simulation.Entities;
 using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
@@ -31,7 +32,7 @@ public partial class Main
             LoadContentCatalog();
             BuildStore();
             await OpenSavesAsync();
-            await DecideResumeAsync();
+            await SelectResumeAsync();
             BuildEventLog();
             if (RestorableCapture() is null)
                 CreateInitialClimate();
@@ -171,6 +172,11 @@ public partial class Main
                 _checkpointTest = true;
                 Log("hook de test : checkpoint distinct, isolé et non destructif");
             }
+            else if (argument == "--slots-test")
+            {
+                _slotsTest = true;
+                Log("hook de test : choix exact d'un slot et refus adversariaux");
+            }
             else if (argument == "--dynamic-world")
             {
                 _dynamicWorld = true;
@@ -206,6 +212,14 @@ public partial class Main
         if (_checkpointTest && (_resumeTest || _soakTest))
             throw new InvalidOperationException(
                 "--checkpoint-test ne peut pas être combiné avec --resume-test ou --soak-test.");
+        if (_slotsTest && (_checkpointTest || _resumeTest || _soakTest))
+            throw new InvalidOperationException(
+                "--slots-test ne peut pas être combiné avec un autre hook de session.");
+
+        // Diagnostic hooks and benchmarks must never wait for a windowed choice.
+        _skipSlotSelection = _newGame || _noSaves || _slotsTest || _viewBenchmark
+            || arguments.Any(argument => argument.EndsWith("-test", StringComparison.Ordinal)
+                || argument == "--editor-shot");
     }
     /// <summary>Subscribes the host log to the domain events.</summary>
     /// <summary>
@@ -376,7 +390,9 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
         _restored = true;
-        _resumeSummary = "partie reprise";
+        _resumeSummary = _resumeSlot == SaveSlotId.Default
+            ? "partie reprise"
+            : $"partie reprise - slot '{_resumeSlot.Value}'";
     }
     /// <summary>The player character: created and given needs, before it is placed.</summary>
     private void CreateInhabitant()

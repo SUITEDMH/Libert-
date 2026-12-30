@@ -5,8 +5,8 @@ qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
 Référence .NET locale courante au 2026-12-30 : 1 460 tests verts en Debug et en
-Release (lot checkpoint Godot, total inchangé),
-builds Godot Debug/Release à 0/0 et campagne de hooks verte (11/11). Ces résultats ne
+Release (lot slots Godot, total inchangé),
+builds Godot Debug/Release à 0/0 et campagne de hooks verte (12/12). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
 ## 1. Récupérer et compiler
@@ -18,6 +18,7 @@ cochent pas les étapes Windows ci-dessous.
 
 ## 2. Le jeu démarre et sauvegarde
 
+- [ ] au premier lancement, le panneau **Reprendre une partie** s'ouvre ; choisir **Nouvelle partie**
 - [ ] F5 dans Godot, le statut affiche `Origine : partie neuve`
 - [ ] jouer quelques secondes, bouger le personnage, puis **fermer la fenêtre**
 - [ ] le journal dit `sauvegardes : fermeture enregistrée`
@@ -25,7 +26,8 @@ cochent pas les étapes Windows ci-dessous.
 
 ## 3. La reprise
 
-- [ ] relancer, sans argument : le journal dit `reprise : sauvegarde du ...`
+- [ ] relancer, sans argument : le panneau **Reprendre une partie** s'ouvre
+- [ ] choisir le slot `default`, puis **Reprendre ce slot** ; le journal dit `reprise : slot 'default'` et `reprise : sauvegarde du ...`
 - [ ] l'avis `Partie reprise, sauvegarde du ...` s'affiche puis s'efface
 - [ ] le statut affiche `Origine : partie reprise`
 - [ ] le personnage est **là où tu l'avais laissé**, avec les mêmes besoins
@@ -38,6 +40,12 @@ cochent pas les étapes Windows ci-dessous.
       la portée de la pierre
 - [ ] le déplacement se fait au clavier ; le clic de souris n'est pas un contrôle
       implémenté dans cette version
+
+## 3 bis. Choix d'un autre slot
+
+- [ ] avec une sauvegarde `default` et un checkpoint F6, relancer puis choisir `checkpoint` dans le panneau
+- [ ] vérifier que l'avis et le journal identifient le slot `checkpoint`, sans modifier la sauvegarde `default`
+- [ ] saisir un identifiant invalide ou un slot vide et vérifier le refus affiché, sans reprise d'un autre slot
 
 ## 4. Les cas de refus, sans casser le jeu
 
@@ -70,6 +78,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--world-test` | le terrain de chaque zone, un gisement vidé qui quitte le sol, un gisement laissé qui repousse | code 0 ou 1 |
 | `--resume-test` | reprise complète identique, puis restauration partielle d’une région dans un store hôte isolé avec préservation d’une entité sans rapport | code 0 ou 1 |
 | `--checkpoint-test` | sauvegarde `default` intacte, checkpoints distincts dans leur slot, lectures croisées refusées, version de production et restauration | code 0 ou 1 |
+| `--slots-test` | choix exact, déduplication, identifiants invalides et refus sans fallback sur une base isolée | code 0 ou 1 |
 | `--soak-test` | 1 000 ticks, état complet identique à chaque tick et quatre sauvegardes/restaurations répétées | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
@@ -79,9 +88,9 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
 - [ ] elle lance la collision, la transition, l'activité, l'apparence, l'économie, les événements,
-      l'éditeur, le monde, la reprise, le checkpoint et la longue course, un par un, en mode sans fenêtre
+      l'éditeur, le monde, la reprise, le checkpoint, les slots et la longue course, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 11 hook(s), tous verts`
+      `campagne : 12 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
@@ -92,7 +101,7 @@ Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
 Les workflows GitHub sont suspendus sur demande de l'utilisateur. Ne pas les relancer,
 les brancher sur des Pull Requests ou les présenter comme validés sans nouvelle
-autorisation explicite. La campagne locale de **11 hooks** reste la référence de cette
+autorisation explicite. La campagne locale de **12 hooks** reste la référence de cette
 revue ; aucun run distant n'est revendiqué.
 
 ## 5. La preuve automatique de la reprise

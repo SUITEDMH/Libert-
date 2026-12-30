@@ -8,7 +8,7 @@
 
 > Document porté à v1.0 le 2026-12-23 : le stockage SQLite, la chaîne de sauvegarde de session et la restauration par systèmes sont écrits, testés et fusionnés (SES-009, SES-012, SES-018). Ce qui reste ouvert est indiqué comme tel ; le format final de tous les domaines du jeu n'est pas prétendu ici.
 > Document porté à v1.3 le 2026-12-23 : les champs de métadonnées d'ARCH-001 §12 (version du jeu, contexte d'univers, statut d'intégrité) sont écrits, lus, migrés (schéma v3) et testés ; la capture hors lock de session est sortie (SES-022, §8.3).
-> Revue d'implémentation le 2026-12-30 : l'identité du joueur est persistée par le composant `character.player`, avec fallback legacy strict. Le socle des slots et du checkpoint est maintenant implémenté avec le schéma SQLite v4 ; le statut du document reste **Proposé**. La sélection dans l'UI, l'historique utilisateur et un workflow Godot dédié au checkpoint ne sont pas validés par cette revue.
+> Revue d'implémentation le 2026-12-30 : l'identité du joueur est persistée par le composant `character.player`, avec fallback legacy strict. Le socle des slots et du checkpoint est implémenté avec le schéma SQLite v4, ainsi que les workflows Godot F6 et de sélection de reprise par slot, testés headless. Le statut du document reste **Proposé** ; l'historique utilisateur et la validation humaine Windows restent ouverts.
 
 ## 1. Objectifs
 
@@ -18,7 +18,7 @@
 - Identifier explicitement les versions du schéma SQLite et du format de sauvegarde ; refuser les versions inconnues plutôt que de les interpréter silencieusement.
 - Garder Core et Simulation indépendants de SQLite ; permettre tous les tests sans démarrer Godot.
 
-Hors périmètre de ce socle : sauvegarde incrémentale, journal d'événements complet, compression, chiffrement, synchronisation cloud et migration automatique des payloads de contenu (ADR-0019). Les slots sont une métadonnée SQLite versionnée et le checkpoint est un type de snapshot distinct ; l'UI de sélection, l'historique nommé et le workflow Godot restent des chantiers séparés. Le présent document `Proposé` ne vaut pas validation de ces workflows par le porteur.
+Hors périmètre de ce socle : sauvegarde incrémentale, journal d'événements complet, compression, chiffrement, synchronisation cloud et migration automatique des payloads de contenu (ADR-0019). Les slots sont une métadonnée SQLite versionnée et le checkpoint est un type de snapshot distinct ; l'historique nommé reste un chantier séparé. Les workflows Godot F6 et de slots sont implémentés, mais le présent document `Proposé` ne vaut pas validation humaine de ces workflows par le porteur.
 
 ## 2. Découpage des projets
 
@@ -185,10 +185,10 @@ Aucun test de la liste n'est plus en attente.
 
 ## 8. Limites connues et chantiers ouverts
 
-1. **Champs d'ARCH-001 §12** : version du jeu, contexte d'univers et d'époque, statut d'intégrité sont écrits, lus et migrés (schéma v3, §3-§4). La configuration de production est centralisée dans `SqliteSessionCaptureWriter.ProductionGameVersion` (`0.1.0`, commit `003fbfa`) ; l'hôte Godot fournit encore `EraId` comme contexte et `0.1.0-prototype` comme version de jeu. Son câblage vers la constante de production reste à faire par l'agent B (§8 bis et `docs/coordination-fin-moteur.md` §4.2).
+1. **Champs d'ARCH-001 §12** : version du jeu, contexte d'univers et d'époque, statut d'intégrité sont écrits, lus et migrés (schéma v3, §3-§4). La configuration de production est centralisée dans `SqliteSessionCaptureWriter.ProductionGameVersion` (`0.1.0`, commit `003fbfa`) ; les writers Godot default et checkpoint utilisent cette constante et fournissent `EraId` comme contexte. Le câblage de production est livré (§8 bis et `docs/coordination-fin-moteur.md` §4.2).
 2. **Versions de contenus** : implémentées dans `ContentCatalog.DefinitionVersions`, les captures et le writer. Les versions modifiées ou inconnues sont refusées ; un sous-ensemble legacy additif est mis à niveau à la reprise selon les règles testées de `SessionResume`. La convention de référence reste `docs/README.md`.
 3. **Identité du joueur** : les nouvelles captures portent `character.player` sur l'entité. La reprise utilise cet identifiant stable. Une capture legacy sans marqueur n'est acceptée que si le nom legacy est unique ; la migration est persistée au prochain enregistrement. Un nom absent ou ambigu est refusé, jamais deviné.
-4. **Slots, historique et checkpoint dans Godot** : le socle v4, les APIs par slot et le type `Checkpoint` sont implémentés et testés. La sélection d'un slot dans l'UI, l'historique nommé et un workflow Godot dédié au checkpoint restent à définir ; `Decisive` ne vaut pas validation d'un workflow joueur complet.
+4. **Slots, historique et checkpoint dans Godot** : le socle v4, les APIs par slot, le type `Checkpoint`, le workflow F6 et la sélection de reprise par slot sont implémentés et testés headless. L'historique nommé et la validation humaine du parcours joueur restent ouverts ; `Decisive` ne vaut pas validation d'un workflow joueur complet.
 5. **Comparaison des métadonnées de reprise** : la liste et la relecture comparent les champs de `SnapshotInfo` (identité, session, type, format, instant, horodatage et slot), mais `GameVersion`, `UniverseContext` et `IntegrityStatus` n'en font pas partie. L'audit du 2026-12-30 ne conclut pas à un défaut : aucun chemin de mise à jour publique de ces champs n'a été identifié. Il reste à arbitrer si cette limite est documentée ou si le contrat doit être étendu avec des tests adversariaux.
 
 **Point résolu — capture en deux temps (SES-022)** : la copie brute sous lock mesure 10,8 ms à 10 000 entités (0,05 ms à 100), l'encodage se fait hors lock dans la chaîne d'écriture (ARCH-007 §3.3 et §5) ; le budget de tick reste 4 ms. Ce point n'est plus un chantier ouvert.
@@ -204,7 +204,7 @@ Analyse d'impact avant le code, parce que ce qui touche au démarrage touche à 
 
 1. au démarrage, ouvre `user://saves/session.db` (`SqliteSessionSnapshotStore`,
    cinq sauvegardes automatiques gardées) et en construit l'écrivain
-   (`SqliteSessionCaptureWriter`, version de jeu `0.1.0-prototype`) ;
+   (`SqliteSessionCaptureWriter`, version de jeu `ProductionGameVersion`, `0.1.0`) ;
 2. passe à la session des `SessionSaveOptions` avec une cadence de vingt secondes
    de temps de jeu ;
 3. à la demande de fermeture de la fenêtre, appelle `SaveAndStopAsync`, journalise
@@ -219,10 +219,10 @@ slots et le checkpoint. `SessionSaveOptions`, `ISessionCaptureWriter` et le cycl
 `SessionCoordinator` conservent leurs contrats ; `SqliteSessionSnapshotStore`,
 `SqliteSessionCaptureWriter`, `SqliteSessionLoader` et `SessionResume` ont des
 surcharges par slot, tandis que leurs appels legacy restent sur `default`. Le code
-hôte passe maintenant explicitement `SaveSlotId.Default` au writer, à `ListAsync` et à
-`SessionResume.DecideAsync` : le choix du slot est visible, sans changer le comportement
-historique. L'argument `--no-saves` reste réservé aux hooks sans fenêtre. La sélection
-UI d'un autre slot reste un chantier séparé.
+hôte utilise `SaveSlotId.Default` pour les écritures legacy et la reprise non interactive,
+et le slot `checkpoint` pour F6. Le panneau de reprise appelle `SessionResume.DecideAsync`
+avec le slot choisi, sans fallback. L'argument `--no-saves` reste réservé aux hooks sans
+fenêtre ; la validation humaine Windows de ce parcours reste ouverte.
 
 **Décisions prises à ce niveau, et pourquoi** :
 
