@@ -11,9 +11,9 @@
 
 L'objectif est de **finir le moteur avec l'ensemble des chantiers encore ouverts**, en travaillant en parallèle sans refaire les mêmes tâches. Les fondations et le câblage hôte sont traités d'abord ; les extensions de gameplay et de contenus sont planifiées ensuite, avec leurs validations propres.
 
-Point de départ commun : branche `feature/moteur-familles-jouables`, commit `8437319`.
+Branche de travail : `feature/moteur-familles-jouables`. La répartition initiale part de `8437319` ; chaque nouveau lot part du HEAD poussé le plus récent.
 
-Le socle déjà livré ne doit pas être refait : SQLite v4, migration vers `default`, rétention par slot, reprise isolée par `SnapshotId + SlotId`, comparaison des métadonnées de reprise, durcissement de la capture et des types SQLite, ainsi que le socle de streaming dynamique. La référence locale au 2026-12-30 est de **1 376 tests en Debug et en Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10** et reprises **2 vérifications chacune**. Ces mesures doivent être rejouées après chaque changement de code ; elles ne valent pas validation Windows ou CI distante.
+Le socle déjà livré ne doit pas être refait : SQLite v4, migration vers `default`, rétention par slot, reprise isolée par `SnapshotId + SlotId`, comparaison des métadonnées de reprise, durcissement de la capture et des types SQLite, ainsi que le socle de streaming dynamique. La référence locale au 2026-12-30 est de **1 377 tests en Debug et en Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10** et reprises **2 vérifications chacune**. Ces mesures doivent être rejouées après chaque changement de code ; elles ne valent pas validation Windows ou CI distante.
 
 ## 2. Responsabilités
 
@@ -82,7 +82,7 @@ Les lignes ci-dessous restent ouvertes jusqu'à preuve et validation. Elles ne s
 
 ## 6. Règles de collaboration et de livraison
 
-1. Partir de la même base `8437319`, mais travailler sur des branches ou worktrees distincts. Ne pas utiliser `git checkout` ou `git reset` sur ce chantier.
+1. Partir du même HEAD poussé le plus récent, mais travailler sur des branches ou worktrees distincts. Ne pas utiliser `git checkout` ou `git reset` sur ce chantier.
 2. L'agent B pousse sa branche dédiée après ses tests ; l'agent A relit le diff, intègre puis pousse uniquement les modifications validées sur la branche de travail convenue.
 3. Ne pas éditer simultanément les fichiers transverses ou les documents partagés. L'intégration et la mise à jour de ces documents sont centralisées par l'agent A.
 4. Pour chaque incrément : tests ciblés, `dotnet test Libert.sln` en Debug et Release, builds Godot Debug/Release, campagne et nouveaux hooks. Ne pas revendiquer une validation Windows ou une CI distante sans preuve correspondante.

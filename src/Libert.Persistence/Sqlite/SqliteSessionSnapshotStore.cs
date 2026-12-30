@@ -406,6 +406,10 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
     {
         if (!_initialized)
             return Result<IReadOnlyList<SnapshotInfo>>.Failure(NotInitialized());
+        if (sessionId is { } requested && requested.IsEmpty)
+            return Result<IReadOnlyList<SnapshotInfo>>.Failure(Failure(
+                "persistence.invalid_session_id",
+                "A non-empty session ID is required when a session is specified."));
         if (slotId.IsEmpty)
             return Result<IReadOnlyList<SnapshotInfo>>.Failure(Failure(
                 "persistence.invalid_slot_id", "A non-empty save slot ID is required."));

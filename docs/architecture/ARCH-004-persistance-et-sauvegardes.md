@@ -160,7 +160,7 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 
 ## 7. Tests (exigés, existants)
 
-La suite complète de cette passe compte **1 376 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
+La suite complète de cette passe compte **1 377 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
 
 - migrations idempotentes, répétées, migration des bases versions 1, 2 et 3, migration v3 → v4 vers `default` sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
 - métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
@@ -168,6 +168,7 @@ La suite complète de cette passe compte **1 376 tests verts en Debug et en Rele
 - huit lignes altérées avec un mauvais type de stockage SQLite (`INTEGER`/`TEXT`/BLOB) : lecture refusée dans une `Result`, sans exception du provider ni conversion silencieuse ;
 - rétention : limite des automatiques par session et slot, manuelles/décisives/checkpoints jamais supprimées, remplacement des plus anciennes sans effacer un autre slot ;
 - slots : round-trip du `SlotId`, lectures/latest/list par slot, APIs legacy sur `default`, reprise isolée et slot vide sans fallback ; lecture par `(SnapshotId, SlotId)` qui refuse un identifiant connu dans un autre slot ;
+- listes : un `SessionId` vide est refusé avec `persistence.invalid_session_id` dans toutes les surcharges, tandis que `null` continue de lister toutes les sessions (`List_RejectsAnEmptySessionId`) ;
 - accès avant initialisation ; opération après fermeture (`persistence.store_closed`) ; annulation sans écriture ;
 - sauvegardes simultanées ; fermeture pendant des sauvegardes ; base verrouillée par un autre programme ;
 - fixtures WAL + clés étrangères ; écriture qui échoue sans corrompre l'existant ;
@@ -243,7 +244,7 @@ création du monde sont sautées, et la vue est reconstruite à partir du store 
 2. ✅ Migrations transactionnelles et idempotentes ; base plus récente refusée.
 3. ✅ Une sauvegarde est écrite entièrement ou pas du tout, et n'en remplace aucune autre.
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
-5. ✅ Gate Release + Debug verte (**1 376 tests** sur cette passe) — à relancer sur Windows au moment de la validation.
+5. ✅ Gate Release + Debug verte (**1 377 tests** sur cette passe) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
 7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).

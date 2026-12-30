@@ -188,6 +188,20 @@ public sealed class SqliteSessionSnapshotStoreTests
         Assert.Equal("persistence.invalid_session_id", (await store.LoadLatestAsync(default)).Error?.Code);
     }
 
+    [Fact]
+    public async Task List_RejectsAnEmptySessionId()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.Equal("persistence.invalid_session_id",
+            (await store.ListAsync(default(SessionId))).Error?.Code);
+        Assert.Equal("persistence.invalid_session_id",
+            (await store.ListAsync(default(SessionId), SaveSlotId.Default)).Error?.Code);
+        Assert.Equal("persistence.invalid_session_id",
+            (await store.ListAsync(default(SessionId), SaveSlotId.Parse("slot-b"))).Error?.Code);
+    }
+
     [Theory]
     [InlineData("FormatVersion = 999", "persistence.unsupported_snapshot_version")]
     [InlineData("PayloadJson = '{broken'", "persistence.snapshot_load_failed")]
