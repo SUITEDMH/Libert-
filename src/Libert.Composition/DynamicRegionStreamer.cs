@@ -463,30 +463,56 @@ public sealed partial class DynamicRegionStreamer
     /// transition; they are not persisted components and do not change harvesting
     /// or regrowth rules. As with the other capture reads, archive reconciliation
     /// copies active writes but never changes the active store or resource quantities.
+    /// The complete read enumerates both stores and is intended for diagnostics,
+    /// not per-frame use at large populations.
     /// </summary>
     public Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>
         GetResourceNodeProjectionStates()
-        => ReadResourceNodeProjectionStates(null);
+        => ReadResourceNodeProjectionStates();
 
     /// <summary>
-    /// Reads one resource node's projection state. An unknown or depleted node is
-    /// reported as <see cref="ResourceNodeProjectionState.Missing"/>.
+    /// Reads one resource node's projection state with direct component lookups,
+    /// without the additional enumeration of the ResourceNode component sets.
+    /// An unknown or depleted node is reported as
+    /// <see cref="ResourceNodeProjectionState.Missing"/>.
     /// </summary>
     public Result<ResourceNodeProjectionState> GetResourceNodeProjectionState(EntityId node)
     {
-        var states = ReadResourceNodeProjectionStates([node]);
-        if (states.IsFailure)
-            return Result<ResourceNodeProjectionState>.Failure(states.Error!);
-        return Result<ResourceNodeProjectionState>.Success(states.Value[node]);
+        var planned = GetResourceNodeProjectionPlan();
+        if (planned.IsFailure)
+            return Result<ResourceNodeProjectionState>.Failure(planned.Error!);
+        var inActive = Store.Get<ResourceNode>(node).IsSuccess;
+        var inArchive = _archiveStore.Get<ResourceNode>(node).IsSuccess;
+        return Result<ResourceNodeProjectionState>.Success(ProjectionState(
+            inActive, inArchive, planned.Value.EntityIds.Contains(node)));
     }
 
     private Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>
-        ReadResourceNodeProjectionStates(IReadOnlyCollection<EntityId>? requestedIds)
+        ReadResourceNodeProjectionStates()
+    {
+        var planned = GetResourceNodeProjectionPlan();
+        if (planned.IsFailure)
+            return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Failure(
+                planned.Error!);
+
+        var active = Store.With<ResourceNode>().ToHashSet();
+        var archived = _archiveStore.With<ResourceNode>().ToHashSet();
+        var desired = planned.Value.EntityIds;
+        var states = new Dictionary<EntityId, ResourceNodeProjectionState>();
+        foreach (var id in active.Union(archived))
+        {
+            states[id] = ProjectionState(
+                active.Contains(id), archived.Contains(id), desired.Contains(id));
+        }
+
+        return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Success(states);
+    }
+
+    private Result<DynamicRegionPlan> GetResourceNodeProjectionPlan()
     {
         var synchronized = SynchronizeArchive();
         if (synchronized.IsFailure)
-            return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Failure(
-                synchronized.Error!);
+            return Result<DynamicRegionPlan>.Failure(synchronized.Error!);
 
         // A deferred request owns the focus of the atomic transition that is
         // still waiting. In particular, Update(WorldPosition) may use an
@@ -498,38 +524,20 @@ public sealed partial class DynamicRegionStreamer
         var includeFocusLocation = deferred?.IncludeFocusLocation ?? true;
         var captured = GetArchiveCapture();
         if (captured.IsFailure)
-            return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Failure(
-                captured.Error!);
-        var planned = PlanArchive(captured.Value, focusId, focusPoint,
-            includeFocusLocation);
-        if (planned.IsFailure)
-            return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Failure(
-                planned.Error!);
-
-        var active = Store.With<ResourceNode>().ToHashSet();
-        var archived = _archiveStore.With<ResourceNode>().ToHashSet();
-        var desired = planned.Value.EntityIds;
-        IReadOnlyCollection<EntityId> ids = requestedIds
-            ?? active.Union(archived).ToArray();
-        var states = new Dictionary<EntityId, ResourceNodeProjectionState>();
-        foreach (var id in ids)
-        {
-            var inActive = active.Contains(id);
-            var inArchive = archived.Contains(id);
-            var selected = desired.Contains(id);
-            var state = (inActive, inArchive, selected) switch
-            {
-                (true, _, true) => ResourceNodeProjectionState.Active,
-                (true, _, false) => ResourceNodeProjectionState.PendingUnload,
-                (false, true, true) => ResourceNodeProjectionState.PendingLoad,
-                (false, true, false) => ResourceNodeProjectionState.Archived,
-                _ => ResourceNodeProjectionState.Missing,
-            };
-            states[id] = state;
-        }
-
-        return Result<IReadOnlyDictionary<EntityId, ResourceNodeProjectionState>>.Success(states);
+            return Result<DynamicRegionPlan>.Failure(captured.Error!);
+        return PlanArchive(captured.Value, focusId, focusPoint, includeFocusLocation);
     }
+
+    private static ResourceNodeProjectionState ProjectionState(
+        bool inActive, bool inArchive, bool selected)
+        => (inActive, inArchive, selected) switch
+        {
+            (true, _, true) => ResourceNodeProjectionState.Active,
+            (true, _, false) => ResourceNodeProjectionState.PendingUnload,
+            (false, true, true) => ResourceNodeProjectionState.PendingLoad,
+            (false, true, false) => ResourceNodeProjectionState.Archived,
+            _ => ResourceNodeProjectionState.Missing,
+        };
 
     /// <summary>
     /// Encodes the dependency closure of one region from the complete archive,

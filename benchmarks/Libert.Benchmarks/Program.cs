@@ -31,6 +31,7 @@ internal static class Program
         StoreBenchmarks.Run();
         CaptureBenchmarks.Run();
         TransitionBenchmarks.Run();
+        ResourceProjectionBenchmarks.Run();
         SchedulerBenchmarks.Run();
         ZonesBenchmarks.Run();
         LocomotionBenchmarks.Run();

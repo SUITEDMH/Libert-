@@ -190,6 +190,30 @@ scénario ; elle sert seulement de point de comparaison. Ces instantanés ne son
 ni des assertions de tests ni des seuils universels. Les budgets hard restent
 opt-in et sont à calibrer sur la machine cible avant activation.
 
+### Projection des ResourceNode — instantanés du 2026-12-30
+
+`ResourceProjectionBenchmarks` mesure la lecture après la projection initiale,
+avec le setup et le warmup hors région chronométrée. Les valeurs ci-dessous sont
+les fourchettes de deux passes Linux Release : 5 itérations et 2 warmups pour
+`N=100` et `N=1 000`, 7 itérations et 2 warmups pour `N=10 000`. Chaque API est
+mesurée sur un monde neuf.
+
+| Entités par région | État unique (µs/op) | Projection complète (µs/op) |
+|---:|---:|---:|
+| 100 | 0,50 | 87,10–97,10 |
+| 1 000 | 0,40–0,60 | 1 086,80–1 153,00 |
+| 10 000 | 0,40–0,50 | 10 440,80–10 922,10 |
+
+La lecture unique utilise des accès directs aux deux stores en réutilisant le plan
+mis en cache ; elle évite le balayage supplémentaire des composants. La projection complète reste
+un parcours O(n) et est destinée au diagnostic, pas à un appel à chaque frame à
+grande population. Ces fourchettes ne sont ni des assertions de tests ni des seuils
+universels ; la variabilité entre passes doit être conservée dans toute calibration.
+
+Le hook Godot headless du même lot donne, avec/sans LOD, **6,903/6,905 ms en 2D**
+et **6,902/6,914 ms en 3D**. C'est un instantané headless Linux, pas une preuve de
+gain GPU ni un seuil de rendu.
+
 ### Ordonnanceur — un tick complet
 
 | Systèmes | Coût par `Execute` |

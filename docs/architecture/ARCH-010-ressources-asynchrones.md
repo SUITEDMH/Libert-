@@ -39,6 +39,12 @@ les nœuds du store actif ; un nœud déchargé reste figé dans l’archive jus
 rechargement. Les versions de préparation obsolètes sont rejetées avant toute
 application, y compris après une récolte ou une repousse.
 
+La lecture unique utilise des accès directs aux stores en réutilisant le plan mis
+en cache, sans balayage supplémentaire des composants ; la projection complète
+énumère les deux stores et reste un outil de diagnostic, pas
+un appel à chaque frame à grande population. Les mesures de calibration et leur
+variabilité sont consignées dans ARCH-007 §5 (`ResourceProjectionBenchmarks`).
+
 Ce contrat ne décide pas du chargement asynchrone des scènes Godot et ne change pas
 l’activation opt-in de `--dynamic-world`.
 
