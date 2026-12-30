@@ -87,6 +87,11 @@ public partial class Main
     /// </summary>
     private void RunEditorHooks()
     {
+        // --checkpoint-test: use the real session save queue with an isolated
+        // database, then prove that the default save and the checkpoint stay distinct.
+        if (_checkpointTest && !_checkpointTestDone && _frameCount == 90 && _session is not null)
+            _ = RunCheckpointTestAsync();
+
         // --resume-test: once the world is up, save it and open a second session
         // on the capture, on a fresh store, then compare what a player would see.
         if (_resumeTest && !_resumeTestDone && _frameCount == 90 && _session is not null)

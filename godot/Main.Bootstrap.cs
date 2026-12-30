@@ -167,6 +167,11 @@ public partial class Main
                 _slotsTest = true;
                 Log("hook de test : choix d'un slot et refus adversariaux");
             }
+            else if (argument == "--checkpoint-test")
+            {
+                _checkpointTest = true;
+                Log("hook de test : checkpoint distinct, isolé et non destructif");
+            }
             else if (argument == "--dynamic-world")
             {
                 _dynamicWorld = true;
@@ -204,6 +209,9 @@ public partial class Main
         _skipSlotSelection = _newGame || _noSaves || _slotsTest
             || arguments.Any(argument => argument.EndsWith("-test", StringComparison.Ordinal)
                 || argument == "--editor-shot");
+        if (_checkpointTest && (_resumeTest || _soakTest))
+            throw new InvalidOperationException(
+                "--checkpoint-test ne peut pas être combiné avec --resume-test ou --soak-test.");
     }
     /// <summary>Subscribes the host log to the domain events.</summary>
     /// <summary>
