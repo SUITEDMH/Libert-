@@ -47,6 +47,10 @@ Si un fichier partagé devient indispensable au lot de l'agent B, celui-ci s'arr
 
 ### 4.2 Agent B — ce que le second agent doit faire
 
+> **Relais Agent A → Agent B — 2026-12-30, commit `003fbfa`** : la configuration de production est désormais centralisée côté Agent A dans `SqliteSessionCaptureWriter.ProductionGameVersion`, dont la valeur validée est **`0.1.0`**. Le défaut prototype `SqliteSessionCaptureWriter.PrototypeGameVersion` reste **`unknown`**. Des tests ciblés couvrent l'écriture de `0.1.0` et le refus des versions `null`, vides ou composées d'espaces.
+>
+> **Câblage encore à faire par l'agent B**, dans son périmètre `godot/**` : dans `godot/Main.Saves.cs`, remplacer `SaveGameVersion = "0.1.0-prototype"` par `SaveGameVersion = SqliteSessionCaptureWriter.ProductionGameVersion`. Le fichier Godot n'a pas été modifié par l'agent A. Après ce câblage, relancer les builds Godot Debug/Release et la campagne de hooks, puis fournir les résultats sur la branche dédiée de l'agent B. Ces mesures ne valent ni validation Windows ni CI distante.
+
 1. **Analyser puis implémenter le workflow Godot du checkpoint** dans l'hôte existant. Le checkpoint doit rester un snapshot `Checkpoint` distinct et non destructif, en réutilisant les APIs v4 déjà livrées. Ne pas modifier SQLite, la reprise par slot ou la comparaison des métadonnées, qui sont réservées à l'agent A.
 2. **Câbler et tester ce workflow dans Godot** : ajouter ou adapter les hooks et les tests de `godot/**` et `tools/HookCampaign/**`, vérifier que le checkpoint ne remplace pas la sauvegarde existante et documenter le parcours joueur. Utiliser l'hôte et la scène existants ; ne pas ajouter de scène Godot ni d'UI de slots dans ce socle.
 3. **Encapsuler progressivement les écritures directes Godot/logique** dans des cas d'usage de l'hôte, en commençant par le checkpoint et les sauvegardes, sans déplacer les règles métier dans Godot.
