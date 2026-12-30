@@ -1,7 +1,7 @@
 # ARCH-009 — Restauration partielle d’une région
 
 **Version :** 0.1  
-**Statut :** Socle, preuve hôte, création neuve et streaming dynamique opt-in (`--dynamic-world`) implémentés ; activation par défaut écartée, politique LOD à arbitrer<br>
+**Statut :** Socle, preuve hôte, création neuve, lecture JSON selective et streaming dynamique opt-in (`--dynamic-world`) implémentés ; activation par défaut écartée, politique LOD à arbitrer<br>
 **Dépendances :** ARCH-004, ARCH-006, ARCH-008
 
 ## 1. Décision de périmètre
@@ -19,8 +19,12 @@ systèmes et les niveaux de détail asynchrones restent des chantiers séparés.
 ## 2. API
 
 ```csharp
-// Lecture typée, sans mutation du store.
+// Lecture typée complète, sans mutation du store.
 Result<CapturedEntityStoreState> EntityStoreSystem.ReadCapturedState(string? state);
+
+// Lecture des entités demandées, avec tous leurs composants décodés.
+Result<CapturedEntityStoreState> EntityStoreSystem.ReadCapturedState(
+    string? state, IReadOnlyCollection<EntityId> entityIds);
 
 // Application d'un sous-ensemble déjà décodé.
 Result EntityStoreSystem.RestoreSelected(
@@ -50,6 +54,24 @@ Une surcharge accepte également un `CapturedEntityStoreState` déjà décodé. 
 `Libert.Simulation.Entities`. Ils ne changent pas le payload SQLite ni les noms JSON des
 composants : une capture existante peut être utilisée directement.
 
+La surcharge `ReadCapturedState(state, entityIds)` est un chemin opt-in. Elle valide
+l’enveloppe, les métadonnées, les doublons et **toutes les clés de composants**, y compris
+hors sélection. Elle n’appelle en revanche les codecs que pour les entités demandées et
+retourne ces entités avec tous leurs composants. Un identifiant vide ou absent de la capture
+est refusé ; une sélection vide produit une capture vide après validation structurelle. Les
+valeurs de composants hors sélection
+ne sont pas validées sémantiquement par leur codec dans ce chemin ; la lecture complète
+`ReadCapturedState(state)` conserve son comportement strict et les refuse. Cette distinction
+explicite évite de confondre la vue partielle avec la lecture complète.
+
+`WorldRegionRestore.RestoreRegion(targetSystem, capturedState, regionId)` utilise deux
+lectures du même JSON : une passe interne ne décode que les composants nécessaires au
+calcul de la fermeture, puis une seconde décode tous les composants des entités sources
+retenues, y compris celles déjà présentes dans le store cible pour vérifier leur identité.
+Les dépendances présentes seulement dans le store cible restent réutilisées. Le filtre de la
+première passe est réservé au planificateur de composition ; il ne permet pas de restaurer un
+état partiel.
+
 `EncodeSelectedState` valide la sélection et conserve l’ordre de capture. `CaptureActiveState` applique le planificateur du streamer au focus courant et produit ce fragment sans appeler `Update`. `CaptureRegionState(regionId)` produit de la même manière la fermeture d’une région depuis l’archive complète, même si cette région est actuellement déchargée ; il ne modifie pas la projection active, la synchronisation de l’archive suivant les règles des autres captures. Ces fragments ne sont pas des sauvegardes de session complètes : `CaptureState` continue de capturer l’archive complète, y compris les entités gelées. La validation refuse les identifiants vides, les doublons, les métadonnées impossibles et les composants invalides ; les erreurs de codec sont retournées dans un `Result` (`entity.capture_state_failed`).
 
 ## 3. Fermeture des dépendances
@@ -73,13 +95,13 @@ des zones ou régions parentes : restaurer une région enfant ne charge donc pas
 territoire parent. Les références explicites peuvent néanmoins amener une entité située
 hors de ces bornes, par exemple le porteur d’un objet de la région.
 
-La lecture et le décodage d’une capture JSON existante restent complets pour ce premier
-incrément : une capture avec un composant inconnu ou malformé est refusée même si cet
-élément ne fait pas partie de la sélection. `CaptureActiveState` réutilise ce décodage
-complet pour produire le fragment de la projection active. `CaptureRegionState` lit en
-mémoire l’archive du streamer et produit son fragment sans relire un JSON complet ; la
-lecture sélective d’une capture JSON existante qui éviterait ce décodage reste à faire,
-sans changer le contrat ci-dessus.
+La lecture complète d’une capture JSON existante reste stricte. La lecture sélective par
+identifiants et la restauration régionale depuis du JSON évitent le décodage des valeurs
+hors sélection, mais conservent la validation structurelle et le refus des clés inconnues
+partout. `CaptureActiveState` et `CaptureRegionState` continuent d’utiliser l’archive
+décodée du streamer : ce chantier ne change pas leur format ni leur synchronisation. La
+restauration JSON d’une région utilise la seconde passe complète pour les entités retenues,
+afin que `RestoreSelected` ne reçoive jamais un composant omis.
 
 ## 4. Fusion avec une session existante
 
@@ -137,14 +159,18 @@ capture legacy, la preuve de projection est explicitement non applicable.
 Les tests `WorldRegionRestoreTests` couvrent la restauration dans un store peuplé, la
 réutilisation d’une zone et d’une région identiques, la conservation des entités sans
 rapport, la région parente, le porteur situé ailleurs, le refus de conflit, la référence
-absente et la géométrie invalide. `EntityStoreSystemTests` couvre aussi le rollback après
-une insertion partielle. `WorldContentRegionLoaderTests` couvre la création de plusieurs
-régions dans un store qui contient déjà une entité localisée sans rapport, et le refus
-sans mutation du store réel. Sous Godot, `--resume-test` et `--carried-resume-test`
-prouvent le branchement hôte ; la campagne Linux est verte avec **10/10 hooks**, dont
-la longue course et l'activité. La suite complète compte **1 389 tests verts en Release
-et en Debug** sur cette passe. Le mode `--dynamic-world` est également couvert par la
-reprise Godot et par les tests `DynamicRegionStreamerTests`. `EntityCaptureSelectionAdversarialTests` attaque aussi les captures décodées malformées et les échecs de codec.
+absente et la géométrie invalide. Les chemins JSON ajoutés couvrent aussi la réutilisation
+d’une dépendance cible, le refus d’une clé inconnue dans ou hors de la fermeture, et le
+saut du décodage d’une valeur invalide hors fermeture. `EntityStoreSystemTests` couvre
+aussi le rollback après une insertion partielle. `WorldContentRegionLoaderTests` couvre la
+création de plusieurs régions dans un store qui contient déjà une entité localisée sans
+rapport, et le refus sans mutation du store réel. Sous Godot, `--resume-test` et
+`--carried-resume-test` prouvent le branchement hôte ; la campagne Linux est verte avec
+**10/10 hooks**, dont la longue course et l'activité. La suite complète compte
+**1 421 tests verts en Release et en Debug** sur cette passe. Le mode `--dynamic-world`
+est également couvert par la reprise Godot et par les tests `DynamicRegionStreamerTests`.
+`EntityCaptureSelectionAdversarialTests` attaque les captures décodées malformées, les
+échecs de codec et la frontière de lecture selective.
 
 **Activation manuelle :** passer `--dynamic-world` aux arguments utilisateur de Godot,
 par exemple `godot --headless --path godot -- --resume-test --dynamic-world --no-saves`.
@@ -152,8 +178,10 @@ Sans cet argument, le streaming dynamique reste désactivé.
 
 **Incrément livré — capture de région depuis l’archive** : `CaptureRegionState` produit un fragment restaurable pour une région, y compris lorsqu’elle est déchargée, sans modifier la projection. Les tests couvrent la région distante, la restauration sélective et le refus d’une région absente sans mutation.
 
+**Incrément livré — lecture JSON selective** : `ReadCapturedState(state, entityIds)` ne décode que les entités demandées, avec tous leurs composants, tout en validant la structure et les clés de toute la capture. La restauration régionale JSON calcule d’abord la fermeture avec une passe interne légère, puis décode et restaure atomiquement uniquement les entités sources retenues. Les tests adversariaux couvrent les codecs hors sélection, les valeurs invalides hors sélection, les clés inconnues, les sélections absentes et l’absence de mutation après refus. La lecture complète reste compatible. Un benchmark indicatif est disponible dans `CaptureBenchmarks`; il ne valide pas un budget de transition.
+
 Reste à implémenter ou à arbitrer :
 
-- lecture sélective des captures JSON existantes sans décodage complet, et filtrage des systèmes sur les zones actives ;
+- filtrage des systèmes sur les zones actives ;
 - états asynchrones des ressources, LOD/culling et budgets de transition ;
 - choix de gameplay pour geler ou simuler les zones éloignées.

@@ -58,7 +58,8 @@ tenu par des tests nommés, pas par une intention.
 | Persistance SQLite | Toutes les surcharges de liste refusent un `SessionId` vide avec `persistence.invalid_session_id`, tandis que `null` continue de lister toutes les sessions. | `SqliteSessionSnapshotStoreTests.List_RejectsAnEmptySessionId` |
 | Persistance SQLite | `BackupAsync` crée une copie indépendante réouvrable, ne remplace ni une destination existante ni la source et retourne un `Result` pour un parent invalide. | `SqliteSessionSnapshotStoreTests.BackupAsync_*` |
 | Capture/restauration | `EncodeSelectedState` encode un sous-ensemble validé ; `CaptureActiveState` produit le fragment de projection du focus sans modifier le store actif. La capture complète de l’archive reste inchangée. | `EntityStoreSystemTests.EncodeSelectedState_FiltersEntitiesAndRefusesMissingSelection`, `DynamicRegionStreamerTests.CaptureActiveState_WritesOnlyTheProjectionAndKeepsTheCompleteArchive` |
-| Capture/restauration | Les captures décodées avec composants dupliqués, métadonnées impossibles ou valeurs invalides sont refusées ; une exception de codec est convertie en `Result`. | `EntityCaptureSelectionAdversarialTests` (5 cas) |
+| Capture/restauration | Les captures décodées avec composants dupliqués, métadonnées impossibles ou valeurs invalides sont refusées ; une exception de codec est convertie en `Result`. | `EntityCaptureSelectionAdversarialTests` (10 cas) |
+| Capture/restauration | La lecture JSON selective valide la structure et toutes les clés partout, mais n’appelle les codecs que pour les entités demandées ; une clé inconnue reste refusée et un refus ne mute pas le store. | `EntityCaptureSelectionAdversarialTests.ASelectiveRead_*`, `WorldRegionRestoreTests.RestoreRegion_FromJson_*` |
 | Persistance SQLite | L’initialisation vérifie l’intégrité des pages SQLite et refuse une base corrompue même si son schéma reste lisible. | `CrashResumeAdversarialTests.Initialize_RefusesCorruptedDataPagesInsteadOfAcceptingThem` |
 | Reprise par slot | Le snapshot est relu avec `SnapshotId + SlotId` dans la même requête ; un identifiant connu dans un autre slot ne peut pas être repris. Les métadonnées de la liste et de la ligne relue sont comparées. | `SqliteSessionLoaderTests.LoadSnapshot_InAnotherSlot_IsRefused`, `SessionResumeAdversarialTests.ResumeMetadataComparison_RefusesEveryChangedField` |
 | Arrêt brutal et reprise | Une écriture interrompue avant son commit reste invisible pour les lecteurs, et son annulation ne laisse rien. Une base coupée en deux, supprimée ou remplacée par un dossier sous le store répond par un refus clair, jamais par une exception lâchée à l'appelant. | `CrashResumeAdversarialTests.AWriteInterruptedBeforeItsCommit_IsInvisibleAndLeavesNothing`, `ADatabaseCutInHalf_AnswersHonestlyInsteadOfThrowing`, `ADatabaseDeletedUnderTheStore_AnswersInsteadOfThrowing`, `AFolderWhereTheDatabaseShouldBe_IsRefused` |
@@ -108,7 +109,7 @@ Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locale
 
 - **`EntityStore.Remove` et `With<T>` sont O(n)** sur l'ordre de création (dette notée en revue, assumée dans le code : « O(n): fine while populations stay modest »). Mesure §5 : le cycle create+add+remove passe de ~4 µs à ~31 µs par entité entre 100 et 10 000 entités — **sans effet à la cible ≤ 1 000**. Point de réévaluation : si ce cycle dépasse 50 µs/entité à la population cible, ou si un profilage le montre chaud, indexer l'ordre de création.
 - **Capture en deux temps depuis SES-022** : sous le lock de session, seule la copie brute tourne (0,5 ms à 1 000 entités, 10,8 ms à 10 000, §5) ; l'encodage JSON part en tâche de fond dans la file de sauvegarde. Avant SES-022, l'encodage entier tenait le lock (114 ms à 10 000). Reste en Phase 5 si les populations dépassent ces seuils : réduire encore la copie.
-- **Chargement à la demande (principe du porteur, Phase 5) : ne charger et ne simuler que ce qui est visible autour du joueur.** `DynamicRegionStreamer` et son planner chargent/déchargent les régions autour du focus, conservent l'archive complète et sont testés, y compris avec `--dynamic-world` dans Godot. La reprise complète sans ce mode charge encore tout le store. L’activation par défaut est écartée : le mode s’active manuellement avec `--dynamic-world`. `CaptureRegionState` fournit désormais un fragment par région depuis l’archive en mémoire ; restent la lecture sélective des captures JSON existantes sans décodage complet, les systèmes filtrés sur les zones actives, les états asynchrones des ressources et les budgets LOD/culling. La politique de simulation ou de gel des zones éloignées reste une décision de gameplay à trancher.
+- **Chargement à la demande (principe du porteur, Phase 5) : ne charger et ne simuler que ce qui est visible autour du joueur.** `DynamicRegionStreamer` et son planner chargent/déchargent les régions autour du focus, conservent l'archive complète et sont testés, y compris avec `--dynamic-world` dans Godot. La reprise complète sans ce mode charge encore tout le store. L’activation par défaut est écartée : le mode s’active manuellement avec `--dynamic-world`. `CaptureRegionState` fournit un fragment par région depuis l’archive en mémoire ; `ReadCapturedState(state, entityIds)` et la restauration régionale JSON offrent désormais une lecture sélective du JSON existant, sans décoder les valeurs hors sélection. Restent les systèmes filtrés sur les zones actives, les états asynchrones des ressources et les budgets LOD/culling. La politique de simulation ou de gel des zones éloignées reste une décision de gameplay à trancher.
 - **`Zones.At` était un balayage linéaire** : référence de 170,7 µs à 1 000 zones dans le benchmark du 2026-12-23. **Corrigé par un index spatial BVH** : le snapshot est réutilisé tant que les composants `Zone` et l'ordre relatif des zones n'ont pas changé ; une hiérarchie trafiquée retombe sur l'ancien parcours point par point pour conserver ses erreurs. Mesure avant/après : §5.1.
 - **Le déplacement payait ce balayage à chaque pas, et la mesure ne le voyait pas (corrigé).** `ai.wander` appelait `Zones.IsBlocked` pour chaque marcheur et chaque pas, donc un `Zones.At` complet, qui alloue l'ensemble des ancêtres de chaque zone candidate. Le tick à 1 000 PNJ coûtait **10,7 ms**, soit 2,7 fois le budget de mise à jour, alors que la ligne du tableau 3.1 annonçait encore 0,7 ms hérités d'une mesure antérieure à la collision. `ZoneIndex` lit la hiérarchie une fois par tick, ou réutilise le snapshot si aucun `Zone` ni l'ordre de création n'a changé (profondeur et drapeau précalculés), et répond sans allocation de balayage : **0,72 ms** à 1 000 PNJ, 4,9 ms à 10 000, soit un facteur 15 (0,68 ms avant la correction de débordement de `Interest` arrivée par `main`, qui passe les distances en décimal : 6 % de coût pour un filtre qui ne peut plus déborder). Le chemin d'origine est conservé en repli quand la hiérarchie est refusée (sauvegarde trafiquée), pour que le comportement ne change pas.
 - **Le foyer d'intérêt était relu pour chaque entité (corrigé).** `Interest.IsNear` lisait la `Location` du joueur à chaque appel, soit un composant de plus par PNJ et par système. `Interest.FocusPoint` le lit une fois et `Interest.IsNear(point, point, rayon)` applique la même règle : mesure §5, le filtre de vue passe de 195 à 67 µs par image à 1 000 PNJ.
@@ -119,7 +120,7 @@ Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locale
 `benchmarks/Libert.Benchmarks` — console sans dépendance externe, médianes sur itérations (chauffage inclus), quatre familles :
 
 1. **EntityStore** : `Get`, `Set`, `Contains`, `With` complets, cycle create+add+remove, à N ∈ {100, 1 000, 10 000} ;
-2. **Capture/restauration** : `EntityStoreSystem` avec taille du payload ; depuis SES-022 la famille sépare la copie brute `CaptureRawState` (ce qui tourne sous le lock) de l'encodage `EncodeState` (ce qui tourne hors lock) ;
+2. **Capture/restauration** : `EntityStoreSystem` avec taille du payload ; depuis SES-022 la famille sépare la copie brute `CaptureRawState` (ce qui tourne sous le lock) de l'encodage `EncodeState` (ce qui tourne hors lock), puis mesure `ReadCapturedState` complet contre une lecture d'un petit sous-ensemble ;
 3. **Ordonnanceur** : un tick complet à 10 et 50 systèmes ;
 4. **Zones** : `Zones.At` et `Zones.Create` (contrôle de chevauchement) sur une grille de 100 et 1 000 zones.
 
@@ -146,6 +147,21 @@ Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, m�
 | `CaptureState` (total, référence) | 0,48 ms | 9,8 ms | 76,4 ms |
 | Taille du payload | 15 ko | 151 ko | 1,52 Mo |
 | `RestoreState` | 1,1 ms | 15,5 ms | 68,5 ms |
+
+### Lecture JSON selective — instantané du 2026-12-30
+
+Mesure Linux Release avec 25 itérations et 5 warmups, sélection de 1 % des entités
+(au minimum une) :
+
+| Entités | Sélection | Lecture complète | Lecture selective |
+|---|---:|---:|---:|
+| 100 | 1 | 1 889,20 µs | 1 528,30 µs |
+| 1 000 | 10 | 16 774,70 µs | 10 022,90 µs |
+| 10 000 | 100 | 62 107,60 µs | 35 251,70 µs |
+
+Ces médianes sont un instantané indicatif, pas un seuil de performance. Elles ne valident
+ni le budget hôte de 4 ms ni une transition asynchrone ; les mesures précédentes ont aussi
+montré une variabilité importante.
 
 ### Vue du hôte : par image, côté moteur (N PNJ)
 

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Libert.Simulation.Tests" />
+    <InternalsVisibleTo Include="Libert.Composition" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />

@@ -17,7 +17,11 @@ namespace Libert.Composition;
 /// </summary>
 public static class WorldRegionRestore
 {
-    /// <summary>Reads a capture and restores the requested region atomically.</summary>
+    /// <summary>
+    /// Reads a capture and restores the requested region atomically. A lightweight
+    /// first pass computes the region closure without decoding unrelated components;
+    /// a second pass decodes all components of the source entities in that closure.
+    /// </summary>
     public static Result RestoreRegion(
         EntityStoreSystem targetSystem,
         string capturedState,
@@ -28,10 +32,24 @@ public static class WorldRegionRestore
             return Failure("entity.restore_invalid_state",
                 "A region restore needs a captured entity state.");
 
-        var read = targetSystem.ReadCapturedState(capturedState);
+        var planning = targetSystem.ReadCapturedStateForPlanning(
+            capturedState, RegionPlanningComponentKeys);
+        if (planning.IsFailure)
+            return Result.Failure(planning.Error!);
+
+        var requiredResult = PlanRegion(targetSystem.Store, planning.Value, regionId);
+        if (requiredResult.IsFailure)
+            return Result.Failure(requiredResult.Error!);
+
+        var sourceIds = planning.Value.Entities
+            .Select(entity => entity.Info.Id)
+            .ToHashSet();
+        var toRead = requiredResult.Value.Where(sourceIds.Contains).ToArray();
+        var read = targetSystem.ReadCapturedState(capturedState, toRead);
         if (read.IsFailure)
             return Result.Failure(read.Error!);
-        return RestoreRegion(targetSystem, read.Value, regionId);
+
+        return targetSystem.RestoreSelected(read.Value, toRead);
     }
 
     /// <summary>
@@ -49,25 +67,41 @@ public static class WorldRegionRestore
         if (regionId.IsEmpty)
             return Failure("world.region_not_found", "A region needs a valid id.");
 
-        var graphResult = CreateGraph(targetSystem.Store, capture);
-        if (graphResult.IsFailure)
-            return Result.Failure(graphResult.Error!);
-        var graph = graphResult.Value;
-        var requiredResult = BuildRequired(graph, capture.Entities, [regionId]);
+        var requiredResult = PlanRegion(targetSystem.Store, capture, regionId);
         if (requiredResult.IsFailure)
             return Result.Failure(requiredResult.Error!);
         var required = requiredResult.Value;
 
-        if (ValidateGeometry(graph, required) is { } geometryError)
-            return Result.Failure(geometryError);
-
         // Target-only dependencies are already in the session and need no
         // insertion. RestoreSelected reuses identical existing entities and
         // refuses conflicts before applying any missing one.
-        var toImport = required
-            .Where(graph.HasSource)
-            .ToArray();
+        var sourceIds = capture.Entities
+            .Select(entity => entity.Info.Id)
+            .ToHashSet();
+        var toImport = required.Where(sourceIds.Contains).ToArray();
         return targetSystem.RestoreSelected(capture, toImport);
+    }
+
+    private static Result<HashSet<EntityId>> PlanRegion(
+        EntityStore target,
+        CapturedEntityStoreState capture,
+        EntityId regionId)
+    {
+        if (regionId.IsEmpty)
+            return Failure<HashSet<EntityId>>("world.region_not_found",
+                "A region needs a valid id.");
+
+        var graphResult = CreateGraph(target, capture);
+        if (graphResult.IsFailure)
+            return Result<HashSet<EntityId>>.Failure(graphResult.Error!);
+        var graph = graphResult.Value;
+        var requiredResult = BuildRequired(graph, capture.Entities, [regionId]);
+        if (requiredResult.IsFailure)
+            return requiredResult;
+
+        if (ValidateGeometry(graph, requiredResult.Value) is { } geometryError)
+            return Result<HashSet<EntityId>>.Failure(geometryError);
+        return Result<HashSet<EntityId>>.Success(requiredResult.Value);
     }
 
     /// <summary>
@@ -417,6 +451,19 @@ public static class WorldRegionRestore
 
     private static Result<T> Failure<T>(string code, string message)
         => Result<T>.Failure(Error(code, message));
+
+    // These are the only components needed to compute a region closure. Other
+    // components are decoded only after the exact import set is known.
+    private static readonly HashSet<ContentId> RegionPlanningComponentKeys =
+    [
+        ContentId.Parse("world.location"),
+        ContentId.Parse("world.zone"),
+        ContentId.Parse("world.region"),
+        ContentId.Parse("world.carried_by"),
+        ContentId.Parse("character.parentage"),
+        ContentId.Parse("character.relations"),
+        ContentId.Parse("character.family")
+    ];
 
     /// <summary>
     /// Entity references carried by the world and character components. The

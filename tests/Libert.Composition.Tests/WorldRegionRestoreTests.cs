@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Time;
@@ -182,6 +183,129 @@ public sealed class WorldRegionRestoreTests
         Assert.True(restored.IsFailure);
         Assert.Equal("world.restore_invalid_reference", restored.Error?.Code);
         Assert.Equal(before, targetSystem.CaptureState());
+    }
+
+    [Fact]
+    public void RestoreRegion_FromJson_RefusesUnknownComponentsOutsideTheClosure()
+    {
+        var state = RegionCaptureWithComponent(
+            onRegion: false, "test.missing", out var region, out var outside);
+        var codecs = SessionCodecs.Build();
+        var target = new EntityStore();
+        var sentinel = Entity(target, Guid.NewGuid(), new Location(new WorldPosition(300, 300)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+        var before = targetSystem.CaptureState();
+
+        var complete = targetSystem.ReadCapturedState(state);
+        Assert.True(complete.IsFailure);
+        Assert.Equal("entity.restore_unknown_component", complete.Error?.Code);
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, state, region);
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("entity.restore_unknown_component", restored.Error?.Code);
+        Assert.Equal(before, targetSystem.CaptureState());
+        Assert.False(target.Contains(region));
+        Assert.False(target.Contains(outside));
+        Assert.True(target.Contains(sentinel));
+    }
+
+    [Fact]
+    public void RestoreRegion_FromJson_SkipsInvalidValuesOutsideTheClosure()
+    {
+        var state = RegionCaptureWithComponent(
+            onRegion: false, "ai.needs", out var region, out var outside);
+        var codecs = SessionCodecs.Build();
+        var target = new EntityStore();
+        var sentinel = Entity(target, Guid.NewGuid(), new Location(new WorldPosition(300, 300)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+
+        var complete = targetSystem.ReadCapturedState(state);
+        Assert.True(complete.IsFailure);
+        Assert.Equal("ai.needs_invalid", complete.Error?.Code);
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, state, region);
+
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.True(target.Contains(region));
+        Assert.False(target.Contains(outside));
+        Assert.True(target.Contains(sentinel));
+    }
+
+    [Fact]
+    public void RestoreRegion_FromJson_RefusesUnknownComponentsInsideTheClosure()
+    {
+        var state = RegionCaptureWithComponent(
+            onRegion: true, "test.missing", out var region, out _);
+        var codecs = SessionCodecs.Build();
+        var target = new EntityStore();
+        var sentinel = Entity(target, Guid.NewGuid(), new Location(new WorldPosition(300, 300)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+        var before = targetSystem.CaptureState();
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, state, region);
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("entity.restore_unknown_component", restored.Error?.Code);
+        Assert.Equal(before, targetSystem.CaptureState());
+        Assert.False(target.Contains(region));
+        Assert.True(target.Contains(sentinel));
+    }
+
+    [Fact]
+    public void RestoreRegion_FromJson_ReusesAnIdenticalTargetDependency()
+    {
+        var codecs = SessionCodecs.Build();
+        var source = new EntityStore();
+        var root = Zone(source, Guid.NewGuid(), "root", new ZoneBounds(0, 0, 100, 100));
+        var region = Region(source, Guid.NewGuid(), "base",
+            new ZoneBounds(0, 0, 100, 100), [root]);
+        var capture = new EntityStoreSystem(source, codecs).CaptureState();
+        Assert.NotNull(capture);
+        var target = new EntityStore();
+        Assert.True(target.AddEntity(root).IsSuccess);
+        Assert.True(target.Add(root, source.Get<Zone>(root).Value).IsSuccess);
+        var sentinel = Entity(target, Guid.NewGuid(), new Location(new WorldPosition(300, 300)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, capture, region);
+
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.True(target.Contains(region));
+        Assert.Equal(3, target.Count);
+        Assert.True(target.Contains(sentinel));
+        Assert.Equal(root, target.Get<WorldRegion>(region).Value.Zones.Single());
+    }
+
+    private static string RegionCaptureWithComponent(
+        bool onRegion,
+        string key,
+        out EntityId region,
+        out EntityId outside)
+    {
+        var source = new EntityStore();
+        var codecs = SessionCodecs.Build();
+        var zone = Zone(source, Guid.NewGuid(), "zone", new ZoneBounds(0, 0, 10, 10));
+        region = Region(source, Guid.NewGuid(), "base", new ZoneBounds(0, 0, 10, 10), [zone]);
+        outside = Entity(source, Guid.NewGuid(), new Location(new WorldPosition(200, 200)));
+        var capture = new EntityStoreSystem(source, codecs).CaptureState();
+        Assert.NotNull(capture);
+        var root = JsonNode.Parse(capture)!.AsObject();
+        AddComponent(root, onRegion ? region : outside, key);
+        return root.ToJsonString();
+    }
+
+    private static void AddComponent(JsonObject root, EntityId id, string key)
+    {
+        var entity = root["entities"]!.AsArray()
+            .Select(node => node!.AsObject())
+            .Single(candidate => candidate["id"]!.GetValue<string>()
+                == id.Value.ToString("D"));
+        entity["components"]!.AsArray().Add(new JsonObject
+        {
+            ["key"] = key,
+            ["value"] = new JsonObject()
+        });
     }
 
     private static EntityId Zone(

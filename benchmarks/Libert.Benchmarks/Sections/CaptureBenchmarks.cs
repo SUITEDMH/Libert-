@@ -21,7 +21,7 @@ internal static class CaptureBenchmarks
     Console.WriteLine("EntityStoreSystem capture/restore (whole store)");
     foreach (var count in new[] { 100, 1_000, 10_000 })
     {
-        var store = BuildStore(count, out _);
+        var store = BuildStore(count, out var ids);
         var system = new EntityStoreSystem(store, NewRegistry());
         string? captured = null;
         object? raw = null;
@@ -50,6 +50,12 @@ internal static class CaptureBenchmarks
 
         Report($"  RestoreState               N={count,6}",
             MedianOfRestore(captured), 1);
+
+        var selectedIds = ids.Take(Math.Max(1, count / 100)).ToArray();
+        Report($"  ReadCapturedState (complete) N={count,6}",
+            MedianOf(25, 5, () => { _ = system.ReadCapturedState(captured); }), 1);
+        Report($"  ReadCapturedState (selected) N={count,6}, {selectedIds.Length} entités",
+            MedianOf(25, 5, () => { _ = system.ReadCapturedState(captured, selectedIds); }), 1);
     }
 
     Console.WriteLine();

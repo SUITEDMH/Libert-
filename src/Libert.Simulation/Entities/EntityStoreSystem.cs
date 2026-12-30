@@ -310,10 +310,62 @@ public sealed class EntityStoreSystem
     /// detached from the JSON document and can be used by a selective restore.
     /// </summary>
     public Result<CapturedEntityStoreState> ReadCapturedState(string? state)
+        => ReadCapturedStateCore(state, selection: null);
+
+    /// <summary>
+    /// Reads only the requested entities from a capture. The JSON envelope,
+    /// every entity/component structure and every component key are validated,
+    /// but codecs are invoked only for selected entities. Component values
+    /// outside the selection are not decoded; callers must select the complete
+    /// dependency closure they intend to restore.
+    /// </summary>
+    public Result<CapturedEntityStoreState> ReadCapturedState(
+        string? state,
+        IReadOnlyCollection<EntityId> entityIds)
     {
+        ArgumentNullException.ThrowIfNull(entityIds);
+        return ReadCapturedStateCore(state, entityIds);
+    }
+
+    /// <summary>
+    /// Reads a capture for a composition-level planner, invoking codecs only for
+    /// the supplied component keys. All entities, the JSON structure and component
+    /// keys are still validated; omitted values are not decoded. The returned
+    /// partial state is for planning only and must not be passed to RestoreSelected.
+    /// </summary>
+    internal Result<CapturedEntityStoreState> ReadCapturedStateForPlanning(
+        string? state,
+        IReadOnlyCollection<ContentId> componentKeys)
+    {
+        ArgumentNullException.ThrowIfNull(componentKeys);
+        return ReadCapturedStateCore(state, selection: null, componentKeys);
+    }
+
+    private Result<CapturedEntityStoreState> ReadCapturedStateCore(
+        string? state,
+        IReadOnlyCollection<EntityId>? selection,
+        IReadOnlyCollection<ContentId>? componentKeys = null)
+    {
+        var selectedIds = selection is null ? null : new HashSet<EntityId>();
+        if (selection is not null)
+        {
+            foreach (var id in selection)
+            {
+                if (id.IsEmpty)
+                    return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                        "A selected entity cannot have an empty id.");
+                selectedIds!.Add(id);
+            }
+        }
+
         if (state is null)
+        {
+            if (selectedIds is { Count: > 0 })
+                return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                    "A selected entity is missing from the capture.");
             return Result<CapturedEntityStoreState>.Success(
                 new CapturedEntityStoreState([]));
+        }
         if (string.IsNullOrWhiteSpace(state))
             return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                 "The captured state is empty.");
@@ -368,6 +420,7 @@ public sealed class EntityStoreSystem
             if (!seenIds.Add(id))
                 return Failure<CapturedEntityStoreState>("entity.restore_duplicate_id",
                     $"Entity '{id}' appears twice in the capture.");
+            var selected = selectedIds is null || selectedIds.Contains(id);
 
             if (!entityObject.ContainsKey("definitionId"))
                 return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
@@ -429,14 +482,28 @@ public sealed class EntityStoreSystem
                     return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                         $"Component '{key}' of entity '{id}' has no value.");
 
+                var decode = selected
+                    && (componentKeys is null || componentKeys.Contains(key));
+                if (!decode)
+                    continue;
+
                 var read = codec.Read(valueNode.ToJsonString());
                 if (read.IsFailure)
                     return Result<CapturedEntityStoreState>.Failure(read.Error!);
                 components.Add(new CapturedComponentState(codec, read.Value));
             }
 
-            parsed.Add(new CapturedEntityState(
-                new EntityInfo(id, definitionId, definitionVersion), components));
+            if (selected)
+            {
+                parsed.Add(new CapturedEntityState(
+                    new EntityInfo(id, definitionId, definitionVersion), components));
+            }
+        }
+
+        if (selectedIds is not null && selectedIds.Any(id => !seenIds.Contains(id)))
+        {
+            return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                "A selected entity is missing from the capture.");
         }
 
         return Result<CapturedEntityStoreState>.Success(
