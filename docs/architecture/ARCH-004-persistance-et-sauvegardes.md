@@ -140,7 +140,7 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 
 ### 5.4 Contrat du store (`SqliteSessionSnapshotStore`)
 
-- `InitializeAsync` : ouvre la base, applique les migrations.
+- `InitializeAsync` : ouvre la base, vérifie son intégrité SQLite et applique les migrations ; une base corrompue est refusée avec `persistence.database_initialize_failed`.
 - `SaveAsync` : valide version et contenu (objet JSON), insère dans une transaction ; identifiant déjà utilisé → refus.
 - `BackupAsync(destinationPath)` : copie en ligne SQLite vers un nouveau fichier, sans écraser une destination existante. Le fichier temporaire est écrit dans le dossier de destination puis déplacé atomique ; un échec ou une annulation ne laisse pas de destination partielle.
 - `LoadAsync` : succès avec valeur nulle si absent ; erreur explicite si format inconnu ou contenu invalide. La surcharge `LoadAsync(snapshotId, slotId)` filtre `SnapshotId` et `SlotId` dans la même requête SQL.
@@ -156,12 +156,12 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 - Une sauvegarde = une seule transaction ; paramètres toujours liés, jamais de concaténation.
 - Mode WAL, attente maximale de 5 secondes si un autre programme verrouille.
 - Échec d'un writer testé : la transaction existante est **préservée** (le témoin écrit avant échec survit, celui d'après est annulé).
-- Le contrôle d'intégrité SQLite au démarrage et la récupération après corruption restent à prototyper.
+- Le contrôle `PRAGMA integrity_check` est exécuté à l'initialisation, avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption et la reconstruction depuis une sauvegarde restent à prototyper.
 - Les sauvegardes physiques utilisent `BackupAsync` : copie en ligne SQLite vers un nouveau fichier, sans écraser une destination existante. Copier directement `session.db` pendant une écriture, ou après un arrêt brutal sans `-wal`, reste déconseillé.
 
 ## 7. Tests (exigés, existants)
 
-La suite complète de cette passe compte **1 381 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
+La suite complète de cette passe compte **1 382 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
 
 - migrations idempotentes, répétées, migration des bases versions 1, 2 et 3, migration v3 → v4 vers `default` sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
 - métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
@@ -171,6 +171,7 @@ La suite complète de cette passe compte **1 381 tests verts en Debug et en Rele
 - slots : round-trip du `SlotId`, lectures/latest/list par slot, APIs legacy sur `default`, reprise isolée et slot vide sans fallback ; lecture par `(SnapshotId, SlotId)` qui refuse un identifiant connu dans un autre slot ;
 - listes : un `SessionId` vide est refusé avec `persistence.invalid_session_id` dans toutes les surcharges, tandis que `null` continue de lister toutes les sessions (`List_RejectsAnEmptySessionId`) ;
 - sauvegardes physiques : `BackupAsync` produit une base réouvrable et indépendante, refuse une destination existante ou la source, et retourne un refus pour un parent invalide (`BackupAsync_*` dans `SqliteSessionSnapshotStoreTests`) ;
+- intégrité : une page de données altérée avec schéma lisible est refusée à l'initialisation (`CrashResumeAdversarialTests.Initialize_RefusesCorruptedDataPagesInsteadOfAcceptingThem`) ;
 - accès avant initialisation ; opération après fermeture (`persistence.store_closed`) ; annulation sans écriture ;
 - sauvegardes simultanées ; fermeture pendant des sauvegardes ; base verrouillée par un autre programme ;
 - fixtures WAL + clés étrangères ; écriture qui échoue sans corrompre l'existant ;
@@ -246,7 +247,7 @@ création du monde sont sautées, et la vue est reconstruite à partir du store 
 2. ✅ Migrations transactionnelles et idempotentes ; base plus récente refusée.
 3. ✅ Une sauvegarde est écrite entièrement ou pas du tout, et n'en remplace aucune autre.
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
-5. ✅ Gate Release + Debug verte (**1 381 tests** sur cette passe) — à relancer sur Windows au moment de la validation.
+5. ✅ Gate Release + Debug verte (**1 382 tests** sur cette passe) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
 7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).

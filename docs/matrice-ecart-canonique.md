@@ -10,8 +10,8 @@
 
 Les résultats ci-dessous sont des exécutions locales, pas une validation humaine Windows ni un run CI distant.
 
-- `dotnet test Libert.sln` : **1 381/1 381 tests en Debug**, 0 échec.
-- `dotnet test Libert.sln --configuration Release` : **1 381/1 381 tests en Release**, 0 échec.
+- `dotnet test Libert.sln` : **1 382/1 382 tests en Debug**, 0 échec.
+- `dotnet test Libert.sln --configuration Release` : **1 382/1 382 tests en Release**, 0 échec.
 - Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
 - Campagne `HookCampaign` : **10/10 hooks verts** : collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise et longue course.
 - Hooks complémentaires : social **10/10**, reprise portée **RÉUSSI (2 vérifications)**, activité **5/5**, reprise avec `--dynamic-world` **RÉUSSI (2 vérifications)**.
@@ -60,7 +60,7 @@ Un document de référence décrit une exigence, pas une preuve d’implémentat
 | `SYS-STREAM` | P4 | **Partiel** : `DynamicRegionStreamer`, planner, archive complète et tests existent ; le chargement/déchargement est actif manuellement avec `--dynamic-world`. | L’activation par défaut est écartée. États asynchrones des ressources, LOD/culling et budgets ne sont pas couverts ; la politique de simulation des zones éloignées reste à arbitrer. | Benchmark de transition sans chargement bloquant hors budget convenu. |
 | `SYS-SAVE` | P0/P1 | **Partiel avancé** : SQLite v4, slots, `Checkpoint`, migration `default`, rétention isolée, versions de contenus, reprise par slot et identité du joueur persistante. | Sélection UI, historique nommé, workflow Godot du checkpoint et scénarios Windows restent ouverts. Les APIs legacy restent sur `default`. | Sauvegarde/rechargement sans perte et checkpoint distinct non destructif, puis validation du workflow joueur. |
 | `SYS-TOOLS` | P0/P3 | **Partiel** : bibliothèque, CLI et panneau d’édition de contenu existent. | Import/export, documentation et traçabilité individuelle des activités/métiers restent à compléter. | Ajout d’un métier ou événement sans écrire de C#. |
-| `SYS-QUALITY` | P0 | **Socle présent** : 1 381 tests Debug/Release, builds Godot 0/0 et campagne 10/10 sur cette passe. | Aucun workflow distant validé ; workflows suspendus. Benchmarks, licences et validation Windows restent à compléter. | CI validée seulement avec nouvelle autorisation, puis benchmarks reproductibles. |
+| `SYS-QUALITY` | P0 | **Socle présent** : 1 382 tests Debug/Release, builds Godot 0/0 et campagne 10/10 sur cette passe. | Aucun workflow distant validé ; workflows suspendus. Benchmarks, licences et validation Windows restent à compléter. | CI validée seulement avec nouvelle autorisation, puis benchmarks reproductibles. |
 | `SYS-OPS` | P4 | **Partiel** : checklist Windows et validations Linux existent. | Validation Windows, packaging et crash reports ne sont pas faits. | Build Windows reproductible et essai sur configuration réelle. |
 
 ## Constats transverses importants
@@ -83,6 +83,7 @@ Un document de référence décrit une exigence, pas une preuve d’implémentat
 | Fondations de capture | Champs d’enveloppe JSON inconnus refusés à la racine, sur l’entité et sur le composant, sans écriture partielle ; classes de stockage SQLite vérifiées sur huit cas altérés ; reprise relue avec `SnapshotId + SlotId` et comparaison des métadonnées. | `EntityStoreSystemTests` **23/23**, robustesse ciblée **30/30**, persistence **85/85**, suite complète **1 376/1 376** Debug et Release. |
 | Validation des identifiants de liste | Refus d’un `SessionId` vide dans toutes les surcharges de `ListAsync`, avec `persistence.invalid_session_id`, sans changer `null` pour toutes les sessions. | `SqliteSessionSnapshotStoreTests.List_RejectsAnEmptySessionId`, persistence **86/86**, suite complète **1 377/1 377** Debug et Release. |
 | Sauvegarde physique | `BackupAsync` produit une copie SQLite en ligne indépendante, refuse une destination existante ou la source, et retourne un refus pour un parent invalide sans destination partielle. | `BackupAsync_CreatesAnIndependentConsistentDatabase`, `BackupAsync_RefusesAnExistingDestinationWithoutChangingIt`, `BackupAsync_RefusesTheSourceDatabase`, `BackupAsync_WithAnInvalidDestinationParent_ReturnsAFailure` ; persistence **90/90**, suite complète **1 381/1 381** Debug et Release. |
+| Contrôle d’intégrité SQLite | `InitializeAsync` exécute `PRAGMA integrity_check` avant migration ou WAL et refuse une page de données corrompue avec `persistence.database_initialize_failed`. | `CrashResumeAdversarialTests.Initialize_RefusesCorruptedDataPagesInsteadOfAcceptingThem` ; persistence **91/91**, suite complète **1 382/1 382** Debug et Release. La récupération automatique reste ouverte. |
 
 Les increments antérieurs de cette revue étaient locaux. Les changements sont suivis par Git ; aucun workflow GitHub n’a été activé.
 

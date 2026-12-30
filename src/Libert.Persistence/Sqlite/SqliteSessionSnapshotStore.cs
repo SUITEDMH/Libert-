@@ -277,17 +277,42 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
 
         using var connection = OpenConnection();
         var version = ReadDatabaseVersion(connection);
-        if (version < CurrentDatabaseVersion)
-            version = Migrate(connection);
 
         // A database that is too recent must stay exactly as it is.
         if (version > CurrentDatabaseVersion)
             return Result.Failure(Failure("persistence.database_version_newer",
                 $"Database version {version} is newer than supported version {CurrentDatabaseVersion}."));
 
+        VerifyIntegrity(connection);
+        if (version < CurrentDatabaseVersion)
+            version = Migrate(connection);
+
         Execute(connection, "PRAGMA journal_mode = WAL;");
         _initialized = true;
         return Result.Success();
+    }
+
+    private static void VerifyIntegrity(SqliteConnection connection)
+    {
+        // A readable schema and version do not prove that the data pages are intact.
+        // Check the whole database before a migration or WAL conversion changes it.
+        using var command = CreateCommand(connection, "PRAGMA integrity_check;");
+        using var reader = command.ExecuteReader();
+        var issues = new List<string>();
+        while (reader.Read())
+        {
+            var message = reader.GetString(0);
+            if (!string.Equals(message, "ok", StringComparison.Ordinal))
+                issues.Add(message);
+        }
+
+        if (issues.Count > 0)
+        {
+            throw new SqliteException(
+                $"SQLite integrity check failed: {string.Join("; ", issues)}",
+                11,
+                11);
+        }
     }
 
     /// <returns>The version of the database after the migration.</returns>

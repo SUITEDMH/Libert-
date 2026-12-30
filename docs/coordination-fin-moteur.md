@@ -13,7 +13,7 @@ L'objectif est de **finir le moteur avec l'ensemble des chantiers encore ouverts
 
 Branche de travail : `feature/moteur-familles-jouables`. La répartition initiale part de `8437319` ; chaque nouveau lot part du HEAD poussé le plus récent.
 
-Le socle déjà livré ne doit pas être refait : SQLite v4, migration vers `default`, rétention par slot, reprise isolée par `SnapshotId + SlotId`, comparaison des métadonnées de reprise, durcissement de la capture et des types SQLite, sauvegarde physique `BackupAsync`, ainsi que le socle de streaming dynamique. La référence locale au 2026-12-30 est de **1 381 tests en Debug et en Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10** et reprises **2 vérifications chacune**. Ces mesures doivent être rejouées après chaque changement de code ; elles ne valent pas validation Windows ou CI distante.
+Le socle déjà livré ne doit pas être refait : SQLite v4, migration vers `default`, rétention par slot, reprise isolée par `SnapshotId + SlotId`, comparaison des métadonnées de reprise, durcissement de la capture et des types SQLite, sauvegarde physique `BackupAsync`, contrôle d’intégrité SQLite, ainsi que le socle de streaming dynamique. La référence locale au 2026-12-30 est de **1 382 tests en Debug et en Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10** et reprises **2 vérifications chacune**. Ces mesures doivent être rejouées après chaque changement de code ; elles ne valent pas validation Windows ou CI distante.
 
 ## 2. Responsabilités
 
@@ -40,7 +40,7 @@ Si un fichier partagé devient indispensable au lot de l'agent B, celui-ci s'arr
 ### 4.1 Agent A — fondations du moteur
 
 1. **Terminer l'audit capture/entités/streaming** en lecture seule d'abord. Ne corriger qu'un défaut reproductible et consigner la preuve ; aucun défaut canonical GUID n'est réputé confirmé à ce stade.
-2. **Traiter les chantiers de persistance encore ouverts** : contrôle d'intégrité SQLite et récupération après corruption, configuration de version de production et validation des contrats restants d'ARCH-004. La copie physique `BackupAsync` est déjà livrée et ne doit pas être refaite.
+2. **Traiter les chantiers de persistance encore ouverts** : récupération automatique après corruption, configuration de version de production et validation des contrats restants d'ARCH-004. La copie physique `BackupAsync` et le contrôle `PRAGMA integrity_check` à l'initialisation sont déjà livrés et ne doivent pas être refaits.
 3. **Avancer le socle de streaming sans changer son opt-in** : capture JSON découpée par région, filtrage des systèmes sur les zones actives, états asynchrones des ressources, LOD/culling et budgets de transition. L'activation par défaut reste écartée ; la politique de gel ou de simulation des zones éloignées attend un arbitrage du porteur.
 4. **Traiter les fondations transverses restantes** : consolidation des contrats publics et dépendances (`SYS-CORE`), mondes en veille et longues durées (`SYS-CLOCK`), courses longues et dérives de stocks/familles.
 5. Ajouter les tests ciblés, relire le diff, puis exécuter les gates complètes avant de pousser le lot validé.
@@ -65,7 +65,7 @@ Les lignes ci-dessous restent ouvertes jusqu'à preuve et validation. Elles ne s
 
 | Chantier | Contenu restant | Responsable et condition |
 |---|---|---|
-| Fondations et persistance | Contrats transverses, integrity/recovery SQLite, version de production, capture par région et filtrage des systèmes | **Agent A**, avec tests et revue d'intégration. La sauvegarde physique `BackupAsync` est déjà livrée. |
+| Fondations et persistance | Contrats transverses, récupération après corruption SQLite, version de production, capture par région et filtrage des systèmes | **Agent A**, avec tests et revue d'intégration. La sauvegarde physique `BackupAsync` et le contrôle d’intégrité à l’initialisation sont déjà livrés. |
 | Streaming et performance | États asynchrones, LOD/culling, budgets de transition, cartes/topologie complète, politique des zones éloignées | **Agent A** pour le code et les mesures ; **porteur** pour l'arbitrage de gameplay. `--dynamic-world` reste opt-in. |
 | Checkpoint Godot et hôte | Workflow distinct non destructif, câblage joueur, encapsulation Godot/logique et hooks associés | **Agent B**, au lot immédiat décrit au §4.2. |
 | Historique nommé | Format, service et tests de l'historique utilisateur | **Agent B**, après validation du format et du workflow par le porteur ; les fichiers transverses sont intégrés par l'agent A. |
