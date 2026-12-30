@@ -30,6 +30,7 @@ internal static class Program
 
         StoreBenchmarks.Run();
         CaptureBenchmarks.Run();
+        DynamicRegionBenchmarks.Run();
         SchedulerBenchmarks.Run();
         ZonesBenchmarks.Run();
         LocomotionBenchmarks.Run();
