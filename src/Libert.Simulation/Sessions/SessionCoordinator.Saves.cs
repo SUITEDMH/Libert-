@@ -24,18 +24,40 @@ public sealed partial class SessionCoordinator
     public ValueTask<Result> SaveAsync(
         SnapshotKind kind = SnapshotKind.Manual,
         CancellationToken cancellationToken = default)
+        => SaveCoreAsync(kind, saveName: null, cancellationToken);
+
+    /// <summary>
+    /// Saves the session with an explicit player-facing name. The writer must
+    /// implement <see cref="INamedSessionCaptureWriter"/>; otherwise the save is
+    /// refused without writing and the name is never silently discarded.
+    /// </summary>
+    public ValueTask<Result> SaveNamedAsync(
+        SnapshotKind kind,
+        string saveName,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        ArgumentNullException.ThrowIfNull(saveName);
+        return SaveCoreAsync(kind, saveName, cancellationToken);
+    }
+
+    private ValueTask<Result> SaveCoreAsync(
+        SnapshotKind kind,
+        string? saveName,
+        CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(kind))
             throw new ArgumentOutOfRangeException(nameof(kind));
 
         if (!IsCalledDuringTick)
             lock (_sync)
-                return new(StartSaveUnsafe(kind, cancellationToken));
+                return new(StartSaveUnsafe(kind, saveName, cancellationToken));
 
         // What waits for the save must not run inside the tick.
         var started = new TaskCompletionSource<Task<Result>>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        _savesAfterTick.Add(() => started.SetResult(StartSaveUnsafe(kind, cancellationToken)));
+        _savesAfterTick.Add(() => started.SetResult(StartSaveUnsafe(kind, saveName, cancellationToken)));
         return new(started.Task.Unwrap());
     }
     /// <summary>
@@ -121,6 +143,12 @@ public sealed partial class SessionCoordinator
     }
     /// <summary>Captures the state, which must be the one between two ticks.</summary>
     private Task<Result> StartSaveUnsafe(SnapshotKind kind, CancellationToken cancellationToken)
+        => StartSaveUnsafe(kind, saveName: null, cancellationToken);
+
+    private Task<Result> StartSaveUnsafe(
+        SnapshotKind kind,
+        string? saveName,
+        CancellationToken cancellationToken)
     {
         if (_saveQueue is null)
             return Task.FromResult(Result.Failure(new Error("session.saves_not_configured",
@@ -171,6 +199,7 @@ public sealed partial class SessionCoordinator
             },
             kind,
             instant,
+            saveName,
             cancellationToken);
     }
     private void StartSavesAfterTick()

@@ -326,6 +326,12 @@ public sealed partial class SqliteSessionSnapshotStore
                 "SimulationTicks", "SavedAtUtc", "PayloadJson", "GameVersion",
                 "UniverseContext", "IntegrityStatus", "SlotId"
             },
+            5 => new[]
+            {
+                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
+                "SimulationTicks", "SavedAtUtc", "PayloadJson", "GameVersion",
+                "UniverseContext", "IntegrityStatus", "SlotId", "SaveName"
+            },
             _ => Array.Empty<string>()
         };
         if (required.Length == 0 || required.Any(column => !columns.Contains(column)))

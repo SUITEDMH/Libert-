@@ -15,7 +15,7 @@ public sealed record SnapshotInfo
         SimulationInstant simulationInstant,
         DateTimeOffset savedAtUtc)
         : this(id, sessionId, kind, formatVersion, simulationInstant, savedAtUtc,
-            SaveSlotId.Default)
+            SaveSlotId.Default, name: null)
     {
     }
 
@@ -26,7 +26,8 @@ public sealed record SnapshotInfo
         int formatVersion,
         SimulationInstant simulationInstant,
         DateTimeOffset savedAtUtc,
-        SaveSlotId slotId)
+        SaveSlotId slotId,
+        SaveName? name = null)
     {
         if (slotId.IsEmpty)
             throw new ArgumentException("A non-empty save slot ID is required.", nameof(slotId));
@@ -38,6 +39,7 @@ public sealed record SnapshotInfo
         SimulationInstant = simulationInstant;
         SavedAtUtc = savedAtUtc;
         SlotId = slotId;
+        Name = name;
     }
 
     public SnapshotId Id { get; init; }
@@ -47,4 +49,5 @@ public sealed record SnapshotInfo
     public SimulationInstant SimulationInstant { get; init; }
     public DateTimeOffset SavedAtUtc { get; init; }
     public SaveSlotId SlotId { get; init; }
+    public SaveName? Name { get; init; }
 }

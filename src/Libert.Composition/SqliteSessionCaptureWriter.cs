@@ -16,7 +16,7 @@ namespace Libert.Composition;
 /// so a save written this way can restore a game — that is what
 /// <see cref="SqliteSessionLoader" /> reads back.
 /// </summary>
-public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
+public sealed class SqliteSessionCaptureWriter : INamedSessionCaptureWriter
 {
     /// <summary>Metadata used by prototype saves that have no production version.</summary>
     public const string PrototypeGameVersion = "unknown";
@@ -63,8 +63,36 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
     public ValueTask<Result> WriteAsync(
         SessionCapture capture,
         CancellationToken cancellationToken = default)
+        => WriteCoreAsync(capture, saveName: null, cancellationToken);
+
+    public ValueTask<Result> WriteAsync(
+        SessionCapture capture,
+        string saveName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(saveName);
+        return WriteCoreAsync(capture, saveName, cancellationToken);
+    }
+
+    private ValueTask<Result> WriteCoreAsync(
+        SessionCapture capture,
+        string? saveName,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(capture);
+
+        SaveName? name = null;
+        if (saveName is not null)
+        {
+            if (!SaveName.TryParse(saveName, out var parsedName))
+            {
+                return ValueTask.FromResult(Result.Failure(new Error(
+                    "persistence.invalid_save_name",
+                    "The save name must be non-empty, at most 64 characters, and contain no control characters.",
+                    ErrorSeverity.Error)));
+            }
+            name = parsedName;
+        }
 
         if (!Enum.IsDefined(capture.Kind) || !Enum.IsDefined(capture.State)
             || capture.SessionId.IsEmpty || capture.Instant.Ticks < 0
@@ -147,7 +175,8 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             _gameVersion,
             _universeContext,
             SessionSnapshot.IntegrityStatusComplete,
-            _saveSlotId);
+            _saveSlotId,
+            name);
         return _store.SaveAsync(snapshot, cancellationToken);
     }
 

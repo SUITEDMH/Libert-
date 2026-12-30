@@ -41,6 +41,9 @@ public sealed record SessionSnapshot
     /// <summary>Player slot containing this snapshot. Legacy rows migrate to default.</summary>
     public SaveSlotId SlotId { get; }
 
+    /// <summary>Optional player-facing label. It is metadata, not capture content.</summary>
+    public SaveName? Name { get; }
+
     public SessionSnapshot(
         SnapshotId id,
         SessionId sessionId,
@@ -52,7 +55,8 @@ public sealed record SessionSnapshot
         string gameVersion,
         string? universeContext,
         string integrityStatus,
-        SaveSlotId? slotId = null)
+        SaveSlotId? slotId = null,
+        SaveName? name = null)
     {
         if (id.IsEmpty)
             throw new ArgumentException("A non-empty snapshot ID is required.", nameof(id));
@@ -86,5 +90,6 @@ public sealed record SessionSnapshot
         UniverseContext = universeContext;
         IntegrityStatus = integrityStatus;
         SlotId = slot;
+        Name = name;
     }
 }

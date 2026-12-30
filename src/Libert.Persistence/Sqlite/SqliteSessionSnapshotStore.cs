@@ -18,7 +18,7 @@ namespace Libert.Persistence.Sqlite;
 /// </summary>
 public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
 {
-    public const int CurrentDatabaseVersion = 4;
+    public const int CurrentDatabaseVersion = 5;
     public const int DefaultAutomaticSnapshotsToKeep = 5;
 
     private const int LockTimeoutSeconds = 5;
@@ -71,6 +71,12 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
         // slot, so opening an older database never changes its resume target.
         """
         ALTER TABLE SessionSnapshots ADD COLUMN SlotId TEXT NOT NULL DEFAULT 'default';
+        """,
+
+        // Version 5 adds the optional player-facing label. Existing rows keep
+        // a null name; the capture payload and resume identity are untouched.
+        """
+        ALTER TABLE SessionSnapshots ADD COLUMN SaveName TEXT;
         """
     ];
 
@@ -135,6 +141,18 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
         return RunAsync(() => Save(snapshot, cancellationToken), Result.Failure,
             "persistence.snapshot_save_failed", cancellationToken);
     }
+
+    /// <summary>
+    /// Changes only the player-facing label of one exact snapshot in one slot.
+    /// A missing row or a different slot is refused; no other snapshot is touched.
+    /// </summary>
+    public ValueTask<Result> RenameAsync(
+        SnapshotId snapshotId,
+        SaveSlotId slotId,
+        string name,
+        CancellationToken cancellationToken = default)
+        => RunAsync(() => Rename(snapshotId, slotId, name, cancellationToken), Result.Failure,
+            "persistence.snapshot_rename_failed", cancellationToken);
 
     /// <summary>
     /// Writes a consistent online backup to a new database file. An existing
@@ -353,10 +371,10 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
             """
             INSERT INTO SessionSnapshots
                 (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc,
-                 PayloadJson, GameVersion, UniverseContext, IntegrityStatus, SlotId)
+                 PayloadJson, GameVersion, UniverseContext, IntegrityStatus, SlotId, SaveName)
             VALUES
                 ($snapshotId, $sessionId, $kind, $formatVersion, $simulationTicks, $savedAtUtc,
-                 $payloadJson, $gameVersion, $universeContext, $integrityStatus, $slotId);
+                 $payloadJson, $gameVersion, $universeContext, $integrityStatus, $slotId, $saveName);
             """,
             ("$snapshotId", ToText(snapshot.Id.Value)),
             ("$sessionId", ToText(snapshot.SessionId.Value)),
@@ -368,7 +386,8 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
             ("$gameVersion", snapshot.GameVersion),
             ("$universeContext", snapshot.UniverseContext ?? (object)DBNull.Value),
             ("$integrityStatus", snapshot.IntegrityStatus),
-            ("$slotId", snapshot.SlotId.Value));
+            ("$slotId", snapshot.SlotId.Value),
+            ("$saveName", snapshot.Name is { } name ? name.Value : (object)DBNull.Value));
 
         if (snapshot.Kind == SnapshotKind.Automatic)
             Execute(connection,
@@ -385,6 +404,49 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
                 ("$slotId", snapshot.SlotId.Value),
                 ("$kind", nameof(SnapshotKind.Automatic)),
                 ("$kept", _automaticSnapshotsToKeep));
+
+        cancellationToken.ThrowIfCancellationRequested();
+        transaction.Commit();
+        return Result.Success();
+    }
+
+    private Result Rename(
+        SnapshotId snapshotId,
+        SaveSlotId slotId,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        if (!_initialized)
+            return Result.Failure(NotInitialized());
+        if (snapshotId.IsEmpty)
+            return Result.Failure(Failure("persistence.invalid_snapshot_id",
+                "A non-empty snapshot ID is required."));
+        if (slotId.IsEmpty)
+            return Result.Failure(Failure("persistence.invalid_slot_id",
+                "A non-empty save slot ID is required."));
+        if (!SaveName.TryParse(name, out var parsedName))
+        {
+            return Result.Failure(Failure("persistence.invalid_save_name",
+                "The save name must be non-empty, at most 64 characters, and contain no control characters."));
+        }
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var affected = Execute(connection,
+            """
+            UPDATE SessionSnapshots
+            SET SaveName = $saveName
+            WHERE SnapshotId = $snapshotId AND SlotId = $slotId;
+            """,
+            ("$saveName", parsedName.Value),
+            ("$snapshotId", ToText(snapshotId.Value)),
+            ("$slotId", slotId.Value));
+        if (affected == 0)
+        {
+            transaction.Rollback();
+            return Result.Failure(Failure("persistence.snapshot_not_found",
+                "The exact snapshot and slot pair was not found."));
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
         transaction.Commit();
@@ -473,7 +535,8 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
                    SlotId, PayloadJson, GameVersion, UniverseContext, IntegrityStatus,
                    typeof(SnapshotId), typeof(SessionId), typeof(Kind), typeof(FormatVersion),
                    typeof(SimulationTicks), typeof(SavedAtUtc), typeof(SlotId), typeof(PayloadJson),
-                   typeof(GameVersion), typeof(UniverseContext), typeof(IntegrityStatus)
+                   typeof(GameVersion), typeof(UniverseContext), typeof(IntegrityStatus),
+                   SaveName, typeof(SaveName)
             FROM SessionSnapshots
             WHERE {condition}
             ORDER BY Sequence DESC
@@ -485,8 +548,9 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
             return Result<SessionSnapshot?>.Success(null);
 
         EnsureSqliteStorageClasses(reader, typeOffset: 11);
+        EnsureSaveNameStorageClass(reader, valueOrdinal: 22, typeOrdinal: 23);
 
-        var info = ReadInfo(reader);
+        var info = ReadInfo(reader, saveNameOrdinal: 22);
         if (info.FormatVersion != SessionSnapshot.CurrentFormatVersion)
             return Result<SessionSnapshot?>.Failure(UnsupportedFormat(info.FormatVersion));
 
@@ -513,7 +577,7 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
         return Result<SessionSnapshot?>.Success(new SessionSnapshot(
             info.Id, info.SessionId, info.Kind, info.FormatVersion,
             info.SimulationInstant, info.SavedAtUtc, payloadJson,
-            gameVersion, universeContext, integrityStatus, info.SlotId));
+            gameVersion, universeContext, integrityStatus, info.SlotId, info.Name));
     }
 
     private Result<IReadOnlyList<SnapshotInfo>> List(SessionId? sessionId, SaveSlotId slotId)
@@ -533,7 +597,8 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
             """
             SELECT SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc, SlotId,
                    typeof(SnapshotId), typeof(SessionId), typeof(Kind), typeof(FormatVersion),
-                   typeof(SimulationTicks), typeof(SavedAtUtc), typeof(SlotId)
+                   typeof(SimulationTicks), typeof(SavedAtUtc), typeof(SlotId),
+                   SaveName, typeof(SaveName)
             FROM SessionSnapshots
             WHERE SlotId = $slotId AND ($sessionId IS NULL OR SessionId = $sessionId)
             ORDER BY Sequence DESC;
@@ -546,13 +611,14 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
         while (reader.Read())
         {
             EnsureSqliteStorageClasses(reader, typeOffset: 7, hasTextColumns: false);
-            snapshots.Add(ReadInfo(reader));
+            EnsureSaveNameStorageClass(reader, valueOrdinal: 14, typeOrdinal: 15);
+            snapshots.Add(ReadInfo(reader, saveNameOrdinal: 14));
         }
 
         return Result<IReadOnlyList<SnapshotInfo>>.Success(snapshots.AsReadOnly());
     }
 
-    private static SnapshotInfo ReadInfo(SqliteDataReader reader)
+    private static SnapshotInfo ReadInfo(SqliteDataReader reader, int saveNameOrdinal)
     {
         var kindName = ReadText(reader, 2);
         if (!Enum.TryParse<SnapshotKind>(kindName, out var kind) || !Enum.IsDefined(kind))
@@ -569,7 +635,32 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
             ReadInt32(reader, 3),
             new SimulationInstant(ReadInt64(reader, 4)),
             DateTimeOffset.Parse(ReadText(reader, 5), CultureInfo.InvariantCulture, DateTimeStyles.None),
-            slotId);
+            slotId,
+            ReadSaveName(reader, saveNameOrdinal));
+    }
+
+    private static SaveName? ReadSaveName(SqliteDataReader reader, int ordinal)
+    {
+        if (reader.IsDBNull(ordinal))
+            return null;
+        var value = ReadText(reader, ordinal);
+        if (!SaveName.TryParse(value, out var name))
+            throw new FormatException($"Invalid save name at column {ordinal}.");
+        return name;
+    }
+
+    private static void EnsureSaveNameStorageClass(
+        SqliteDataReader reader,
+        int valueOrdinal,
+        int typeOrdinal)
+    {
+        var expected = reader.IsDBNull(valueOrdinal) ? "null" : "text";
+        var actual = reader.GetString(typeOrdinal);
+        if (!string.Equals(actual, expected, StringComparison.Ordinal))
+        {
+            throw new FormatException(
+                $"Column SaveName has SQLite storage class '{actual}', expected '{expected}'.");
+        }
     }
 
     // SQLite affinity can coerce a wrong storage class (for example an integer into
@@ -667,11 +758,11 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
-    private static void Execute(
+    private static int Execute(
         SqliteConnection connection, string sql, params (string Name, object Value)[] parameters)
     {
         using var command = CreateCommand(connection, sql, parameters);
-        command.ExecuteNonQuery();
+        return command.ExecuteNonQuery();
     }
 
     // The command joins the transaction in progress on the connection, if any.
