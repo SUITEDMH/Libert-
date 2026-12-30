@@ -79,7 +79,7 @@ Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 1
 - **Export et Android :** l'APK doit être reconstruit après `PrepareChar001Assets`. Le preset `Android` inclut `assets/characters/CHAR-001/*` dans `include_filter`, car les `.json` et `.webp.bin` ne sont pas des resources importées. La validation de l'APK reste distincte du hook headless de l'éditeur.
 - **Tenue du catalogue :** la touche `P` change la couleur du cube 3D, mais pas l'avatar 2D, parce que les couches de l'atelier ne portent pas la tenue du catalogue. Le journal le dit explicitement depuis le 2026-12-22.
 - **Sauvegardes :** en mode non interactif, au démarrage, la dernière sauvegarde lisible du slot `default` est restaurée dans un magasin vide. Le climat n'est créé que pour une partie neuve et l'avatar restauré lit les caractéristiques de la sauvegarde, sans réappliquer l'apparence par défaut. `--new-game` ignore la sauvegarde et `--no-saves` désactive la sauvegarde.
-- **Checkpoint :** **F6** demande un snapshot `Checkpoint` dans le slot Godot dédié `checkpoint`, sans remplacer la sauvegarde `default` ni changer sa reprise automatique. **F5** continue à écrire une sauvegarde manuelle dans `default`. Le checkpoint utilise la file de sauvegarde asynchrone de la session ; il n'ajoute pas d'UI de sélection de slots. Le hook `--checkpoint-test` utilise une base isolée sous `user://test/`, même lorsque la campagne passe `--no-saves`, et vérifie la non-destruction, l'isolement des lectures et la restauration.
+- **Checkpoint :** **F6** demande un snapshot `Checkpoint` dans le slot Godot dédié `checkpoint`, sans remplacer la sauvegarde `default` ni changer sa reprise automatique. **F5** ouvre la saisie du nom puis écrit une sauvegarde manuelle nommée dans `default`. Le checkpoint utilise la file de sauvegarde asynchrone de la session ; il n'ajoute pas son propre panneau de sélection de slots. Le hook `--checkpoint-test` utilise une base isolée sous `user://test/`, même lorsque la campagne passe `--no-saves`, et vérifie la non-destruction, l'isolement des lectures et la restauration.
 - **Codecs :** la liste des codecs vient de `SessionCodecs.Build()` (`Libert.Composition`), pas de l'hôte. Un module qui ajoute un composant ajoute son codec là, sinon la première sauvegarde après l'apparition de ce composant est refusée pour toute la session.
 - **Marche sur place :** pousser contre un mur joue le cycle de marche sans avancer. C'est le comportement habituel d'un jeu, mais rien ne l'a décidé explicitement.
 
@@ -89,10 +89,23 @@ Dans une fenêtre, l'hôte ouvre le panneau **Reprendre une partie** avant de cr
 
 La reprise appelle `SessionResume.DecideAsync` avec le slot choisi. Si le slot est vide, si son snapshot le plus récent est illisible ou si ses métadonnées ne concordent pas, le panneau reste ouvert avec la raison : il ne retombe jamais sur une ancienne sauvegarde ou sur un autre slot. Une nouvelle partie n'est démarrée que sur demande explicite. Les hooks headless et `--new-game`/`--no-saves` conservent le parcours non interactif.
 
-Ce choix concerne uniquement la **reprise**. Les écritures automatiques, F5 et la fermeture continuent d'utiliser le writer `default` ; ce lot ne change ni le schéma SQLite ni les contrats de persistance. `--slots-test` utilise `user://test/slots-test.db`, vérifie le vrai panneau et les refus adversariaux, et n'ouvre pas la base du joueur.
+Ce choix concerne la **reprise**. Les écritures automatiques et la fermeture continuent d'utiliser le writer `default`. **F5** ouvre maintenant un dialogue de nom avant d'écrire une sauvegarde manuelle dans ce slot ; **F7** ouvre l'historique pour renommer une sauvegarde existante. `--slots-test` utilise `user://test/slots-test.db`, vérifie le vrai panneau et les refus adversariaux, et n'ouvre pas la base du joueur.
 
 ```bash
 godot --headless --path godot -- --slots-test --no-saves
+```
+
+## Sauvegardes nommées et historique
+
+Le nom est une métadonnée SQLite v5 facultative, pas une partie du payload de capture. Les anciennes lignes migrées restent sans nom et restent reprisables. Un nom est non vide, limité à **64 caractères**, sans caractère de contrôle ; deux sauvegardes peuvent porter le même nom. Le renommage vise exactement `(SnapshotId, SlotId)` et ne change ni le payload ni la décision de reprise.
+
+- **F5** demande le nom d'une nouvelle sauvegarde manuelle. Annuler ou saisir un nom invalide n'écrit rien.
+- **F7** affiche les sauvegardes des slots connus de l'hôte (`default`, `checkpoint`, et tout slot explicitement recherché). Choisir une ligne puis **Renommer** applique le nouveau nom ; les sauvegardes sans nom sont affichées « Sans nom ».
+- Les sauvegardes automatiques et les checkpoints restent sans nom sauf si un appel nommé est explicitement fait. Le hook `--named-saves-test` utilise `user://test/named-saves-test.db` et exerce les vrais panneaux et le writer hôte, y compris les refus de nom vide et inter-slot.
+
+```bash
+godot --headless --path godot -- --named-saves-test --no-saves
+godot --headless --path godot -- --named-saves-test --dynamic-world --no-saves
 ```
 
 ## Architecture

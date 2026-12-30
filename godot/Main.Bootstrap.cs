@@ -172,6 +172,11 @@ public partial class Main
                 _checkpointTest = true;
                 Log("hook de test : checkpoint distinct, isolé et non destructif");
             }
+            else if (argument == "--named-saves-test")
+            {
+                _namedSavesTest = true;
+                Log("hook de test : noms de sauvegarde, historique et renommage adversariaux");
+            }
             else if (argument == "--dynamic-world")
             {
                 _dynamicWorld = true;

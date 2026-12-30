@@ -102,6 +102,11 @@ public partial class Main
         if (_slotsTest && !_slotsTestStarted && _frameCount == 90 && _session is not null)
             _ = RunSlotSelectionTestAsync();
 
+        // --named-saves-test: the real F5/history panels and host writer on an
+        // isolated database, including invalid names and cross-slot refusal.
+        if (_namedSavesTest && !_namedSavesTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunNamedSavesTestAsync();
+
         // --soak-test: two isolated sessions run the real host composition for
         // 1000 ticks, with repeated save/stop/restore checkpoints.
         if (_soakTest && !_soakTestStarted && _frameCount == 90 && _session is not null)

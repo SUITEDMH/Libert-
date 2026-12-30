@@ -344,6 +344,7 @@ public partial class Main : Control
             PollRoomSwitch();
             PollResumeKey();
             PollCheckpointKey();
+            PollSaveHistoryKey();
 
             if (_session.State == SessionState.Running)
             {
