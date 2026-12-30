@@ -5,8 +5,8 @@ qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
 Référence .NET locale courante au 2026-12-30 : 1 460 tests verts en Debug et en
-Release (lot de projection des ResourceNode ; la passe précédente était à 1 456),
-builds Godot Debug/Release à 0/0 et campagne de hooks verte (10/10). Ces résultats ne
+Release (lot checkpoint Godot, total inchangé),
+builds Godot Debug/Release à 0/0 et campagne de hooks verte (11/11). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
 ## 1. Récupérer et compiler
@@ -69,6 +69,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--editor-test` | la valeur est épinglée, l'enregistrement passe les règles, la valeur est sur le disque | code 0 ou 1 |
 | `--world-test` | le terrain de chaque zone, un gisement vidé qui quitte le sol, un gisement laissé qui repousse | code 0 ou 1 |
 | `--resume-test` | reprise complète identique, puis restauration partielle d’une région dans un store hôte isolé avec préservation d’une entité sans rapport | code 0 ou 1 |
+| `--checkpoint-test` | sauvegarde `default` intacte, checkpoints distincts dans leur slot, lectures croisées refusées, version de production et restauration | code 0 ou 1 |
 | `--soak-test` | 1 000 ticks, état complet identique à chaque tick et quatre sauvegardes/restaurations répétées | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
@@ -78,9 +79,9 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
 - [ ] elle lance la collision, la transition, l'activité, l'apparence, l'économie, les événements,
-      l'éditeur, le monde, la reprise et la longue course, un par un, en mode sans fenêtre
+      l'éditeur, le monde, la reprise, le checkpoint et la longue course, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 10 hook(s), tous verts`
+      `campagne : 11 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
@@ -91,7 +92,7 @@ Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
 Les workflows GitHub sont suspendus sur demande de l'utilisateur. Ne pas les relancer,
 les brancher sur des Pull Requests ou les présenter comme validés sans nouvelle
-autorisation explicite. La campagne locale de **10 hooks** reste la référence de cette
+autorisation explicite. La campagne locale de **11 hooks** reste la référence de cette
 revue ; aucun run distant n'est revendiqué.
 
 ## 5. La preuve automatique de la reprise

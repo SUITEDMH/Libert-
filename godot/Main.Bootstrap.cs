@@ -166,6 +166,11 @@ public partial class Main
                 _resumeTest = true;
                 Log("hook de test : reprise après sauvegarde");
             }
+            else if (argument == "--checkpoint-test")
+            {
+                _checkpointTest = true;
+                Log("hook de test : checkpoint distinct, isolé et non destructif");
+            }
             else if (argument == "--dynamic-world")
             {
                 _dynamicWorld = true;
@@ -197,6 +202,10 @@ public partial class Main
                 Log("hook de test : capture du panneau de contenu");
             }
         }
+
+        if (_checkpointTest && (_resumeTest || _soakTest))
+            throw new InvalidOperationException(
+                "--checkpoint-test ne peut pas être combiné avec --resume-test ou --soak-test.");
     }
     /// <summary>Subscribes the host log to the domain events.</summary>
     /// <summary>

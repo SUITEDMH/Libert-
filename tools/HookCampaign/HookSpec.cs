@@ -29,6 +29,8 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
             + "laisse qui repousse"),
         new("resume", "--resume-test",
             "personnage, besoins, apparence, camp, horloge, tick et PNJ identiques apres restauration"),
+        new("checkpoint", "--checkpoint-test",
+            "sauvegarde manuelle conservee, checkpoints distincts, slots isoles et restauration"),
         new("soak", "--soak-test",
             "1000 ticks avec captures identiques et quatre sauvegardes/restaurations repetees")
     ];

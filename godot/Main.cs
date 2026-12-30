@@ -367,6 +367,7 @@ public partial class Main : Control
             // step 6), and the test hooks stay usable for diagnostics.
             PollRoomSwitch();
             PollResumeKey();
+            PollCheckpointKey();
 
             if (_session.State == SessionState.Running)
             {

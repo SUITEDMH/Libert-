@@ -44,7 +44,7 @@ public partial class Main
             + " - P : changer la tenue"
             + " - C : contenu"
             + " - H : famille - F : alliance - G : conflit - K : escalade"
-            + " - F5 : sauvegarder"
+            + " - F5 : sauvegarder - F6 : checkpoint"
             + (InteractionHint() is { } interaction
                 ? $" - {interaction}"
                 : string.Empty)

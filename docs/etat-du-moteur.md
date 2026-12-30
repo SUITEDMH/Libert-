@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, lot projection des ResourceNode.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+**État de revue : 2026-12-30, lot checkpoint Godot.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows ni CI distante.
 
 ## 1. Ce qui tourne, module par module
@@ -24,7 +24,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 460 tests réussis en Debug et 1 460 en Release**, 0 échec (mesure du lot du 2026-12-30) :
+**1 460 tests réussis en Debug et 1 460 en Release**, 0 échec (mesure courante du lot checkpoint du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
@@ -44,7 +44,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 ### Godot et hooks
 
 - Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
-- Campagne `HookCampaign` : **10/10 hooks verts** — collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise et longue course.
+- Campagne `HookCampaign` : **11/11 hooks verts**, collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint et longue course.
 - Hook social : **10/10 vérifications**.
 - Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
 - Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
@@ -68,6 +68,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - `EntityStoreSystem.EncodeSelectedState` encode un fragment validé et `DynamicRegionStreamer.CaptureActiveState` produit la projection du focus sans modifier le store actif. `CaptureState` conserve l’archive complète, y compris les entités gelées.
 - Les budgets atomiques optionnels conservent la projection précédente lors d’un report. Les tests asynchrones couvrent le report d’une préparation terminée, son retry sans doublon de worker et son remplacement explicite par un focus plus récent, sans commit partiel.
 - `DynamicRegionStreamer` expose `GetResourceNodeProjectionState(s)` et `ResourceNodeProjectionState` (`Missing`, `Active`, `Archived`, `PendingLoad`, `PendingUnload`) dans ARCH-010. Ces états sont des previews en lecture seule, sans composant ni codec persisté. Quatre scénarios ciblés couvrent la transition asynchrone bloquée, les préparations obsolètes, la récolte à zéro, la repousse active, l’archive figée et le focus explicite.
+- Le workflow Godot F6 écrit des checkpoints dans le slot dédié `checkpoint` via `HostSessionCaptureWriter`, sans remplacer le slot `default`. Le hook `--checkpoint-test` utilise une base isolée, vérifie deux checkpoints distincts, les lectures croisées refusées, la version de production et la restauration ; la campagne compte **11/11 hooks**.
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues sont comparées à celles de la liste pour refuser toute mutation entre les deux.
@@ -85,7 +86,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 |---|---|
 | Identité du joueur | **Corrigé** : marqueur persistant et identifiant stable ; fallback legacy strict et migration explicitement testée. |
 | Camp | Retrouvé par `DefinitionId`, avec fallback legacy par nom ; une zone absente ou ambiguë reste un refus de démarrage. |
-| Sauvegarde | SQLite v4, slots et checkpoint sont implémentés avec migration `default`, rétention isolée et reprise par slot ; les APIs legacy restent sur `default`. L’hôte passe explicitement `SaveSlotId.Default` au writer, à la liste et à la reprise. La sélection UI, l’historique nommé et le workflow Godot du checkpoint restent ouverts. |
+| Sauvegarde | SQLite v4, slots et checkpoint sont implémentés avec migration `default`, rétention isolée et reprise par slot ; les APIs legacy restent sur `default`. Le workflow Godot F6 et son hook isolé sont livrés, avec `ProductionGameVersion`. La sélection UI et l’historique nommé restent ouverts. |
 | Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Accepté` après validation du porteur. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté sans validation distincte. |
 | Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. Les budgets atomiques optionnels et le LOD de présentation sont implémentés avec mesures ; la calibration des seuils hard et la politique de simulation lointaine restent à décider. |
 | Capture/restauration | La capture complète et la restauration partielle par région sont testées. L’API de projection en lecture seule des `ResourceNode` est livrée dans ARCH-010 ; la calibration des budgets de transition et la politique de simulation lointaine restent des chantiers distincts. Le chargement asynchrone des scènes Godot n’est pas décidé. |
@@ -94,8 +95,8 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ## 5. Ordre des prochains chantiers, sans nouveau contenu
 
-1. **Finaliser les validations de porteur restantes** : ADR-0009 est `Accepté` pour les contrats minimaux. La sélection UI/historique des slots et le workflow Godot du checkpoint restent à valider ou attribuer ; les APIs et la migration v4 existent.
-2. **N'ajouter un exécuteur d'activités ou un workflow Godot qu'après validation**, avec tests ciblés puis suite Debug/Release et builds Godot. Aucun contenu JSON n'est ajouté dans cette passe.
+1. **Finaliser les validations de porteur restantes** : ADR-0009 est `Accepté` pour les contrats minimaux. Le workflow Godot du checkpoint est livré et testé ; la sélection UI/historique des slots reste à valider ou attribuer.
+2. **N'ajouter un exécuteur d'activités ou un nouveau workflow Godot qu'après validation**, avec tests ciblés puis suite Debug/Release et builds Godot. Le workflow F6 est déjà livré ; aucun contenu JSON n'est ajouté dans cette passe.
 3. **Conserver le streaming en opt-in `--dynamic-world`** et mesurer transitions, mémoire, temps de chargement et politique de gel/simulation avant toute activation par défaut.
 4. **Valider Windows et autoriser séparément la CI** lorsque le porteur le demande.
 
