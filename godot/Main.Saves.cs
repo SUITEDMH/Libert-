@@ -32,12 +32,15 @@ public partial class Main
     private SqliteSessionSnapshotStore? _saves;
     private ResumeDecision? _resume;
     private SqliteSessionCaptureWriter? _writer;
+    private HostSessionCaptureWriter? _sessionWriter;
     private bool _closing;
     private bool _manualSavePending;
     private DateTimeOffset? _lastSaveAtUtc;
 
-    private static string SavesPath
-        => ProjectSettings.GlobalizePath("user://saves/session.db");
+    private string SavesPath
+        => ProjectSettings.GlobalizePath(_checkpointTest
+            ? "user://test/checkpoint-test.db"
+            : "user://saves/session.db");
 
     /// <summary>
     /// Opens the database, or gives up on saving for this run. A game that cannot
@@ -45,11 +48,17 @@ public partial class Main
     /// </summary>
     private async Task OpenSavesAsync()
     {
-        if (_noSaves)
+        if (_noSaves && !_checkpointTest)
         {
             Log("sauvegardes : désactivées par --no-saves");
             return;
         }
+
+        // The checkpoint hook always receives --no-saves from the campaign.
+        // It opts into a separate test database instead, so the player's file
+        // is never opened by that hook.
+        if (_checkpointTest)
+            ResetCheckpointTestDatabase(SavesPath);
 
         var store = new SqliteSessionSnapshotStore(SavesPath, SavesToKeep);
         var opened = await store.InitializeAsync();
@@ -67,6 +76,12 @@ public partial class Main
             universeContext: EraId,
             contentVersions: _catalog?.DefinitionVersions,
             saveSlotId: SaveSlotId.Default);
+        var checkpointWriter = new SqliteSessionCaptureWriter(
+            store, gameVersion: SaveGameVersion,
+            universeContext: EraId,
+            contentVersions: _catalog?.DefinitionVersions,
+            saveSlotId: CheckpointSlot);
+        _sessionWriter = new HostSessionCaptureWriter(_writer, checkpointWriter);
 
         var existing = await store.ListAsync(SaveSlotId.Default);
         Log(existing.IsSuccess
@@ -144,9 +159,10 @@ public partial class Main
 
     /// <summary>What the session needs to save by itself, or null when it cannot.</summary>
     private SessionSaveOptions? SaveOptions()
-        => _writer is null
+        => _sessionWriter is null
             ? null
-            : new SessionSaveOptions(_writer, AutomaticSaveEvery);
+            : new SessionSaveOptions(_sessionWriter,
+                _checkpointTest ? null : AutomaticSaveEvery);
 
     /// <summary>
     /// The window is closing: save, then leave. A refused save is written into the
@@ -240,6 +256,7 @@ public partial class Main
         var store = _saves;
         _saves = null;
         _writer = null;
+        _sessionWriter = null;
         await store.DisposeAsync();
     }
 
