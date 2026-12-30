@@ -13,8 +13,8 @@ internal sealed record DynamicRegionPlan(
 
 /// <summary>
 /// Builds the active projection without mutating either store. Region closures
-/// are validated by the existing selective-restore planner on a detached staging
-/// store; global entities and explicit references are then closed as well.
+/// use the same validation rules as selective restore, without staging inserts;
+/// global entities and explicit references are then closed as well.
 /// </summary>
 internal static class DynamicRegionPlanner
 {
@@ -43,28 +43,53 @@ internal static class DynamicRegionPlanner
                     $"Entity '{entity.Info.Id}' appears twice in the archive.");
         }
 
-        var regionIds = archive.With<WorldRegion>();
+        // The capture is already decoded. Index its spatial components once
+        // instead of performing three store lookups for every entity.
+        var locations = new Dictionary<EntityId, WorldPosition>(capture.Entities.Count);
+        var zoneIds = new HashSet<EntityId>();
+        var regionIds = new List<EntityId>(capture.Entities.Count);
+        var regions = new Dictionary<EntityId, WorldRegion>();
+        foreach (var entity in capture.Entities)
+        {
+            var id = entity.Info.Id;
+            foreach (var component in entity.Components)
+            {
+                if (component.Codec.ComponentType == typeof(Location)
+                    && component.Value is Location location)
+                {
+                    locations[id] = location.Position;
+                }
+                else if (component.Codec.ComponentType == typeof(Zone))
+                {
+                    zoneIds.Add(id);
+                }
+                else if (component.Codec.ComponentType == typeof(WorldRegion))
+                {
+                    regionIds.Add(id);
+                    if (component.Value is WorldRegion region)
+                        regions[id] = region;
+                }
+            }
+        }
+        var regionIdSet = regionIds.ToHashSet();
+
         // No readable focus means fail-open, exactly like Interest. A world
         // without regions is legacy content and is never filtered either.
-        if (focusPoint is not { } focus || regionIds.Length == 0)
+        if (focusPoint is not { } focus || regionIds.Count == 0)
         {
             return Result<DynamicRegionPlan>.Success(new DynamicRegionPlan(
-                byId.Keys.ToHashSet(), regionIds.ToHashSet()));
+                byId.Keys.ToHashSet(), regionIdSet));
         }
 
-        var regions = new Dictionary<EntityId, WorldRegion>();
         var zoneOwners = new HashSet<EntityId>();
         foreach (var regionId in regionIds)
         {
-            var regionResult = archive.Get<WorldRegion>(regionId);
-            if (regionResult.IsFailure)
-                return Failure<DynamicRegionPlan>(regionResult.Error!.Code,
-                    regionResult.Error.Message);
-            var region = regionResult.Value;
-            if (!region.Bounds.IsValid || region.Zones.IsDefault)
+            if (!regions.TryGetValue(regionId, out var region)
+                || !region.Bounds.IsValid || region.Zones.IsDefault)
+            {
                 return Failure<DynamicRegionPlan>("world.region_invalid",
                     $"Region '{regionId}' is invalid.");
-            regions.Add(regionId, region);
+            }
             foreach (var zoneId in region.Zones)
             {
                 if (zoneId.IsEmpty || !zoneOwners.Add(zoneId))
@@ -78,45 +103,37 @@ internal static class DynamicRegionPlanner
             .ToHashSet();
         var pinned = new HashSet<EntityId>();
 
-        foreach (var id in archive.All())
+        foreach (var entity in capture.Entities)
         {
-            var location = archive.Get<Location>(id);
-            if (location.IsFailure
-                && location.Error?.Code != "entity.component_missing")
-                return Failure<DynamicRegionPlan>(location.Error!.Code,
-                    location.Error.Message);
-
-            var zone = archive.Get<Zone>(id);
-            var region = archive.Get<WorldRegion>(id);
-            if (zone.IsSuccess && region.IsSuccess)
+            var id = entity.Info.Id;
+            var hasLocation = locations.TryGetValue(id, out var position);
+            var isZone = zoneIds.Contains(id);
+            var isRegion = regionIdSet.Contains(id);
+            if (isZone && isRegion)
                 return Failure<DynamicRegionPlan>("world.restore_invalid_entity",
                     $"Entity '{id}' cannot be both a zone and a region.");
 
             if (id == focusId)
             {
                 pinned.Add(id);
-                if (includeFocusLocation && location.IsSuccess)
-                {
-                    foreach (var containing in ContainingRegions(
-                                 regions, location.Value.Position))
-                        desiredRegions.Add(containing);
-                }
+                if (includeFocusLocation && hasLocation)
+                    AddContainingRegions(regions, position, desiredRegions);
                 continue;
             }
 
-            if (location.IsSuccess)
+            if (hasLocation)
             {
                 // A located entity outside every region is unrelated to the
                 // streamed world and stays active. Inside a region it belongs
                 // to that region's load unit.
-                if (ContainingRegions(regions, location.Value.Position).Count == 0)
+                if (!IsContainedByAnyRegion(regions, position))
                     pinned.Add(id);
                 continue;
             }
 
-            if (region.IsSuccess)
+            if (isRegion)
                 continue; // regions are roots selected by their bounds
-            if (zone.IsSuccess && zoneOwners.Contains(id))
+            if (isZone && zoneOwners.Contains(id))
                 continue; // a zone belongs to its region's load unit
 
             // Climate, standalone zones and other global entities remain in
@@ -127,22 +144,17 @@ internal static class DynamicRegionPlanner
         var desired = new HashSet<EntityId>(pinned);
         if (desiredRegions.Count > 0)
         {
-            // Use one detached staging store for every selected region. The
-            // existing restore planner then validates overlaps and shared
-            // dependencies between regions too, before the real store is touched.
-            var staging = new EntityStore();
-            var stagingSystem = new EntityStoreSystem(staging, codecs);
-            foreach (var regionId in regionIds.Where(desiredRegions.Contains))
-            {
-                var restored = WorldRegionRestore.RestoreRegion(
-                    stagingSystem, capture, regionId);
-                if (restored.IsFailure)
-                    return Result<DynamicRegionPlan>.Failure(restored.Error!);
-            }
-            foreach (var id in staging.All())
+            // Compute all region closures together. The restore path still
+            // validates and applies one region atomically; the projection only
+            // needs the validated union and must not pay for staging inserts.
+            var regionClosure = WorldRegionRestore.PlanRegions(
+                capture, regionIds.Where(desiredRegions.Contains).ToArray(),
+                locations, byId);
+            if (regionClosure.IsFailure)
+                return Result<DynamicRegionPlan>.Failure(regionClosure.Error!);
+            foreach (var id in regionClosure.Value)
                 desired.Add(id);
         }
-
         if (AddReferenceClosure(byId, desired) is { } referenceError)
             return Result<DynamicRegionPlan>.Failure(referenceError);
 
@@ -178,17 +190,28 @@ internal static class DynamicRegionPlanner
         return null;
     }
 
-    private static List<EntityId> ContainingRegions(
+    private static bool IsContainedByAnyRegion(
         IReadOnlyDictionary<EntityId, WorldRegion> regions,
         WorldPosition position)
     {
-        var containing = new List<EntityId>();
+        foreach (var region in regions.Values)
+        {
+            if (region.Bounds.Contains(position))
+                return true;
+        }
+        return false;
+    }
+
+    private static void AddContainingRegions(
+        IReadOnlyDictionary<EntityId, WorldRegion> regions,
+        WorldPosition position,
+        HashSet<EntityId> desiredRegions)
+    {
         foreach (var (id, region) in regions)
         {
             if (region.Bounds.Contains(position))
-                containing.Add(id);
+                desiredRegions.Add(id);
         }
-        return containing;
     }
 
     private static bool IsNear(

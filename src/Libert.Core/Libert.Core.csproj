@@ -3,4 +3,8 @@
     <RootNamespace>Libert.Core</RootNamespace>
     <AssemblyName>Libert.Core</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Libert.Composition" />
+    <InternalsVisibleTo Include="Libert.Core.Tests" />
+  </ItemGroup>
 </Project>

@@ -39,6 +39,37 @@ public sealed class DynamicRegionStreamer
     private HashSet<EntityId> _unloaded = [];
     private List<EntityId> _order = [];
 
+    // A projection update must not copy and revalidate the whole archive when
+    // neither store changed since the previous synchronization. EntityStore's
+    // state version covers active simulation writes as well as archive writes.
+    private bool _archiveSynchronized;
+    private long _synchronizedActiveVersion = -1;
+    private long _synchronizedArchiveVersion = -1;
+    private EntityStore? _synchronizedArchiveStore;
+    private EntityStore? _rawArchiveStore;
+    private long _rawArchiveVersion;
+    private object? _rawArchiveCapture;
+    private bool _hasRawArchiveCapture;
+    private EntityStore? _decodedArchiveStore;
+    private long _decodedArchiveVersion;
+    private CapturedEntityStoreState? _decodedArchiveCapture;
+    private EntityStore? _planArchiveStore;
+    private long _planArchiveVersion;
+    private DynamicRegionPlan? _planCache;
+    private EntityId? _planFocusId;
+    private WorldPosition? _planFocusPoint;
+    private bool _planIncludeFocusLocation;
+    private EntityStore? _completeJsonStore;
+    private long _completeJsonVersion;
+    private string? _completeJson;
+    private bool _hasCompleteJson;
+    private EntityStore? _activeJsonStore;
+    private long _activeJsonVersion;
+    private EntityId? _activeJsonFocusId;
+    private WorldPosition? _activeJsonFocusPoint;
+    private string? _activeJson;
+    private bool _hasActiveJson;
+
     public DynamicRegionStreamer(
         EntityStore activeStore,
         ComponentCodecRegistry codecs,
@@ -128,27 +159,23 @@ public sealed class DynamicRegionStreamer
         var synchronized = SynchronizeArchive();
         if (synchronized.IsFailure)
             return Result<DynamicRegionUpdate>.Failure(synchronized.Error!);
-
-        var captured = _archiveSystem.CaptureDecodedState();
+        var captured = GetArchiveCapture();
         if (captured.IsFailure)
             return Result<DynamicRegionUpdate>.Failure(captured.Error!);
-
-        var planned = DynamicRegionPlanner.Plan(
-            _archiveStore, _codecs, captured.Value,
-            focusId, focusPoint, _radiusCells, includeFocusLocation);
+        var planned = PlanArchive(
+            captured.Value, focusId, focusPoint, includeFocusLocation);
         if (planned.IsFailure)
             return Result<DynamicRegionUpdate>.Failure(planned.Error!);
-
         var desired = planned.Value.EntityIds;
         var toLoad = desired
             .Where(id => !Store.Contains(id))
             .ToArray();
-        var toUnload = Store.All()
+        var originalOrder = Store.All();
+        var toUnload = originalOrder
             .Where(id => !desired.Contains(id))
             .ToArray();
         var loaded = new List<EntityId>();
         var removed = new List<EntityId>();
-        var originalOrder = Store.All();
 
         if (toLoad.Length > 0)
         {
@@ -157,10 +184,9 @@ public sealed class DynamicRegionStreamer
                 return Result<DynamicRegionUpdate>.Failure(restored.Error!);
             loaded.AddRange(toLoad);
         }
-
-        foreach (var id in toUnload)
+        if (toUnload.Length > 0)
         {
-            var removal = Store.Remove(id);
+            var removal = Store.RemoveEntities(toUnload);
             if (removal.IsFailure)
             {
                 var rollback = RollbackProjection(loaded, removed, captured.Value);
@@ -171,28 +197,35 @@ public sealed class DynamicRegionStreamer
                         "The dynamic projection and its rollback both failed.",
                         ErrorSeverity.Critical, removal.Error!, rollback));
             }
-            removed.Add(id);
+            removed.AddRange(toUnload);
         }
-
-        var reordered = Store.ReorderCreation(_archiveStore.All());
-        if (reordered.IsFailure)
+        // ReorderCreation advances both order and state versions even when the
+        // requested order is already current. Avoid that no-op: dynamic streaming
+        // runs every tick and must not invalidate the spatial index needlessly.
+        var archiveOrder = _archiveStore.All();
+        var expectedActiveOrder = archiveOrder.Where(Store.Contains).ToArray();
+        if (!Store.All().SequenceEqual(expectedActiveOrder))
         {
-            var rollback = RollbackProjection(loaded, removed, captured.Value);
-            _ = Store.ReorderCreation(originalOrder);
-            return Result<DynamicRegionUpdate>.Failure(
-                rollback is null ? reordered.Error! : Error.Combine(
-                    "world.dynamic_projection_rollback_failed",
-                    "The dynamic projection and its rollback both failed.",
-                    ErrorSeverity.Critical, reordered.Error!, rollback));
+            var reordered = Store.ReorderCreation(archiveOrder);
+            if (reordered.IsFailure)
+            {
+                var rollback = RollbackProjection(loaded, removed, captured.Value);
+                _ = Store.ReorderCreation(originalOrder);
+                return Result<DynamicRegionUpdate>.Failure(
+                    rollback is null ? reordered.Error! : Error.Combine(
+                        "world.dynamic_projection_rollback_failed",
+                        "The dynamic projection and its rollback both failed.",
+                        ErrorSeverity.Critical, reordered.Error!, rollback));
+            }
         }
 
         // From here on, archive-minus-active is exactly the frozen set. This
         // also lets SynchronizeArchive distinguish an intentional deletion from
         // an entity that is merely unloaded.
-        _unloaded = _archiveStore.All()
+        _unloaded = archiveOrder
             .Where(id => !Store.Contains(id))
             .ToHashSet();
-        _order = _archiveStore.All().ToList();
+        _order = archiveOrder.ToList();
 
         return Result<DynamicRegionUpdate>.Success(new DynamicRegionUpdate(
             loaded.Count, removed.Count, Store.Count, _archiveStore.Count,
@@ -211,7 +244,19 @@ public sealed class DynamicRegionStreamer
             throw new InvalidOperationException(
                 $"The dynamic archive could not be captured: "
                 + $"{synchronized.Error?.Code} - {synchronized.Error?.Message}");
-        return _archiveSystem.CaptureRawState();
+        if (_hasRawArchiveCapture
+            && ReferenceEquals(_rawArchiveStore, _archiveStore)
+            && _rawArchiveVersion == _archiveStore.StateVersion)
+        {
+            return _rawArchiveCapture;
+        }
+
+        var raw = _archiveSystem.CaptureRawState();
+        _rawArchiveStore = _archiveStore;
+        _rawArchiveVersion = _archiveStore.StateVersion;
+        _rawArchiveCapture = raw;
+        _hasRawArchiveCapture = true;
+        return raw;
     }
 
     /// <summary>Encodes a raw archive capture off the session lock.</summary>
@@ -221,8 +266,26 @@ public sealed class DynamicRegionStreamer
     /// <summary>JSON of the complete archive, including frozen entities.</summary>
     public string? CaptureState()
     {
+        var synchronized = SynchronizeArchive();
+        if (synchronized.IsFailure)
+            throw new InvalidOperationException(
+                $"The dynamic archive could not be captured: "
+                + $"{synchronized.Error?.Code} - {synchronized.Error?.Message}");
+
+        if (_hasCompleteJson
+            && ReferenceEquals(_completeJsonStore, _archiveStore)
+            && _completeJsonVersion == _archiveStore.StateVersion)
+        {
+            return _completeJson;
+        }
+
         var raw = CaptureRawState();
-        return raw is null ? null : EncodeState(raw);
+        var encoded = raw is null ? null : EncodeState(raw);
+        _completeJsonStore = _archiveStore;
+        _completeJsonVersion = _archiveStore.StateVersion;
+        _completeJson = encoded;
+        _hasCompleteJson = true;
+        return encoded;
     }
 
     /// <summary>
@@ -237,20 +300,38 @@ public sealed class DynamicRegionStreamer
         if (synchronized.IsFailure)
             return Result<string>.Failure(synchronized.Error!);
 
-        var captured = _archiveSystem.CaptureDecodedState();
+        var focusId = _focusProvider?.Invoke() ?? _focus;
+        var focusPoint = Interest.FocusPoint(Store, focusId);
+        if (_hasActiveJson
+            && ReferenceEquals(_activeJsonStore, _archiveStore)
+            && _activeJsonVersion == _archiveStore.StateVersion
+            && _activeJsonFocusId == focusId
+            && _activeJsonFocusPoint == focusPoint)
+        {
+            return Result<string>.Success(_activeJson!);
+        }
+
+        var captured = GetArchiveCapture();
         if (captured.IsFailure)
             return Result<string>.Failure(captured.Error!);
 
-        var focusId = _focusProvider?.Invoke() ?? _focus;
-        var focusPoint = Interest.FocusPoint(Store, focusId);
-        var planned = DynamicRegionPlanner.Plan(
-            _archiveStore, _codecs, captured.Value,
-            focusId, focusPoint, _radiusCells);
+        var planned = PlanArchive(captured.Value, focusId, focusPoint,
+            includeFocusLocation: true);
         if (planned.IsFailure)
             return Result<string>.Failure(planned.Error!);
 
-        return _archiveSystem.EncodeSelectedState(
+        var encoded = _archiveSystem.EncodeSelectedState(
             captured.Value, planned.Value.EntityIds);
+        if (encoded.IsSuccess)
+        {
+            _activeJsonStore = _archiveStore;
+            _activeJsonVersion = _archiveStore.StateVersion;
+            _activeJsonFocusId = focusId;
+            _activeJsonFocusPoint = focusPoint;
+            _activeJson = encoded.Value;
+            _hasActiveJson = true;
+        }
+        return encoded;
     }
 
     /// <summary>
@@ -285,6 +366,12 @@ public sealed class DynamicRegionStreamer
         _archiveSystem = fullSystem;
         _order = fullStore.All().ToList();
         _unloaded.Clear();
+        // A restored store is a new archive instance and its version counter
+        // starts at zero. Force one full reconciliation rather than comparing
+        // only numeric cursors with the previous archive.
+        _archiveSynchronized = false;
+        _synchronizedActiveVersion = -1;
+        _synchronizedArchiveVersion = -1;
         return Result.Success();
     }
 
@@ -296,6 +383,64 @@ public sealed class DynamicRegionStreamer
     /// </summary>
     private Result SynchronizeArchive()
     {
+        if (_archiveSynchronized
+            && ReferenceEquals(_synchronizedArchiveStore, _archiveStore)
+            && _synchronizedActiveVersion == Store.StateVersion
+            && _synchronizedArchiveVersion == _archiveStore.StateVersion)
+        {
+            return Result.Success();
+        }
+
+        var activeChanges = Store.ChangesSince(
+            _synchronizedActiveVersion, out var activeComplete);
+        var archiveChanges = _archiveStore.ChangesSince(
+            _synchronizedArchiveVersion, out var archiveComplete);
+        var changedIds = new HashSet<EntityId>();
+        var compareAllEntities = !_archiveSynchronized
+            || !activeComplete || !archiveComplete;
+        var fullSynchronization = compareAllEntities;
+        if (!compareAllEntities)
+        {
+            void Collect(IReadOnlyCollection<EntityStore.Change> changes)
+            {
+                foreach (var change in changes)
+                {
+                    if (change.Kind == EntityStore.ChangeKind.OrderChanged)
+                    {
+                        fullSynchronization = true;
+                        continue;
+                    }
+                    if (change.Id is not { } id)
+                    {
+                        fullSynchronization = true;
+                        compareAllEntities = true;
+                        continue;
+                    }
+                    changedIds.Add(id);
+                    if (change.Kind != EntityStore.ChangeKind.EntityUpdated)
+                        fullSynchronization = true;
+                }
+            }
+
+            Collect(activeChanges);
+            Collect(archiveChanges);
+            if (changedIds.Count == 0)
+                fullSynchronization = true;
+        }
+        if (!fullSynchronization)
+        {
+            foreach (var id in changedIds)
+            {
+                if (Store.Contains(id) && !_archiveStore.Contains(id))
+                {
+                    fullSynchronization = true;
+                    break;
+                }
+            }
+        }
+        if (!fullSynchronization)
+            return SynchronizeComponents(changedIds);
+
         var activeIds = Store.All();
         var archiveIds = _archiveStore.All();
         var activeSet = activeIds.ToHashSet();
@@ -325,49 +470,177 @@ public sealed class DynamicRegionStreamer
                 ordered.Add(id);
         }
 
-        var replacement = new EntityStore();
-        foreach (var id in ordered)
+        var orderedSet = ordered.ToHashSet();
+        var removeIds = new List<EntityId>();
+        foreach (var id in archiveIds)
         {
-            var source = activeSet.Contains(id) ? Store : _archiveStore;
-            var copied = CopyEntity(source, replacement, id);
-            if (copied.IsFailure)
-                return copied;
+            if (!orderedSet.Contains(id))
+                removeIds.Add(id);
         }
 
-        _archiveStore = replacement;
-        _archiveSystem = new EntityStoreSystem(replacement, _codecs);
+        // Frozen entities already have the desired values in the archive. Only
+        // active entities can have changed since the previous synchronization.
+        var updates = new List<(EntityInfo Info, IReadOnlyList<ComponentEntry> Components)>();
+        foreach (var id in ordered)
+        {
+            if (!activeSet.Contains(id))
+                continue;
+            if (_archiveStore.Contains(id)
+                && !compareAllEntities
+                && !changedIds.Contains(id))
+            {
+                continue;
+            }
+            var info = Store.GetEntity(id);
+            if (info.IsFailure)
+                return Result.Failure(info.Error!);
+            var components = Store.GetComponents(id);
+            if (components.IsFailure)
+                return Result.Failure(components.Error!);
+            if (_archiveStore.Contains(id)
+                && EntityEquals(_archiveStore, id, info.Value, components.Value))
+            {
+                continue;
+            }
+            updates.Add((info.Value, components.Value));
+        }
+
+        var synchronized = _archiveStore.ApplyEntityChanges(
+            removeIds, updates, ordered);
+        if (synchronized.IsFailure)
+            return synchronized;
+
         _order = ordered;
-        _unloaded = replacement.All()
+        _unloaded = _archiveStore.All()
             .Where(id => !activeSet.Contains(id))
             .ToHashSet();
+        MarkArchiveSynchronized();
         return Result.Success();
     }
 
-    private static Result CopyEntity(
-        EntityStore source, EntityStore target, EntityId id)
+    private Result SynchronizeComponents(HashSet<EntityId> changedIds)
     {
-        var info = source.GetEntity(id);
-        if (info.IsFailure)
-            return Result.Failure(info.Error!);
-        var components = source.GetComponents(id);
-        if (components.IsFailure)
-            return Result.Failure(components.Error!);
-
-        var added = target.AddEntity(
-            info.Value.Id, info.Value.DefinitionId, info.Value.DefinitionVersion);
-        if (added.IsFailure)
-            return Result.Failure(added.Error!);
-
-        foreach (var entry in components.Value)
+        var updates = new List<(EntityInfo Info, IReadOnlyList<ComponentEntry> Components)>();
+        foreach (var id in changedIds)
         {
-            var attached = target.AddComponent(id, entry.Type, entry.Value);
-            if (attached.IsFailure)
-            {
-                _ = target.Remove(id);
-                return Result.Failure(attached.Error!);
-            }
+            // Archive-only changes belong to frozen entities and need no
+            // active overwrite. Active-only ids trigger the full path above.
+            if (!Store.Contains(id) || !_archiveStore.Contains(id))
+                continue;
+            var info = Store.GetEntity(id);
+            if (info.IsFailure)
+                return Result.Failure(info.Error!);
+            var components = Store.GetComponents(id);
+            if (components.IsFailure)
+                return Result.Failure(components.Error!);
+            if (EntityEquals(_archiveStore, id, info.Value, components.Value))
+                continue;
+            updates.Add((info.Value, components.Value));
         }
+
+        var synchronized = _archiveStore.ApplyEntityChanges(
+            [], updates, _archiveStore.All());
+        if (synchronized.IsFailure)
+            return synchronized;
+
+        // Entity membership and creation order did not change on this path.
+        MarkArchiveSynchronized();
         return Result.Success();
+    }
+
+    private Result<CapturedEntityStoreState> GetArchiveCapture()
+    {
+        if (_decodedArchiveCapture is not null
+            && ReferenceEquals(_decodedArchiveStore, _archiveStore)
+            && _decodedArchiveVersion == _archiveStore.StateVersion)
+        {
+            return Result<CapturedEntityStoreState>.Success(_decodedArchiveCapture);
+        }
+
+        var captured = _archiveSystem.CaptureDecodedState();
+        if (captured.IsFailure)
+            return captured;
+
+        _decodedArchiveStore = _archiveStore;
+        _decodedArchiveVersion = _archiveStore.StateVersion;
+        _decodedArchiveCapture = captured.Value;
+        return captured;
+    }
+
+    private Result<DynamicRegionPlan> PlanArchive(
+        CapturedEntityStoreState capture,
+        EntityId? focusId,
+        WorldPosition? focusPoint,
+        bool includeFocusLocation)
+    {
+        if (_planCache is not null
+            && ReferenceEquals(_planArchiveStore, _archiveStore)
+            && _planArchiveVersion == _archiveStore.StateVersion
+            && _planFocusId == focusId
+            && _planFocusPoint == focusPoint
+            && _planIncludeFocusLocation == includeFocusLocation)
+        {
+            return Result<DynamicRegionPlan>.Success(_planCache);
+        }
+
+        var planned = DynamicRegionPlanner.Plan(
+            _archiveStore, _codecs, capture,
+            focusId, focusPoint, _radiusCells, includeFocusLocation);
+        if (planned.IsFailure)
+            return planned;
+
+        _planArchiveStore = _archiveStore;
+        _planArchiveVersion = _archiveStore.StateVersion;
+        _planCache = planned.Value;
+        _planFocusId = focusId;
+        _planFocusPoint = focusPoint;
+        _planIncludeFocusLocation = includeFocusLocation;
+        return planned;
+    }
+
+    private void MarkArchiveSynchronized()
+    {
+        _archiveSynchronized = true;
+        _synchronizedActiveVersion = Store.StateVersion;
+        _synchronizedArchiveVersion = _archiveStore.StateVersion;
+        _synchronizedArchiveStore = _archiveStore;
+    }
+
+    private static bool EntityEquals(
+        EntityStore archive,
+        EntityId id,
+        EntityInfo info,
+        IReadOnlyList<ComponentEntry> components)
+    {
+        var currentInfo = archive.GetEntity(id);
+        if (currentInfo.IsFailure || currentInfo.Value != info)
+            return false;
+        var currentComponents = archive.GetComponents(id);
+        if (currentComponents.IsFailure
+            || currentComponents.Value.Length != components.Count)
+        {
+            return false;
+        }
+
+        foreach (var entry in components)
+        {
+            var found = false;
+            foreach (var current in currentComponents.Value)
+            {
+                if (current.Type != entry.Type)
+                    continue;
+                // A different reference may be an equal record, but copying it
+                // is safe; sharing a reference is safe only under the immutable
+                // component contract and avoids needless writes.
+                if (!ReferenceEquals(current.Value, entry.Value))
+                    return false;
+                found = true;
+                break;
+            }
+            if (!found)
+                return false;
+        }
+        return true;
     }
 
     private Error? RollbackProjection(

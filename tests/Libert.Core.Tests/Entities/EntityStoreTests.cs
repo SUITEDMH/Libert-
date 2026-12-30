@@ -292,4 +292,193 @@ public sealed class EntityStoreTests
         Assert.True(store.Remove(second).IsSuccess);
         Assert.Equal([first, third], store.With<HealthComponent>().ToArray());
     }
+
+    [Fact]
+    public void StateVersion_TracksSuccessfulMutationsAndIgnoresRefusals()
+    {
+        var store = new EntityStore();
+        var previous = store.StateVersion;
+        var id = store.Create().Value;
+        Assert.True(store.StateVersion > previous);
+
+        previous = store.StateVersion;
+        Assert.True(store.Add(id, new HealthComponent(1)).IsSuccess);
+        Assert.True(store.StateVersion > previous);
+
+        previous = store.StateVersion;
+        Assert.True(store.Set(id, new HealthComponent(2)).IsSuccess);
+        Assert.True(store.StateVersion > previous);
+
+        previous = store.StateVersion;
+        Assert.True(store.RemoveComponent<HealthComponent>(id).IsSuccess);
+        Assert.True(store.StateVersion > previous);
+
+        previous = store.StateVersion;
+        Assert.True(store.Add(id, new HealthComponent(3)).IsSuccess);
+        Assert.True(store.StateVersion > previous);
+
+        previous = store.StateVersion;
+        Assert.True(store.ReorderCreation([id]).IsSuccess);
+        Assert.True(store.StateVersion > previous);
+
+        previous = store.StateVersion;
+        Assert.True(store.Add(id, new HealthComponent(4)).IsFailure);
+        Assert.True(store.Set(EntityId.New(), new HealthComponent(4)).IsFailure);
+        Assert.Equal(previous, store.StateVersion);
+
+        previous = store.StateVersion;
+        Assert.True(store.Remove(id).IsSuccess);
+        Assert.True(store.StateVersion > previous);
+
+        previous = store.StateVersion;
+        Assert.True(store.Remove(id).IsFailure);
+        Assert.Equal(previous, store.StateVersion);
+    }
+
+    [Fact]
+    public void ChangesSince_IsRepeatableForIndependentConsumers()
+    {
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        var cursor = store.StateVersion;
+        Assert.True(store.Set(id, new HealthComponent(1)).IsSuccess);
+
+        var first = store.ChangesSince(cursor, out var complete);
+        var second = store.ChangesSince(cursor, out var completeAgain);
+
+        Assert.True(complete);
+        Assert.True(completeAgain);
+        var change = Assert.Single(first);
+        Assert.Equal(id, change.Id!.Value);
+        Assert.Equal(EntityStore.ChangeKind.EntityUpdated, change.Kind);
+        Assert.Equal(first.Count, second.Count);
+
+        cursor = store.StateVersion;
+        Assert.True(store.ReorderCreation([id]).IsSuccess);
+        var orderChange = Assert.Single(store.ChangesSince(cursor, out complete));
+        Assert.True(complete);
+        Assert.Equal(EntityStore.ChangeKind.OrderChanged, orderChange.Kind);
+        Assert.Null(orderChange.Id);
+
+        cursor = store.StateVersion;
+        Assert.True(store.Set(EntityId.New(), new HealthComponent(2)).IsFailure);
+        Assert.Empty(store.ChangesSince(cursor, out complete));
+        Assert.True(complete);
+    }
+
+    [Fact]
+    public void RemoveEntities_ValidatesTheWholeBatchBeforeCompactingOrder()
+    {
+        var store = new EntityStore();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        var third = store.Create().Value;
+        var before = store.All().ToArray();
+        var version = store.StateVersion;
+
+        var refused = store.RemoveEntities([first, EntityId.New()]);
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal(before, store.All().ToArray());
+        Assert.Equal(version, store.StateVersion);
+
+        Assert.True(store.RemoveEntities([first, third]).IsSuccess);
+        Assert.Equal([second], store.All().ToArray());
+        Assert.True(store.StateVersion > version);
+        var changes = store.ChangesSince(version, out var complete);
+        Assert.True(complete);
+        Assert.Equal(2, changes.Count);
+        Assert.All(changes, change => Assert.Equal(
+            EntityStore.ChangeKind.EntityRemoved, change.Kind));
+    }
+
+    [Fact]
+    public void ApplyEntityChanges_RefusalLeavesTheStoreUntouched()
+    {
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        Assert.True(store.Add(id, new HealthComponent(1)).IsSuccess);
+        var version = store.StateVersion;
+        var order = store.All().ToArray();
+        var updates = new List<(EntityInfo Info, IReadOnlyList<ComponentEntry> Components)>
+        {
+            (store.GetEntity(id).Value,
+                [new ComponentEntry(typeof(HealthComponent), null!)])
+        };
+
+        var invalidComponent = store.ApplyEntityChanges([], updates, store.All());
+
+        Assert.True(invalidComponent.IsFailure);
+        Assert.Equal(version, store.StateVersion);
+        Assert.Equal(order, store.All().ToArray());
+        Assert.Equal(1, store.Get<HealthComponent>(id).Value.Value);
+
+        updates = [
+            (store.GetEntity(id).Value,
+                [new ComponentEntry(typeof(HealthComponent), new HealthComponent(2))])
+        ];
+        var invalidOrder = store.ApplyEntityChanges([], updates, [id, id]);
+
+        Assert.True(invalidOrder.IsFailure);
+        Assert.Equal(version, store.StateVersion);
+        Assert.Equal(order, store.All().ToArray());
+        Assert.Equal(1, store.Get<HealthComponent>(id).Value.Value);
+    }
+
+    [Fact]
+    public void ApplyEntityChanges_RecordsNewEntitiesAsAdded()
+    {
+        var store = new EntityStore();
+        var existing = store.Create().Value;
+        Assert.True(store.Add(existing, new HealthComponent(1)).IsSuccess);
+        var added = EntityId.New();
+        var cursor = store.StateVersion;
+        var updates = new List<(EntityInfo Info, IReadOnlyList<ComponentEntry> Components)>
+        {
+            (store.GetEntity(existing).Value,
+                [new ComponentEntry(typeof(HealthComponent), new HealthComponent(2))]),
+            (new EntityInfo(added, null, 0),
+                [new ComponentEntry(typeof(HealthComponent), new HealthComponent(3))])
+        };
+        var order = store.All().Concat([added]).ToArray();
+
+        Assert.True(store.ApplyEntityChanges([], updates, order).IsSuccess);
+
+        var changes = store.ChangesSince(cursor, out var complete);
+        Assert.True(complete);
+        Assert.Contains(changes, change => change.Id == existing
+            && change.Kind == EntityStore.ChangeKind.EntityUpdated);
+        Assert.Contains(changes, change => change.Id == added
+            && change.Kind == EntityStore.ChangeKind.EntityAdded);
+    }
+
+    [Fact]
+    public void ChangesSince_AfterTrimDoesNotTrustAPartialBatch()
+    {
+        var store = new EntityStore();
+        var ids = new List<EntityId>(EntityStore.ChangeHistoryLimit + 808);
+        for (var index = 0; index < EntityStore.ChangeHistoryLimit + 808; index++)
+            ids.Add(store.Create().Value);
+        Assert.True(store.Add(ids[0], new HealthComponent(0)).IsSuccess);
+
+        // Reach the trim threshold with individual versions, leaving exactly
+        // ChangeHistoryLimit entries before one large atomic removal batch.
+        var individualMutations = EntityStore.ChangeHistoryLimit * 2 + 1
+            - store.StateVersion;
+        for (var index = 0; index < individualMutations; index++)
+            Assert.True(store.Set(ids[0], new HealthComponent(index + 1)).IsSuccess);
+        Assert.Equal(EntityStore.ChangeHistoryLimit * 2 + 1, store.StateVersion);
+
+        var beforeBatch = store.StateVersion;
+        Assert.True(store.RemoveEntities(ids).IsSuccess);
+        var batchVersion = store.StateVersion;
+
+        var partial = store.ChangesSince(beforeBatch, out var partialComplete);
+        Assert.False(partialComplete);
+        Assert.NotEmpty(partial);
+
+        var current = store.ChangesSince(batchVersion, out var currentComplete);
+        Assert.True(currentComplete);
+        Assert.Empty(current);
+    }
 }

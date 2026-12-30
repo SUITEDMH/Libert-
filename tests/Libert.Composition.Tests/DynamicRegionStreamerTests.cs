@@ -141,6 +141,105 @@ public sealed class DynamicRegionStreamerTests
     }
 
     [Fact]
+    public void CaptureActiveState_InvalidatesAfterAnActiveComponentWrite()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var beforeActive = streamer.CaptureActiveState();
+        var beforeComplete = streamer.CaptureState();
+        Assert.True(beforeActive.IsSuccess, beforeActive.Error?.Message);
+        Assert.NotNull(beforeComplete);
+
+        Assert.True(world.Store.Set(world.NearNpc, new Needs(12, 34)).IsSuccess);
+
+        var afterActive = streamer.CaptureActiveState();
+        var afterComplete = streamer.CaptureState();
+        Assert.True(afterActive.IsSuccess, afterActive.Error?.Message);
+        Assert.NotNull(afterComplete);
+        Assert.NotEqual(beforeActive.Value, afterActive.Value);
+        Assert.NotEqual(beforeComplete, afterComplete);
+
+        var reader = new EntityStoreSystem(new EntityStore(), SessionCodecs.Build());
+        var decoded = reader.ReadCapturedState(afterActive.Value);
+        Assert.True(decoded.IsSuccess, decoded.Error?.Message);
+        var npc = decoded.Value.Entities.Single(entity => entity.Info.Id == world.NearNpc);
+        var needs = Assert.IsType<Needs>(npc.Components.Single(
+            component => component.Value is Needs).Value);
+        Assert.Equal(new Needs(12, 34), needs);
+    }
+
+    [Fact]
+    public void Update_WithAStableProjectionDoesNotChangeStoreVersions()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var orderVersion = world.Store.OrderVersion;
+        var stateVersion = world.Store.StateVersion;
+        var archiveOrderVersion = streamer.ArchiveStore.OrderVersion;
+        var archiveStateVersion = streamer.ArchiveStore.StateVersion;
+
+        for (var iteration = 0; iteration < 3; iteration++)
+            Assert.True(streamer.Update().IsSuccess);
+
+        Assert.Equal(orderVersion, world.Store.OrderVersion);
+        Assert.Equal(stateVersion, world.Store.StateVersion);
+        Assert.Equal(archiveOrderVersion, streamer.ArchiveStore.OrderVersion);
+        Assert.Equal(archiveStateVersion, streamer.ArchiveStore.StateVersion);
+    }
+
+    [Fact]
+    public void CaptureState_ReusesTheCompleteArchiveAcrossProjectionOnlyChanges()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var before = streamer.CaptureState();
+        Assert.NotNull(before);
+
+        // An explicit focus changes the selected projection without writing a
+        // new focus location into either store.
+        Assert.True(streamer.Update(new WorldPosition(105, 105)).IsSuccess);
+        var after = streamer.CaptureState();
+
+        Assert.Same(before, after);
+        var decoded = new EntityStoreSystem(
+            new EntityStore(), SessionCodecs.Build()).ReadCapturedState(after);
+        Assert.True(decoded.IsSuccess, decoded.Error?.Message);
+        Assert.Equal(streamer.ArchiveStore.Count, decoded.Value.Entities.Count);
+        Assert.Contains(world.NearNpc,
+            decoded.Value.Entities.Select(entity => entity.Info.Id));
+        Assert.Contains(world.FarNpc,
+            decoded.Value.Entities.Select(entity => entity.Info.Id));
+    }
+
+    [Fact]
+    public void CaptureActiveState_InvalidatesWhenTheFocusLocationChanges()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var before = streamer.CaptureActiveState();
+        Assert.True(before.IsSuccess, before.Error?.Message);
+
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(6, 6))).IsSuccess);
+        var after = streamer.CaptureActiveState();
+
+        Assert.True(after.IsSuccess, after.Error?.Message);
+        Assert.NotEqual(before.Value, after.Value);
+        var decoded = new EntityStoreSystem(
+            new EntityStore(), SessionCodecs.Build()).ReadCapturedState(after.Value);
+        Assert.True(decoded.IsSuccess, decoded.Error?.Message);
+        var player = decoded.Value.Entities.Single(entity =>
+            entity.Info.Id == world.Player);
+        var location = Assert.IsType<Location>(player.Components.Single(
+            component => component.Value is Location).Value);
+        Assert.Equal(new WorldPosition(6, 6), location.Position);
+    }
+
+    [Fact]
     public void Update_WithoutAReadableFocusRestoresEveryArchivedEntity()
     {
         var world = new WorldFixture();
@@ -433,6 +532,40 @@ public sealed class DynamicRegionStreamerTests
         Assert.True(second.IsFailure);
         Assert.Equal("entity.restore_invalid_state", second.Error?.Code);
         Assert.Equal(before, target.CaptureState());
+    }
+
+    [Fact]
+    public void RestoreState_DoesNotReuseCaptureFromPreviousArchiveInstance()
+    {
+        var world = new WorldFixture();
+        var source = world.Streamer();
+        Assert.True(source.Update().IsSuccess);
+        var first = source.CaptureState();
+        Assert.NotNull(first);
+        Assert.True(world.Store.Set(world.NearNpc, new Needs(88, 99)).IsSuccess);
+        var second = source.CaptureState();
+        Assert.NotNull(second);
+        Assert.NotEqual(first, second);
+
+        var targetStore = new EntityStore();
+        var target = new DynamicRegionStreamer(targetStore, SessionCodecs.Build(),
+            focus: world.Player, radiusCells: 12);
+        Assert.True(target.RestoreState(first).IsSuccess);
+        Assert.Equal(first, target.CaptureState());
+
+        foreach (var id in targetStore.All().ToArray())
+            Assert.True(targetStore.Remove(id).IsSuccess);
+        foreach (var id in target.ArchiveStore.All().ToArray())
+            Assert.True(target.ArchiveStore.Remove(id).IsSuccess);
+
+        Assert.True(target.RestoreState(second).IsSuccess);
+        Assert.Equal(second, target.CaptureState());
+        var decoded = new EntityStoreSystem(
+            new EntityStore(), SessionCodecs.Build()).ReadCapturedState(second);
+        Assert.True(decoded.IsSuccess, decoded.Error?.Message);
+        var npc = decoded.Value.Entities.Single(entity => entity.Info.Id == world.NearNpc);
+        Assert.Equal(new Needs(88, 99), npc.Components.Single(
+            component => component.Value is Needs).Value);
     }
 
     [Fact]
