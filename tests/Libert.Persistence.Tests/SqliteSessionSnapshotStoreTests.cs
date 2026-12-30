@@ -181,6 +181,10 @@ public sealed class SqliteSessionSnapshotStoreTests
         await using var store = await database.OpenStoreAsync();
 
         Assert.Equal("persistence.invalid_snapshot_id", (await store.LoadAsync(default)).Error?.Code);
+        Assert.Equal("persistence.invalid_snapshot_id",
+            (await store.LoadAsync(default, SaveSlotId.Default)).Error?.Code);
+        Assert.Equal("persistence.invalid_slot_id",
+            (await store.LoadAsync(SnapshotId.New(), default(SaveSlotId))).Error?.Code);
         Assert.Equal("persistence.invalid_session_id", (await store.LoadLatestAsync(default)).Error?.Code);
     }
 

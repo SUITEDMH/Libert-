@@ -15,4 +15,7 @@
     <ProjectReference Include="../Libert.World/Libert.World.csproj" />
     <ProjectReference Include="../Libert.Content/Libert.Content.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Libert.Composition.Tests" />
+  </ItemGroup>
 </Project>

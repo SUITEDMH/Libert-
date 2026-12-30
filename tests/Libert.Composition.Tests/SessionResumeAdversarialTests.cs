@@ -111,6 +111,33 @@ public sealed class SessionResumeAdversarialTests
         Assert.Null(emptyDecision.Source);
     }
 
+    [Fact]
+    public void ResumeMetadataComparison_RefusesEveryChangedField()
+    {
+        var snapshot = Snapshot(Capture());
+        var info = new SnapshotInfo(
+            snapshot.Id, snapshot.SessionId, snapshot.Kind, snapshot.FormatVersion,
+            snapshot.SimulationInstant, snapshot.SavedAtUtc, snapshot.SlotId);
+
+        Assert.True(SessionResume.HasSameResumeMetadata(info, snapshot));
+        Assert.False(SessionResume.HasSameResumeMetadata(info with { Id = SnapshotId.New() }, snapshot));
+        Assert.False(SessionResume.HasSameResumeMetadata(info with { SessionId = SessionId.New() }, snapshot));
+        Assert.False(SessionResume.HasSameResumeMetadata(info with { Kind = SnapshotKind.Decisive }, snapshot));
+        Assert.False(SessionResume.HasSameResumeMetadata(info with { FormatVersion = 2 }, snapshot));
+        Assert.False(SessionResume.HasSameResumeMetadata(info with
+        {
+            SimulationInstant = new SimulationInstant(snapshot.SimulationInstant.Ticks + 1)
+        }, snapshot));
+        Assert.False(SessionResume.HasSameResumeMetadata(info with
+        {
+            SavedAtUtc = snapshot.SavedAtUtc.AddSeconds(1)
+        }, snapshot));
+        Assert.False(SessionResume.HasSameResumeMetadata(info with
+        {
+            SlotId = SaveSlotId.Parse("another-slot")
+        }, snapshot));
+    }
+
     /// <summary>
     /// The newest save is broken: the decision refuses instead of quietly taking an
     /// older one, because resuming a save the player does not expect loses progress

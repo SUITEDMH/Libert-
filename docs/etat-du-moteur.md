@@ -14,8 +14,8 @@ Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas v
 | `Libert.World` | 2 200 lignes, 28 fichiers | Positions, échelles exactes, zones, régions, collisions et codecs. |
 | `Libert.Economy` | 559 lignes, 8 fichiers | Stocks, échanges, gisements et repousse. |
 | `Libert.Content` | 2 519 lignes, 17 fichiers | Documents versionnés, catalogue, validation, métadonnées, éditeur et vocabulaire. |
-| `Libert.Persistence` | 732 lignes, 5 fichiers | SQLite v4, migrations, snapshots, slots et rétention. |
-| `Libert.Composition` | 2 830 lignes, 11 fichiers | Codecs, payload, écritures/lectures SQLite, reprise par slot, création transactionnelle, restauration partielle et streaming dynamique. |
+| `Libert.Persistence` | 750 lignes, 5 fichiers | SQLite v4, migrations, snapshots, slots et rétention. |
+| `Libert.Composition` | 2 869 lignes, 11 fichiers | Codecs, payload, écritures/lectures SQLite, reprise par slot, création transactionnelle, restauration partielle et streaming dynamique. |
 | `godot/` (hôte) | 7 911 lignes, 30 fichiers | Scène, HUD, vues 2D/3D, éditeur, sauvegardes, reprise, streaming et hooks. |
 
 Les nombres de lignes sont un instantané de revue, pas une métrique de qualité. Les fichiers de tests et les outils ne sont pas inclus dans ces totaux.
@@ -24,7 +24,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 374 tests réussis en Debug et 1 374 en Release**, 0 échec :
+**1 376 tests réussis en Debug et 1 376 en Release**, 0 échec :
 
 | Suite | Tests |
 |---|---:|
@@ -36,10 +36,10 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.World.Tests` | 132 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 143 |
+| `Libert.Composition.Tests` | 145 |
 | `Libert.Robustness.Tests` | 143 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 374** |
+| **Total** | **1 376** |
 
 ### Godot et hooks
 
@@ -62,6 +62,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont des contrats Core purs, avec cinq tests et l'ADR-0009 ; aucune activité par données n'est branchée.
 - Le parseur de capture refuse désormais les champs d'enveloppe JSON inconnus à la racine, sur une entité et sur un composant, avec trois cas de non-régression et aucune écriture partielle.
 - La lecture SQLite vérifie les classes de stockage avec `typeof(...)` : huit lignes altérées sont refusées dans une `Result`, sans conversion implicite ; `UniverseContext NULL` et les migrations legacy restent valides.
+- La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues sont comparées à celles de la liste pour refuser toute mutation entre les deux.
 
 ## 3. Ce qui n'est pas prouvé
 

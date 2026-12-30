@@ -10,8 +10,8 @@
 
 Les résultats ci-dessous sont des exécutions locales, pas une validation humaine Windows ni un run CI distant.
 
-- `dotnet test Libert.sln` : **1 374/1 374 tests en Debug**, 0 échec.
-- `dotnet test Libert.sln --configuration Release` : **1 374/1 374 tests en Release**, 0 échec.
+- `dotnet test Libert.sln` : **1 376/1 376 tests en Debug**, 0 échec.
+- `dotnet test Libert.sln --configuration Release` : **1 376/1 376 tests en Release**, 0 échec.
 - Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
 - Campagne `HookCampaign` : **10/10 hooks verts** : collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise et longue course.
 - Hooks complémentaires : social **10/10**, reprise portée **RÉUSSI (2 vérifications)**, activité **5/5**, reprise avec `--dynamic-world` **RÉUSSI (2 vérifications)**.
@@ -60,7 +60,7 @@ Un document de référence décrit une exigence, pas une preuve d’implémentat
 | `SYS-STREAM` | P4 | **Partiel** : `DynamicRegionStreamer`, planner, archive complète et tests existent ; le chargement/déchargement est actif manuellement avec `--dynamic-world`. | L’activation par défaut est écartée. États asynchrones des ressources, LOD/culling et budgets ne sont pas couverts ; la politique de simulation des zones éloignées reste à arbitrer. | Benchmark de transition sans chargement bloquant hors budget convenu. |
 | `SYS-SAVE` | P0/P1 | **Partiel avancé** : SQLite v4, slots, `Checkpoint`, migration `default`, rétention isolée, versions de contenus, reprise par slot et identité du joueur persistante. | Sélection UI, historique nommé, workflow Godot du checkpoint et scénarios Windows restent ouverts. Les APIs legacy restent sur `default`. | Sauvegarde/rechargement sans perte et checkpoint distinct non destructif, puis validation du workflow joueur. |
 | `SYS-TOOLS` | P0/P3 | **Partiel** : bibliothèque, CLI et panneau d’édition de contenu existent. | Import/export, documentation et traçabilité individuelle des activités/métiers restent à compléter. | Ajout d’un métier ou événement sans écrire de C#. |
-| `SYS-QUALITY` | P0 | **Socle présent** : 1 374 tests Debug/Release, builds Godot 0/0 et campagne 10/10 sur cette passe. | Aucun workflow distant validé ; workflows suspendus. Benchmarks, licences et validation Windows restent à compléter. | CI validée seulement avec nouvelle autorisation, puis benchmarks reproductibles. |
+| `SYS-QUALITY` | P0 | **Socle présent** : 1 376 tests Debug/Release, builds Godot 0/0 et campagne 10/10 sur cette passe. | Aucun workflow distant validé ; workflows suspendus. Benchmarks, licences et validation Windows restent à compléter. | CI validée seulement avec nouvelle autorisation, puis benchmarks reproductibles. |
 | `SYS-OPS` | P4 | **Partiel** : checklist Windows et validations Linux existent. | Validation Windows, packaging et crash reports ne sont pas faits. | Build Windows reproductible et essai sur configuration réelle. |
 
 ## Constats transverses importants
@@ -76,11 +76,11 @@ Un document de référence décrit une exigence, pas une preuve d’implémentat
 
 | Lot | Résultat | Validation locale |
 |---|---|---|
-| Identité du joueur persistante | Ajout de `PlayerCharacter`, codec `character.player`, création transactionnelle, résolution par identifiant et fallback legacy strict. | Tests ciblés Characters **5/5**, Composition **6/6** (dont les trois scénarios SQLite), suite complète **1 374/1 374** Debug et Release. |
+| Identité du joueur persistante | Ajout de `PlayerCharacter`, codec `character.player`, création transactionnelle, résolution par identifiant et fallback legacy strict. | Tests ciblés Characters **5/5**, Composition **6/6** (dont les trois scénarios SQLite), suite complète **1 376/1 376** Debug et Release. |
 | Campagne d’activité | Ajout du hook `--activity-test` à `HookCampaign`. | Tests HookCampaign **8/8**, campagne **10/10**. |
 | Contrats d’activité | Ajout des types Core minimaux et de l’ADR-0009 `Proposé`, sans contenu ni exécuteur. | Tests `ActivityContractTests` **5/5**. |
 | Slots et checkpoint | Schéma SQLite v4, migration `default`, rétention par slot, reprise isolée et checkpoint hors rétention. | Tests persistence ciblés **45/45**, tests Composition ciblés **38/38**. |
-| Fondations de capture | Champs d’enveloppe JSON inconnus refusés à la racine, sur l’entité et sur le composant, sans écriture partielle ; classes de stockage SQLite vérifiées sur huit cas altérés. | `EntityStoreSystemTests` **23/23**, robustesse ciblée **30/30**, persistence **85/85**, suite complète **1 374/1 374** Debug et Release. |
+| Fondations de capture | Champs d’enveloppe JSON inconnus refusés à la racine, sur l’entité et sur le composant, sans écriture partielle ; classes de stockage SQLite vérifiées sur huit cas altérés ; reprise relue avec `SnapshotId + SlotId` et comparaison des métadonnées. | `EntityStoreSystemTests` **23/23**, robustesse ciblée **30/30**, persistence **85/85**, suite complète **1 376/1 376** Debug et Release. |
 
 Les modifications de cette passe sont locales ; aucun push ou workflow GitHub n’a été effectué pendant la revue.
 

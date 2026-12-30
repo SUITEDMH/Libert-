@@ -133,9 +133,16 @@ public static class SessionResume
         // Read the exact row selected in this slot. A concurrent save cannot make
         // the Source and the capture come from different slots or sessions.
         var snapshot = await loader.LoadSnapshotAsync(
-            newest.Id, cancellationToken).ConfigureAwait(false);
+            newest.Id, slotId, cancellationToken).ConfigureAwait(false);
         if (snapshot.IsFailure)
             return Refused(snapshot.Error, newest);
+        if (!HasSameResumeMetadata(newest, snapshot.Value))
+        {
+            return Refused(new Error(
+                "composition.capture_mismatch",
+                "The snapshot metadata changed while it was being read.",
+                ErrorSeverity.Error), newest);
+        }
         var capture = SqliteSessionCaptureWriter.ReadCapture(snapshot.Value);
         if (capture.IsFailure)
             return Refused(capture.Error, newest);
@@ -183,6 +190,21 @@ public static class SessionResume
             ? new ResumeDecision(ResumeOutcome.Resumable, captureToResume, newest, null)
             : Refused(checkedCapture, newest);
     }
+
+    /// <summary>
+    /// The list and the exact-row read must describe the same snapshot. This is
+    /// deliberately internal so the composition tests can pin the comparison
+    /// without exposing another public resume API.
+    /// </summary>
+    internal static bool HasSameResumeMetadata(
+        SnapshotInfo expected, SessionSnapshot actual)
+        => expected.Id == actual.Id
+            && expected.SessionId == actual.SessionId
+            && expected.Kind == actual.Kind
+            && expected.FormatVersion == actual.FormatVersion
+            && expected.SimulationInstant == actual.SimulationInstant
+            && expected.SavedAtUtc == actual.SavedAtUtc
+            && expected.SlotId == actual.SlotId;
 
     /// <summary>
     /// What the payload parser accepts and the session would refuse a moment

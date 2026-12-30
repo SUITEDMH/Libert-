@@ -145,6 +145,24 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
             Result<SessionSnapshot?>.Failure,
             "persistence.snapshot_load_failed", cancellationToken);
 
+    /// <summary>Reads one save only when it belongs to the given slot.</summary>
+    public ValueTask<Result<SessionSnapshot?>> LoadAsync(
+        SnapshotId snapshotId,
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
+        => RunAsync(
+            () => snapshotId.IsEmpty || slotId.IsEmpty
+                ? Result<SessionSnapshot?>.Failure(Failure(
+                    snapshotId.IsEmpty ? "persistence.invalid_snapshot_id" : "persistence.invalid_slot_id",
+                    snapshotId.IsEmpty
+                        ? "A non-empty snapshot ID is required."
+                        : "A non-empty save slot ID is required."))
+                : Load("SnapshotId = $id AND SlotId = $slotId",
+                    ("$id", ToText(snapshotId.Value)),
+                    ("$slotId", slotId.Value)),
+            Result<SessionSnapshot?>.Failure,
+            "persistence.snapshot_load_failed", cancellationToken);
+
     /// <summary>
     /// Reads the last save of a session in the legacy default slot, whatever its kind.
     /// Succeeds with null when the session has none in that slot.

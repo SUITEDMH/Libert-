@@ -23,16 +23,33 @@ public sealed class SqliteSessionLoader
         => _store = store ?? throw new ArgumentNullException(nameof(store));
 
     /// <summary>Reads one snapshot by its stable identifier.</summary>
-    public async ValueTask<Result<SessionSnapshot>> LoadSnapshotAsync(
+    public ValueTask<Result<SessionSnapshot>> LoadSnapshotAsync(
         SnapshotId snapshotId, CancellationToken cancellationToken = default)
+        => LoadSnapshotCoreAsync(snapshotId, null, cancellationToken);
+
+    /// <summary>Reads one snapshot only when it belongs to the given slot.</summary>
+    public ValueTask<Result<SessionSnapshot>> LoadSnapshotAsync(
+        SnapshotId snapshotId,
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
+        => LoadSnapshotCoreAsync(snapshotId, slotId, cancellationToken);
+
+    private async ValueTask<Result<SessionSnapshot>> LoadSnapshotCoreAsync(
+        SnapshotId snapshotId,
+        SaveSlotId? slotId,
+        CancellationToken cancellationToken)
     {
-        var snapshot = await _store.LoadAsync(snapshotId, cancellationToken).ConfigureAwait(false);
+        var snapshot = slotId is { } slot
+            ? await _store.LoadAsync(snapshotId, slot, cancellationToken).ConfigureAwait(false)
+            : await _store.LoadAsync(snapshotId, cancellationToken).ConfigureAwait(false);
         if (snapshot.IsFailure)
             return Result<SessionSnapshot>.Failure(snapshot.Error!);
         if (snapshot.Value is null)
             return Result<SessionSnapshot>.Failure(new Error(
                 "composition.no_snapshot",
-                "This snapshot does not exist.",
+                slotId is null
+                    ? "This snapshot does not exist."
+                    : "This snapshot does not exist in the requested slot.",
                 ErrorSeverity.Error));
         return Result<SessionSnapshot>.Success(snapshot.Value);
     }
