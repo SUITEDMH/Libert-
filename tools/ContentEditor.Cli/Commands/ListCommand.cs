@@ -29,9 +29,7 @@ internal static class ListCommand
         return 0;
     }
 
-    /// <summary>The label the document gives, or the last segment of the id.</summary>
+    /// <summary>The localized label, with the legacy fallback when none is declared.</summary>
     private static string Readable(ContentEntry entry)
-        => ContentVocabulary.EntryName(
-            entry.Id.ToString(),
-            entry.Parameters.TryGetValue("label", out var label) ? label.Text : null);
+        => ContentLocalization.Name(entry, ContentLocalization.CurrentLocale);
 }

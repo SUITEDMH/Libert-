@@ -41,15 +41,29 @@ internal static class ShowCommand
 
         var entry = fetched.Value;
         var category = entry.Category.ToString().ToLowerInvariant();
-        var label = entry.Parameters.TryGetValue("label", out var labelParameter)
-            ? labelParameter.Text
-            : null;
-
-        Console.WriteLine($"{ContentVocabulary.EntryName(entry.Id.ToString(), label)}"
+        Console.WriteLine($"{ContentLocalization.Name(entry, ContentLocalization.CurrentLocale)}"
             + $"  ·  {ContentVocabulary.CategoryName(category)}");
         Console.WriteLine($"  identifiant : {entry.Id}");
         if (entry.Era is { } eraId)
             Console.WriteLine($"  époque : {eraId}");
+
+        if (entry.Metadata is { } metadata)
+        {
+            Console.WriteLine($"  version de définition : {metadata.Version}"
+                + $" · statut : {metadata.Status.ToString().ToLowerInvariant()}");
+            Console.WriteLine($"  provenance : {metadata.Provenance.Kind}"
+                + $" ({metadata.Provenance.Source})");
+            if (metadata.Labels.Count > 0)
+            {
+                Console.WriteLine("  labels : " + string.Join(", ", metadata.Labels
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => $"{pair.Key}={pair.Value}")));
+            }
+        }
+        else
+        {
+            Console.WriteLine("  métadonnées : non déclarées");
+        }
 
         if (!entry.References.IsEmpty)
         {

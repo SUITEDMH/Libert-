@@ -202,7 +202,7 @@ public sealed class ContentCatalog
         {
             if (other == id || !_entries.TryGetValue(other, out var entry))
                 continue;
-            if (entry.Era == id || entry.References.Contains(id))
+            if (entry.Era == id || ReferencesOf(entry).Contains(id))
                 users.Add(entry);
         }
 
@@ -489,7 +489,7 @@ public sealed class ContentCatalog
             while (stack.Count > 0)
             {
                 var (id, next) = stack.Pop();
-                var references = entries[id].References;
+                var references = ReferencesOf(entries[id]);
                 if (next >= references.Length)
                 {
                     state[id] = 2;
@@ -513,6 +513,30 @@ public sealed class ContentCatalog
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Explicit references plus the semantic references used by jobs and
+    /// activities. Invalid semantic text is ignored here and refused later by
+    /// the semantic validator, so legacy catalog reading stays compatible.
+    /// </summary>
+    private static ImmutableArray<ContentId> ReferencesOf(ContentEntry entry)
+    {
+        var references = entry.References.ToBuilder();
+        if (entry.Category == ContentCategory.Job
+            && entry.Parameters.TryGetValue("produces", out var produced)
+            && ContentId.TryParse(produced.Text, out var producedId))
+            references.Add(producedId);
+        if (entry.Category == ContentCategory.Activity)
+        {
+            foreach (var key in new[] { "resource", "job" })
+            {
+                if (entry.Parameters.TryGetValue(key, out var parameter)
+                    && ContentId.TryParse(parameter.Text, out var referencedId))
+                    references.Add(referencedId);
+            }
+        }
+        return references.ToImmutable();
     }
 
     private static Result<ContentParameter> ParameterFailure(

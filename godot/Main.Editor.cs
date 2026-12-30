@@ -1,4 +1,6 @@
+using System.Text.Json.Nodes;
 using Godot;
+using Libert.Content;
 
 namespace Libert.Host;
 
@@ -132,6 +134,31 @@ public partial class Main
             try
             {
                 File.Copy(source, copy, overwrite: true);
+
+                // Add declaration metadata only to the isolated test copy. The
+                // shipped document remains untouched and legacy entries remain
+                // available for the second assertion below.
+                var editor = ContentEditor.Load(File.ReadAllText(copy));
+                if (editor.IsFailure)
+                    throw new InvalidOperationException(
+                        editor.Error?.Message ?? "lecture de la fixture impossible");
+                var metadata = JsonNode.Parse("""
+                    {
+                      "version": 1,
+                      "status": "draft",
+                      "provenance": {
+                        "kind": "fiction",
+                        "source": "Fixture Agent B"
+                      },
+                      "labels": { "fr": "Ère de test" }
+                    }
+                    """)!.AsObject();
+                var tagged = editor.Value.SetMetadata(EraId, metadata);
+                var savedFixture = editor.Value.Save(copy);
+                if (tagged.IsFailure || savedFixture.IsFailure)
+                    throw new InvalidOperationException(
+                        "la fixture de métadonnées doit être valide et enregistrable");
+
                 _contentPanel = new ContentEditorPanel(copy);
                 AddChild(_contentPanel);
                 var opened = _contentPanel.Refresh();
@@ -192,6 +219,14 @@ public partial class Main
                 Log($"éditeur : valeur9 sur le disque = {onDisk}");
                 _hooks.Check(saved.IsSuccess, "l'enregistrement doit passer les règles");
                 _hooks.Check(onDisk, "la valeur 9 doit être sur le disque après écriture");
+                _hooks.Check(
+                    _contentPanel.MetadataText.Contains("Fixture Agent B", StringComparison.Ordinal)
+                    && _contentPanel.MetadataText.Contains("fr: Ère de test", StringComparison.Ordinal),
+                    "le panneau doit afficher la provenance et les labels de la fixture");
+                _contentPanel.ShowEntry("prehistoire.item.stone");
+                _hooks.Check(
+                    _contentPanel.MetadataText.Contains("non déclarées", StringComparison.Ordinal),
+                    "une entrée legacy sans métadonnées doit rester explicitement non déclarée");
             }
             Log($"éditeur : {_hooks.Summary()}");
             GetTree().Quit(_hooks.Passed ? 0 : 1);

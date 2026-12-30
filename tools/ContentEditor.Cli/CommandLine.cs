@@ -14,7 +14,7 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
     private static readonly string[] KnownCommands =
     [
         "validate", "list", "show", "set-param", "add-entry",
-        "remove-entry", "set-date"
+        "remove-entry", "set-date", "import", "export", "report"
     ];
 
     /// <summary>True when the document may be opened even though the catalog
@@ -36,6 +36,26 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
     /// </summary>
     public int Run()
     {
+        if (Command is "import" or "export" or "report")
+        {
+            if (Repair)
+            {
+                Report(new Libert.Core.Results.Error(
+                    "content.repair_required",
+                    "--repair n'est pas disponible pour import, export ou report.",
+                    Libert.Core.Results.ErrorSeverity.Error));
+                return 1;
+            }
+
+            return Command switch
+            {
+                "import" => ImportCommand.Run(this),
+                "export" => ExportCommand.Run(this),
+                "report" => ReportCommand.Run(this),
+                _ => ShowUsage()
+            };
+        }
+
         if (!EditorSession.TryOpen(this, out var session))
             return 1;
 
@@ -97,6 +117,9 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
         Console.Error.WriteLine(
             "  add-entry <fichier> <id> <categorie> [--era <id>] [--force]");
         Console.Error.WriteLine("  remove-entry <fichier> <id>");
+        Console.Error.WriteLine("  import <cible> <pack> [--merge|--replace]");
+        Console.Error.WriteLine("  export <source> <destination> [--force]");
+        Console.Error.WriteLine("  report <fichier>");
         Console.Error.WriteLine(
             "  --repair : ouvre un document refuse par le catalogue pour le reparer,"
             + " et l'ecrit meme s'il reste refuse");
