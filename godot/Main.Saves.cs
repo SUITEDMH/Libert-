@@ -27,7 +27,7 @@ public partial class Main
     private static readonly TimeSpan AutomaticSaveEvery = TimeSpan.FromSeconds(20);
 
     /// <summary>Version written into every save (ARCH-001 §12).</summary>
-    private const string SaveGameVersion = "0.1.0-prototype";
+    private const string SaveGameVersion = SqliteSessionCaptureWriter.ProductionGameVersion;
 
     private SqliteSessionSnapshotStore? _saves;
     private ResumeDecision? _resume;

@@ -1,4 +1,5 @@
 using Godot;
+using Libert.Composition;
 using Libert.Core.Snapshots;
 using Libert.Persistence.Snapshots;
 using Libert.Simulation.Sessions;
@@ -66,6 +67,8 @@ public partial class Main
             "la sauvegarde nommée doit être relue par son identifiant exact");
         var savedManual = manualSnapshot.Value!;
         var payload = savedManual.PayloadJson;
+        RequireNamedSave(savedManual.GameVersion == SqliteSessionCaptureWriter.ProductionGameVersion,
+            "la sauvegarde F5 doit porter la version de production configurée");
 
         namePanel.Open("   ");
         RequireNamedSave(!namePanel.RequestSubmit(),
