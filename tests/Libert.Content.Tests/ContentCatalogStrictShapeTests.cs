@@ -115,4 +115,22 @@ public sealed class ContentCatalogStrictShapeTests
 
         Assert.True(loaded.IsSuccess, loaded.Error?.Message);
     }
+
+    [Theory]
+    [InlineData("\"version\": 1", "\"version\": 1, \"VERSION\": 2")]
+    [InlineData("\"id\": \"test.item.stone\"", "\"id\": \"test.item.stone\", \"ID\": \"test.item.other\"")]
+    [InlineData("\"value\": \"la pierre\"", "\"value\": \"la pierre\", \"VALUE\": \"autre\"")]
+    [InlineData("\"source\": \"Test\"", "\"source\": \"Test\", \"SOURCE\": \"Autre\"")]
+    public void Load_DuplicatePropertiesWithDifferentCase_AreRefused(
+        string original,
+        string duplicated)
+    {
+        var json = Document.Replace(original, duplicated);
+
+        var loaded = ContentCatalog.Load(json);
+
+        Assert.True(loaded.IsFailure, $"Document accepté : {json}");
+        Assert.NotNull(loaded.Error);
+        Assert.StartsWith("content.", loaded.Error.Code);
+    }
 }

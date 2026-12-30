@@ -17,6 +17,12 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
         "remove-entry", "set-date", "import", "export", "report"
     ];
 
+    /// <summary>Command and path followed by the positional arguments, with
+    /// options and their values removed. Indices therefore match the usage line.</summary>
+    private string[] Positionals { get; init; } = [];
+    private HashSet<string> RecognizedFlags { get; init; } = new(StringComparer.Ordinal);
+    private Dictionary<string, string> Options { get; init; } = new(StringComparer.Ordinal);
+
     /// <summary>True when the document may be opened even though the catalog
     /// refuses it, so it can be repaired.</summary>
     public bool Repair => Flag("--repair");
@@ -27,7 +33,48 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
         if (args.Length < 2 || !KnownCommands.Contains(args[0]))
             return false;
 
-        commandLine = new CommandLine(args[0], args[1], args);
+        var positionals = new List<string> { args[0] };
+        var flags = new HashSet<string>(StringComparer.Ordinal);
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        var optionsEnded = false;
+        for (var index = 1; index < args.Length; index++)
+        {
+            var argument = args[index];
+            if (!optionsEnded && argument == "--")
+            {
+                optionsEnded = true;
+                continue;
+            }
+            if (!optionsEnded && IsValueFlag(args[0], argument))
+            {
+                // A value option cannot silently degrade to an absent option:
+                // that would change the meaning of the invocation.
+                if (index + 1 >= args.Length
+                    || args[index + 1] == "--"
+                    || IsKnownFlag(args[0], args[index + 1]))
+                    return false;
+                flags.Add(argument);
+                options[argument] = args[index + 1];
+                index++;
+                continue;
+            }
+            if (!optionsEnded && IsBooleanFlag(args[0], argument))
+            {
+                flags.Add(argument);
+                continue;
+            }
+            positionals.Add(argument);
+        }
+
+        if (positionals.Count < 2)
+            return false;
+
+        commandLine = new CommandLine(args[0], positionals[1], args)
+        {
+            Positionals = positionals.ToArray(),
+            RecognizedFlags = flags,
+            Options = options
+        };
         return true;
     }
 
@@ -74,19 +121,25 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
 
     /// <summary>The argument at that position, or null when it is missing.</summary>
     public string? Positional(int index)
-        => index < Arguments.Length ? Arguments[index] : null;
+        => index >= 0 && index < Positionals.Length ? Positionals[index] : null;
 
-    public bool Flag(string name) => Arguments.Contains(name, StringComparer.Ordinal);
+    public bool Flag(string name) => RecognizedFlags.Contains(name);
 
-    /// <summary>The value that follows a flag, or null when the flag or its
-    /// value is missing.</summary>
+    /// <summary>The value declared for an option, or null when it is absent.</summary>
     public string? Option(string name)
-    {
-        var index = Array.IndexOf(Arguments, name);
-        return index >= 0 && index + 1 < Arguments.Length
-            ? Arguments[index + 1]
-            : null;
-    }
+        => Options.TryGetValue(name, out var value) ? value : null;
+
+    private static bool IsBooleanFlag(string command, string argument)
+        => argument == "--repair"
+            || command == "add-entry" && argument == "--force"
+            || command == "import" && argument is "--merge" or "--replace"
+            || command == "export" && argument == "--force";
+
+    private static bool IsValueFlag(string command, string argument)
+        => command == "add-entry" && argument == "--era";
+
+    private static bool IsKnownFlag(string command, string argument)
+        => IsBooleanFlag(command, argument) || IsValueFlag(command, argument);
 
     /// <summary>
     /// Prints a refusal the way the game shows it: a sentence anyone can read,
