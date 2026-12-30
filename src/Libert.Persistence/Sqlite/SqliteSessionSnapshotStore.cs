@@ -16,7 +16,7 @@ namespace Libert.Persistence.Sqlite;
 /// time in the background, each with its own connection.
 /// Between two operations, the database file contains every save and is not locked.
 /// </summary>
-public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
+public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
 {
     public const int CurrentDatabaseVersion = 4;
     public const int DefaultAutomaticSnapshotsToKeep = 5;
@@ -81,9 +81,10 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
     private readonly string _connectionString;
     private readonly int _automaticSnapshotsToKeep;
 
-    // Protects the two fields below as well as the database.
+    // Protects the fields below as well as the database.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _initialized;
+    private bool _initializationFailed;
     private bool _closed;
 
     /// <param name="databasePath">Database file, created if it does not exist.</param>
@@ -273,8 +274,12 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
     private Result Initialize()
     {
         if (_initialized)
+        {
+            _initializationFailed = false;
             return Result.Success();
+        }
 
+        _initializationFailed = true;
         using var connection = OpenConnection();
         var version = ReadDatabaseVersion(connection);
 
@@ -289,6 +294,7 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
 
         Execute(connection, "PRAGMA journal_mode = WAL;");
         _initialized = true;
+        _initializationFailed = false;
         return Result.Success();
     }
 

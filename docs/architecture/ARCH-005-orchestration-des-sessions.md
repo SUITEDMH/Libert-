@@ -347,7 +347,7 @@ Les éléments suivants ne sont pas fixés par ARCH-005 et nécessitent prototyp
 - format complet de sérialisation de tous les systèmes ;
 - politique de migration métier et compatibilité entre versions majeures ;
 - sauvegarde incrémentale, chiffrement, compression et synchronisation cloud ;
-- restauration après corruption physique de la base ;
+- restauration automatique après corruption physique de la base ; la restauration explicite depuis un backup sain est couverte par ARCH-004 ;
 - exécution parallèle de systèmes métier ;
 - plusieurs sessions actives par processus.
 
