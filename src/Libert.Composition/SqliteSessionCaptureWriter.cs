@@ -18,6 +18,12 @@ namespace Libert.Composition;
 /// </summary>
 public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
 {
+    /// <summary>Metadata used by prototype saves that have no production version.</summary>
+    public const string PrototypeGameVersion = "unknown";
+
+    /// <summary>Game version written by the production save configuration.</summary>
+    public const string ProductionGameVersion = "0.1.0";
+
     private readonly SqliteSessionSnapshotStore _store;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly string _gameVersion;
@@ -26,14 +32,14 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
     private readonly SaveSlotId _saveSlotId;
 
     /// <param name="gameVersion">Version of the game writing the saves, non-empty
-    /// (ARCH-001 §12). Defaults to "unknown" for prototypes: a production host
-    /// passes its own version.</param>
+    /// (ARCH-001 §12). Defaults to <see cref="PrototypeGameVersion"/> for prototypes;
+    /// a production host passes <see cref="ProductionGameVersion"/>.</param>
     /// <param name="universeContext">Universe and era of the saves, or null for an unlabelled snapshot.</param>
     /// <param name="saveSlotId">Player slot receiving the snapshots; defaults to the legacy default slot.</param>
     public SqliteSessionCaptureWriter(
         SqliteSessionSnapshotStore store,
         Func<DateTimeOffset>? utcNow = null,
-        string gameVersion = "unknown",
+        string gameVersion = PrototypeGameVersion,
         string? universeContext = null,
         IReadOnlyDictionary<ContentId, int>? contentVersions = null,
         SaveSlotId? saveSlotId = null)

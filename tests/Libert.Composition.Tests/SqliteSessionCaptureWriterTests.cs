@@ -79,6 +79,35 @@ public sealed class SqliteSessionCaptureWriterTests
     }
 
     [Fact]
+    public async Task WriteAsync_ProductionConfigurationStamps0_1_0()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(
+            store, gameVersion: SqliteSessionCaptureWriter.ProductionGameVersion);
+        var capture = Capture();
+
+        Assert.Equal("0.1.0", SqliteSessionCaptureWriter.ProductionGameVersion);
+        Assert.True((await writer.WriteAsync(capture)).IsSuccess);
+
+        var loaded = (await store.LoadLatestAsync(capture.SessionId)).Value;
+        Assert.Equal("0.1.0", loaded?.GameVersion);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Constructor_RejectsBlankGameVersion(string? gameVersion)
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new SqliteSessionCaptureWriter(store, gameVersion: gameVersion!));
+    }
+
+    [Fact]
     public async Task WriteAsync_StampsTheConfiguredSaveSlot()
     {
         await using var database = new TestDatabase();
