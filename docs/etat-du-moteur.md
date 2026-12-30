@@ -8,14 +8,14 @@ Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas v
 | Module | Taille relevée | Ce qu'il porte |
 |---|---:|---|
 | `Libert.Core` | 1 175 lignes, 24 fichiers | Identifiants, entités/composants, résultats, erreurs, événements, temps, contrats d'activités et contexte de thread. |
-| `Libert.Simulation` | 3 419 lignes, 41 fichiers | Horloge, boucle, ordonnanceur, sessions, sauvegarde, aléatoire, capture et restauration. |
+| `Libert.Simulation` | 3 498 lignes, 41 fichiers | Horloge, boucle, ordonnanceur, sessions, sauvegarde, aléatoire, capture et restauration. |
 | `Libert.AI` | 1 049 lignes, 10 fichiers | Besoins, santé, errance, vieillissement, météo, incidents et intérêt spatial. |
 | `Libert.Characters` | 4 519 lignes, 61 fichiers | Identité, joueur persistant, apparence, attributs, compétences, personnalité, lignée, familles, relations et métiers. |
 | `Libert.World` | 2 200 lignes, 28 fichiers | Positions, échelles exactes, zones, régions, collisions et codecs. |
 | `Libert.Economy` | 559 lignes, 8 fichiers | Stocks, échanges, gisements et repousse. |
 | `Libert.Content` | 2 519 lignes, 17 fichiers | Documents versionnés, catalogue, validation, métadonnées, éditeur et vocabulaire. |
 | `Libert.Persistence` | 882 lignes, 5 fichiers | SQLite v4, migrations, snapshots, slots et rétention. |
-| `Libert.Composition` | 2 869 lignes, 11 fichiers | Codecs, payload, écritures/lectures SQLite, reprise par slot, création transactionnelle, restauration partielle et streaming dynamique. |
+| `Libert.Composition` | 2 897 lignes, 11 fichiers | Codecs, payload, écritures/lectures SQLite, reprise par slot, création transactionnelle, restauration partielle et streaming dynamique. |
 | `godot/` (hôte) | 7 911 lignes, 30 fichiers | Scène, HUD, vues 2D/3D, éditeur, sauvegardes, reprise, streaming et hooks. |
 
 Les nombres de lignes sont un instantané de revue, pas une métrique de qualité. Les fichiers de tests et les outils ne sont pas inclus dans ces totaux.
@@ -24,22 +24,22 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 382 tests réussis en Debug et 1 382 en Release**, 0 échec :
+**1 384 tests réussis en Debug et 1 384 en Release**, 0 échec :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 82 |
-| `Libert.Simulation.Tests` | 272 |
+| `Libert.Simulation.Tests` | 273 |
 | `Libert.Characters.Tests` | 193 |
 | `Libert.Persistence.Tests` | 91 |
 | `Libert.Content.Tests` | 219 |
 | `Libert.World.Tests` | 132 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 145 |
+| `Libert.Composition.Tests` | 146 |
 | `Libert.Robustness.Tests` | 143 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 382** |
+| **Total** | **1 384** |
 
 ### Godot et hooks
 
@@ -64,6 +64,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - La lecture SQLite vérifie les classes de stockage avec `typeof(...)` : huit lignes altérées sont refusées dans une `Result`, sans conversion implicite ; `UniverseContext NULL` et les migrations legacy restent valides.
 - Les listes de snapshots refusent un `SessionId` vide avec `persistence.invalid_session_id`, comme les autres lectures par session ; `null` continue de désigner toutes les sessions.
 - `BackupAsync` produit une copie SQLite en ligne réouvrable et indépendante, refuse une destination existante ou la base source, et ne laisse pas de destination partielle en cas d’échec.
+- `EntityStoreSystem.EncodeSelectedState` encode un fragment validé et `DynamicRegionStreamer.CaptureActiveState` produit la projection du focus sans modifier le store actif. `CaptureState` conserve l’archive complète, y compris les entités gelées.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues sont comparées à celles de la liste pour refuser toute mutation entre les deux.
 

@@ -27,6 +27,14 @@ Result EntityStoreSystem.RestoreSelected(
     CapturedEntityStoreState state,
     IReadOnlyCollection<EntityId> entityIds);
 
+// Encodage d'un fragment sélectionné, sans modifier le store.
+Result<string> EntityStoreSystem.EncodeSelectedState(
+    CapturedEntityStoreState capture,
+    IReadOnlyCollection<EntityId> entityIds);
+
+// JSON de la projection active pour le focus courant.
+Result<string> DynamicRegionStreamer.CaptureActiveState();
+
 // Restauration d'une région depuis la capture JSON existante.
 Result WorldRegionRestore.RestoreRegion(
     EntityStoreSystem targetSystem,
@@ -38,6 +46,8 @@ Une surcharge accepte également un `CapturedEntityStoreState` déjà décodé. 
 `CapturedEntityStoreState`, `CapturedEntityState` et `CapturedComponentState` sont dans
 `Libert.Simulation.Entities`. Ils ne changent pas le payload SQLite ni les noms JSON des
 composants : une capture existante peut être utilisée directement.
+
+`EncodeSelectedState` valide la sélection et conserve l’ordre de capture. `CaptureActiveState` applique le planificateur du streamer au focus courant et produit ce fragment sans appeler `Update`. Ce fragment n’est pas une sauvegarde de session complète : `CaptureState` continue de capturer l’archive complète, y compris les entités gelées.
 
 ## 3. Fermeture des dépendances
 
@@ -62,8 +72,9 @@ hors de ces bornes, par exemple le porteur d’un objet de la région.
 
 La lecture et le décodage de la capture restent complets pour ce premier incrément :
 une capture avec un composant inconnu ou malformé est refusée même si cet élément ne fait
-pas partie de la sélection. Une capture spécifiquement découpée par région pourra réduire
-ce coût plus tard, sans changer le contrat ci-dessus.
+pas partie de la sélection. `CaptureActiveState` réutilise ce décodage complet pour
+produire le fragment de la projection active. Une capture par région explicite qui
+éviterait ce décodage complet reste à faire, sans changer le contrat ci-dessus.
 
 ## 4. Fusion avec une session existante
 
@@ -126,7 +137,7 @@ une insertion partielle. `WorldContentRegionLoaderTests` couvre la création de 
 régions dans un store qui contient déjà une entité localisée sans rapport, et le refus
 sans mutation du store réel. Sous Godot, `--resume-test` et `--carried-resume-test`
 prouvent le branchement hôte ; la campagne Linux est verte avec **10/10 hooks**, dont
-la longue course et l'activité. La suite complète compte **1 382 tests verts en Release
+la longue course et l'activité. La suite complète compte **1 384 tests verts en Release
 et en Debug** sur cette passe. Le mode `--dynamic-world` est également couvert par la
 reprise Godot et par les tests `DynamicRegionStreamerTests`.
 
@@ -136,6 +147,6 @@ Sans cet argument, le streaming dynamique reste désactivé.
 
 Reste à implémenter ou à arbitrer :
 
-- capture JSON déjà découpée par région et filtrage des systèmes sur les zones actives ;
+- capture JSON explicitement découpée par région au-delà de la projection active, et filtrage des systèmes sur les zones actives ;
 - états asynchrones des ressources, LOD/culling et budgets de transition ;
 - choix de gameplay pour geler ou simuler les zones éloignées.

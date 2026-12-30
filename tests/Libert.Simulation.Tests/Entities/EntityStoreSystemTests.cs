@@ -162,6 +162,32 @@ public sealed class EntityStoreSystemTests
     }
 
     [Fact]
+    public void EncodeSelectedState_FiltersEntitiesAndRefusesMissingSelection()
+    {
+        var (source, store, _) = NewSystem();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        Assert.True(store.Add(first, new ProbeComponent(7)).IsSuccess);
+        Assert.True(store.Add(second, new ProbeComponent(9)).IsSuccess);
+        var captured = source.CaptureDecodedState();
+        Assert.True(captured.IsSuccess, captured.Error?.Message);
+
+        var encoded = source.EncodeSelectedState(captured.Value, [first]);
+        Assert.True(encoded.IsSuccess, encoded.Error?.Message);
+        var read = source.ReadCapturedState(encoded.Value);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(new[] { first }, read.Value.Entities.Select(entity => entity.Info.Id).ToArray());
+
+        var empty = source.EncodeSelectedState(captured.Value, Array.Empty<EntityId>());
+        Assert.True(empty.IsSuccess, empty.Error?.Message);
+        Assert.Equal("{\"entities\":[]}", empty.Value);
+
+        var missing = source.EncodeSelectedState(captured.Value, [EntityId.New()]);
+        Assert.True(missing.IsFailure);
+        Assert.Equal("entity.capture_missing_entity", missing.Error?.Code);
+    }
+
+    [Fact]
     public void CaptureDecodedState_WithAnUnregisteredComponent_IsRefused()
     {
         var (source, store, _) = NewSystem();

@@ -104,6 +104,43 @@ public sealed class DynamicRegionStreamerTests
     }
 
     [Fact]
+    public void CaptureActiveState_WritesOnlyTheProjectionAndKeepsTheCompleteArchive()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var activeBeforeCapture = world.Store.All().ToArray();
+
+        var active = streamer.CaptureActiveState();
+        Assert.Equal(activeBeforeCapture, world.Store.All().ToArray());
+        Assert.True(active.IsSuccess, active.Error?.Message);
+        var reader = new EntityStoreSystem(new EntityStore(), SessionCodecs.Build());
+        var decoded = reader.ReadCapturedState(active.Value);
+        Assert.True(decoded.IsSuccess, decoded.Error?.Message);
+        var activeIds = decoded.Value.Entities.Select(entity => entity.Info.Id).ToHashSet();
+        Assert.Contains(world.NearRegion, activeIds);
+        Assert.Contains(world.NearZone, activeIds);
+        Assert.Contains(world.NearNpc, activeIds);
+        Assert.Contains(world.Player, activeIds);
+        Assert.Contains(world.Outside, activeIds);
+        Assert.Contains(world.Climate, activeIds);
+        Assert.DoesNotContain(world.FarRegion, activeIds);
+        Assert.DoesNotContain(world.FarZone, activeIds);
+        Assert.DoesNotContain(world.FarNpc, activeIds);
+
+        var ordinaryStore = new EntityStore();
+        var ordinary = new EntityStoreSystem(ordinaryStore, SessionCodecs.Build());
+        Assert.True(ordinary.RestoreState(active.Value).IsSuccess);
+        Assert.Equal(activeIds, ordinaryStore.All().ToHashSet());
+
+        var complete = streamer.CaptureState();
+        var completeDecoded = reader.ReadCapturedState(complete);
+        Assert.True(completeDecoded.IsSuccess, completeDecoded.Error?.Message);
+        Assert.Contains(world.FarNpc,
+            completeDecoded.Value.Entities.Select(entity => entity.Info.Id));
+    }
+
+    [Fact]
     public void Update_WithoutAReadableFocusRestoresEveryArchivedEntity()
     {
         var world = new WorldFixture();

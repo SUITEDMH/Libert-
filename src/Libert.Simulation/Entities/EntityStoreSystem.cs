@@ -142,6 +142,85 @@ public sealed class EntityStoreSystem
         return new JsonObject { ["entities"] = entities }.ToJsonString();
     }
 
+    /// <summary>
+    /// Encodes only the requested entities from an already decoded capture.
+    /// The selection is validated before encoding and the capture order is kept.
+    /// An empty selection produces an empty entities array.
+    /// </summary>
+    public Result<string> EncodeSelectedState(
+        CapturedEntityStoreState capture,
+        IReadOnlyCollection<EntityId> entityIds)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+        ArgumentNullException.ThrowIfNull(entityIds);
+
+        var byId = new Dictionary<EntityId, CapturedEntityState>();
+        foreach (var entity in capture.Entities)
+        {
+            if (!byId.TryAdd(entity.Info.Id, entity))
+            {
+                return Failure<string>("entity.capture_duplicate_id",
+                    $"Entity '{entity.Info.Id}' appears twice in the capture.");
+            }
+        }
+
+        var selectedIds = new HashSet<EntityId>();
+        foreach (var id in entityIds)
+        {
+            if (id.IsEmpty)
+            {
+                return Failure<string>("entity.capture_invalid_selection",
+                    "A selected entity cannot have an empty id.");
+            }
+            if (!selectedIds.Add(id))
+                continue;
+            if (!byId.ContainsKey(id))
+            {
+                return Failure<string>("entity.capture_missing_entity",
+                    $"Entity '{id}' is missing from the capture.");
+            }
+        }
+
+        var entities = ImmutableArray.CreateBuilder<RawEntityCapture>();
+        foreach (var entity in capture.Entities)
+        {
+            if (!selectedIds.Contains(entity.Info.Id))
+                continue;
+
+            var components = ImmutableArray.CreateBuilder<RawComponentCapture>();
+            foreach (var component in entity.Components)
+            {
+                if (!_codecs.TryGet(component.Codec.ComponentType, out var codec)
+                    || codec.Key != component.Codec.Key)
+                {
+                    return Failure<string>("entity.capture_unknown_component",
+                        $"No compatible codec is registered for component '{component.Codec.Key}'.");
+                }
+                components.Add(new RawComponentCapture(
+                    component.Codec.ComponentType, component.Value));
+            }
+
+            entities.Add(new RawEntityCapture(
+                entity.Info.Id.Value, entity.Info.DefinitionId,
+                entity.Info.DefinitionVersion, components.ToImmutable()));
+        }
+
+        try
+        {
+            return Result<string>.Success(
+                EncodeState(new EntityStoreRawCapture(entities.ToImmutable())));
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException or JsonException
+                or ArgumentException or NotSupportedException)
+        {
+            return Result<string>.Failure(Error.FromException(
+                "entity.capture_state_failed",
+                "The selected entity state could not be encoded",
+                ErrorSeverity.Error, exception));
+        }
+    }
+
     /// <summary>JSON of every entity and component, or null when the store is empty.</summary>
     public string? CaptureState()
     {

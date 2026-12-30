@@ -226,6 +226,34 @@ public sealed class DynamicRegionStreamer
     }
 
     /// <summary>
+    /// JSON of only the projection selected for the current focus. This is an
+    /// entity fragment for region/streaming use, not a complete session save:
+    /// <see cref="CaptureState"/> remains the complete archive, including frozen
+    /// entities. Planning does not call Update and leaves the active store unchanged.
+    /// </summary>
+    public Result<string> CaptureActiveState()
+    {
+        var synchronized = SynchronizeArchive();
+        if (synchronized.IsFailure)
+            return Result<string>.Failure(synchronized.Error!);
+
+        var captured = _archiveSystem.CaptureDecodedState();
+        if (captured.IsFailure)
+            return Result<string>.Failure(captured.Error!);
+
+        var focusId = _focusProvider?.Invoke() ?? _focus;
+        var focusPoint = Interest.FocusPoint(Store, focusId);
+        var planned = DynamicRegionPlanner.Plan(
+            _archiveStore, _codecs, captured.Value,
+            focusId, focusPoint, _radiusCells);
+        if (planned.IsFailure)
+            return Result<string>.Failure(planned.Error!);
+
+        return _archiveSystem.EncodeSelectedState(
+            captured.Value, planned.Value.EntityIds);
+    }
+
+    /// <summary>
     /// Restores a complete entity capture into both stores. The active store is
     /// initially full, so the first projection can use the restored player
     /// location; the host may then call <see cref="Update()"/> to freeze distant

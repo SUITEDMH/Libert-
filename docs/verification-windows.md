@@ -4,7 +4,7 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence locale courante au 2026-12-30 : 1 382 tests verts en Debug et en Release,
+Référence locale courante au 2026-12-30 : 1 384 tests verts en Debug et en Release,
 builds Godot Debug/Release à 0/0 et campagne de hooks verte (10/10). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
@@ -12,8 +12,8 @@ cochent pas les étapes Windows ci-dessous.
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1 382 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1 382 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1 384 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1 384 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
