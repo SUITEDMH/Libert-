@@ -13,8 +13,9 @@ existante**, sans recopier les zones et sans toucher aux entités sans rapport.
 L’unité de sélection est la région, pas une zone isolée. La fermeture des dépendances
 est calculée avant toute mutation. Le socle décrit ici est réutilisé par
 `DynamicRegionStreamer`, qui charge et décharge les régions selon le focus dans le
-mode Godot `--dynamic-world`. L’activation par défaut est écartée ; le filtrage des
-systèmes et les niveaux de détail asynchrones restent des chantiers séparés.
+mode Godot `--dynamic-world`. L’activation par défaut est écartée ; les systèmes
+utilisent le store actif filtré par cette projection, tandis que les niveaux de détail
+asynchrones restent un chantier séparé.
 
 ## 2. API
 
@@ -83,7 +84,13 @@ fermeture suit ensuite :
 - `Zone.Parent` ;
 - `CarriedBy.Carrier` ;
 - les parents de `Parentage`, les cibles de `SocialRelations` et la famille de
-  `FamilyMembership`.
+  `FamilyMembership` ;
+- l’héritier de `FamilySuccession`, les autres familles de `FamilyAlliances`
+  et les autres familles de `FamilyConflicts`.
+
+Les alliances et conflits sont symétriques mais stockés dans un seul sens : la
+fermeture suit aussi leurs liens entrants, afin qu’une famille distante portant
+le fait ne soit pas perdue lors d’une restauration ou d’une projection.
 
 Une référence absente de la capture **et** du store cible est refusée avec
 `world.restore_missing_reference`. Une référence présente seulement dans le store cible
@@ -167,10 +174,15 @@ création de plusieurs régions dans un store qui contient déjà une entité lo
 rapport, et le refus sans mutation du store réel. Sous Godot, `--resume-test` et
 `--carried-resume-test` prouvent le branchement hôte ; la campagne Linux est verte avec
 **10/10 hooks**, dont la longue course et l'activité. La suite complète compte
-**1 421 tests verts en Release et en Debug** sur cette passe. Le mode `--dynamic-world`
+**1 434 tests verts en Release et en Debug** sur cette passe. Le mode `--dynamic-world`
 est également couvert par la reprise Godot et par les tests `DynamicRegionStreamerTests`.
 `EntityCaptureSelectionAdversarialTests` attaque les captures décodées malformées, les
-échecs de codec et la frontière de lecture selective.
+échecs de codec et la frontière de lecture selective. `DynamicRegionSystemFilteringTests`
+vérifie Needs/Health et leurs lectures secondaires, Aging, Incident, Weather, Wander,
+Regrowth, le fail-open et la succession ; `WorldRegionRestoreTests` couvre aussi la
+conservation d’un hériter, d’un allié et d’un rival hors sélection lors d’une restauration
+régionale JSON, y compris lorsque le lien symétrique est stocké sur la famille distante. Les builds Godot Debug/Release sont à **0 avertissement/0 erreur**, et les
+reprises dynamique et objet porté chacune tenue en **2 vérifications**.
 
 **Activation manuelle :** passer `--dynamic-world` aux arguments utilisateur de Godot,
 par exemple `godot --headless --path godot -- --resume-test --dynamic-world --no-saves`.
@@ -180,8 +192,9 @@ Sans cet argument, le streaming dynamique reste désactivé.
 
 **Incrément livré — lecture JSON selective** : `ReadCapturedState(state, entityIds)` ne décode que les entités demandées, avec tous leurs composants, tout en validant la structure et les clés de toute la capture. La restauration régionale JSON calcule d’abord la fermeture avec une passe interne légère, puis décode et restaure atomiquement uniquement les entités sources retenues. Les tests adversariaux couvrent les codecs hors sélection, les valeurs invalides hors sélection, les clés inconnues, les sélections absentes et l’absence de mutation après refus. La lecture complète reste compatible. Un benchmark indicatif est disponible dans `CaptureBenchmarks`; il ne valide pas un budget de transition.
 
+**Incrément livré — systèmes sur la projection active** : le store actif filtré par `DynamicRegionPlanner` reste l’unique source de sélection ; aucun système entier n’est désactivé selon une zone et aucun prédicat spatial redondant n’est introduit. La fermeture de restauration et de projection inclut désormais `FamilySuccession.Heir`, `FamilyAlliances` et `FamilyConflicts`, ce qui évite de décharger une dépendance encore lue par une entité active.
+
 Reste à implémenter ou à arbitrer :
 
-- filtrage des systèmes sur les zones actives ;
 - états asynchrones des ressources, LOD/culling et budgets de transition ;
 - choix de gameplay pour geler ou simuler les zones éloignées.

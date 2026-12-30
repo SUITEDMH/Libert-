@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Time;
@@ -275,6 +276,86 @@ public sealed class WorldRegionRestoreTests
         Assert.Equal(3, target.Count);
         Assert.True(target.Contains(sentinel));
         Assert.Equal(root, target.Get<WorldRegion>(region).Value.Zones.Single());
+    }
+
+    [Fact]
+    public void RestoreRegion_FromJson_ClosesFamilySuccessionAllianceAndConflictReferences()
+    {
+        var codecs = SessionCodecs.Build();
+        var source = new EntityStore();
+        var zone = Zone(source, Guid.NewGuid(), "zone", new ZoneBounds(0, 0, 10, 10));
+        var region = Region(source, Guid.NewGuid(), "base", new ZoneBounds(0, 0, 10, 10), [zone]);
+        var family = Families.Create(source, "Dawn").Value;
+        var ally = Families.Create(source, "Dusk").Value;
+        var rival = Families.Create(source, "Ember").Value;
+        var head = CharacterFactory.Create(source, "Head", SimulationInstant.Zero).Value;
+        var heir = CharacterFactory.Create(source, "Heir", SimulationInstant.Zero).Value;
+        Assert.True(source.Add(head, new Location(new WorldPosition(5, 5))).IsSuccess);
+        Assert.True(source.Add(heir, new Location(new WorldPosition(200, 200))).IsSuccess);
+        Assert.True(Families.Join(source, head, family, FamilyRole.Head).IsSuccess);
+        Assert.True(Families.Join(source, heir, family, FamilyRole.Member).IsSuccess);
+        Assert.True(Succession.Designate(source, family, heir, SimulationInstant.Zero).IsSuccess);
+        Assert.True(Alliances.Form(source, family, ally, SimulationInstant.Zero).IsSuccess);
+        Assert.True(Conflicts.Declare(source, family, rival, SimulationInstant.Zero).IsSuccess);
+        var capture = new EntityStoreSystem(source, codecs).CaptureState();
+        Assert.NotNull(capture);
+        var target = new EntityStore();
+        var targetSystem = new EntityStoreSystem(target, codecs);
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, capture, region);
+
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.True(target.Contains(family));
+        Assert.True(target.Contains(head));
+        Assert.True(target.Contains(heir));
+        Assert.True(target.Contains(ally));
+        Assert.True(target.Contains(rival));
+        Assert.Equal(heir, Succession.Designation(target, family).Value!.Heir);
+        Assert.True(Alliances.AreAllied(target, family, ally).Value);
+        Assert.True(Conflicts.AreInConflict(target, family, rival).Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RestoreRegion_FromJson_ClosesIncomingSymmetricFamilyLinks(bool alliance)
+    {
+        var codecs = SessionCodecs.Build();
+        var source = new EntityStore();
+        var zone = Zone(source, Guid.NewGuid(), "zone", new ZoneBounds(0, 0, 10, 10));
+        var region = Region(source, Guid.NewGuid(), "base", new ZoneBounds(0, 0, 10, 10), [zone]);
+        var family = Families.Create(source, "Dawn").Value;
+        var other = Families.Create(source, "Dusk").Value;
+        Assert.True(source.Add(other, new Location(new WorldPosition(200, 200))).IsSuccess);
+        var member = CharacterFactory.Create(source, "Member", SimulationInstant.Zero).Value;
+        Assert.True(source.Add(member, new Location(new WorldPosition(5, 5))).IsSuccess);
+        Assert.True(Families.Join(source, member, family, FamilyRole.Member).IsSuccess);
+        if (alliance)
+            Assert.True(Alliances.Form(source, other, family, SimulationInstant.Zero).IsSuccess);
+        else
+            Assert.True(Conflicts.Declare(source, other, family, SimulationInstant.Zero).IsSuccess);
+        var capture = new EntityStoreSystem(source, codecs).CaptureState();
+        Assert.NotNull(capture);
+        var target = new EntityStore();
+        var targetSystem = new EntityStoreSystem(target, codecs);
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, capture, region);
+
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.True(target.Contains(other),
+            "An incoming symmetric family link must retain its other family.");
+        if (alliance)
+        {
+            Assert.True(Alliances.AreAllied(target, family, other).Value);
+            Assert.Equal("alliance.exists",
+                Alliances.Form(target, family, other, SimulationInstant.Zero).Error?.Code);
+        }
+        else
+        {
+            Assert.True(Conflicts.AreInConflict(target, family, other).Value);
+            Assert.Equal("conflict.exists",
+                Conflicts.Declare(target, family, other, SimulationInstant.Zero).Error?.Code);
+        }
     }
 
     private static string RegionCaptureWithComponent(

@@ -141,6 +141,8 @@ internal static class DynamicRegionPlanner
             pinned.Add(id);
         }
 
+        var incomingFamilyReferences = WorldRegionRestore.BuildIncomingFamilyReferences(
+            byId.Values);
         var desired = new HashSet<EntityId>(pinned);
         if (desiredRegions.Count > 0)
         {
@@ -149,13 +151,13 @@ internal static class DynamicRegionPlanner
             // needs the validated union and must not pay for staging inserts.
             var regionClosure = WorldRegionRestore.PlanRegions(
                 capture, regionIds.Where(desiredRegions.Contains).ToArray(),
-                locations, byId);
+                locations, byId, incomingFamilyReferences);
             if (regionClosure.IsFailure)
                 return Result<DynamicRegionPlan>.Failure(regionClosure.Error!);
             foreach (var id in regionClosure.Value)
                 desired.Add(id);
         }
-        if (AddReferenceClosure(byId, desired) is { } referenceError)
+        if (AddReferenceClosure(byId, desired, incomingFamilyReferences) is { } referenceError)
             return Result<DynamicRegionPlan>.Failure(referenceError);
 
         return Result<DynamicRegionPlan>.Success(new DynamicRegionPlan(
@@ -164,9 +166,24 @@ internal static class DynamicRegionPlanner
 
     private static Error? AddReferenceClosure(
         IReadOnlyDictionary<EntityId, CapturedEntityState> byId,
-        HashSet<EntityId> desired)
+        HashSet<EntityId> desired,
+        IReadOnlyDictionary<EntityId, List<EntityId>> incomingFamilyReferences)
     {
         var pending = new Queue<EntityId>(desired);
+
+        Error? AddReference(EntityId sourceId, EntityId reference)
+        {
+            if (reference.IsEmpty)
+                return Error("world.restore_invalid_reference",
+                    $"Entity '{sourceId}' contains an empty entity reference.");
+            if (!byId.ContainsKey(reference))
+                return Error("world.restore_missing_reference",
+                    $"Entity '{sourceId}' references missing entity '{reference}'.");
+            if (desired.Add(reference))
+                pending.Enqueue(reference);
+            return null;
+        }
+
         while (pending.Count > 0)
         {
             var id = pending.Dequeue();
@@ -177,14 +194,16 @@ internal static class DynamicRegionPlanner
             foreach (var reference in WorldRegionRestore.References(
                          entity.Components.Select(component => component.Value)))
             {
-                if (reference.IsEmpty)
-                    return Error("world.restore_invalid_reference",
-                        $"Entity '{id}' contains an empty entity reference.");
-                if (!byId.ContainsKey(reference))
-                    return Error("world.restore_missing_reference",
-                        $"Entity '{id}' references missing entity '{reference}'.");
-                if (desired.Add(reference))
-                    pending.Enqueue(reference);
+                if (AddReference(id, reference) is { } referenceError)
+                    return referenceError;
+            }
+            if (incomingFamilyReferences.TryGetValue(id, out var sources))
+            {
+                foreach (var reference in sources)
+                {
+                    if (AddReference(id, reference) is { } referenceError)
+                        return referenceError;
+                }
             }
         }
         return null;

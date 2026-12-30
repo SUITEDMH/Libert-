@@ -114,14 +114,15 @@ public static class WorldRegionRestore
         CapturedEntityStoreState capture,
         IReadOnlyCollection<EntityId> regionIds,
         IReadOnlyDictionary<EntityId, WorldPosition>? locations = null,
-        IReadOnlyDictionary<EntityId, CapturedEntityState>? byId = null)
+        IReadOnlyDictionary<EntityId, CapturedEntityState>? byId = null,
+        IReadOnlyDictionary<EntityId, List<EntityId>>? incomingFamilyReferences = null)
     {
         ArgumentNullException.ThrowIfNull(capture);
         ArgumentNullException.ThrowIfNull(regionIds);
         if (regionIds.Count == 0)
             return Result<HashSet<EntityId>>.Success([]);
 
-        var graphResult = CreateGraph(new EntityStore(), capture);
+        var graphResult = CreateGraph(new EntityStore(), capture, incomingFamilyReferences);
         if (graphResult.IsFailure)
             return Result<HashSet<EntityId>>.Failure(graphResult.Error!);
         var graph = graphResult.Value;
@@ -138,7 +139,8 @@ public static class WorldRegionRestore
 
     private static Result<RestoreGraph> CreateGraph(
         EntityStore target,
-        CapturedEntityStoreState capture)
+        CapturedEntityStoreState capture,
+        IReadOnlyDictionary<EntityId, List<EntityId>>? incomingFamilyReferences = null)
     {
         var sourceIds = new HashSet<EntityId>();
         foreach (var entity in capture.Entities)
@@ -149,7 +151,8 @@ public static class WorldRegionRestore
                     $"Entity '{entity.Info.Id}' is empty or appears twice in the capture."));
         }
 
-        return Result<RestoreGraph>.Success(new RestoreGraph(target, capture));
+        return Result<RestoreGraph>.Success(
+            new RestoreGraph(target, capture, incomingFamilyReferences));
     }
 
     private static Result<HashSet<EntityId>> BuildRequired(
@@ -199,6 +202,16 @@ public static class WorldRegionRestore
                     if (!graph.Exists(reference))
                         return Failure<HashSet<EntityId>>("world.restore_missing_reference",
                             $"Entity '{id}' references missing entity '{reference}'.");
+                    if (required.Add(reference))
+                        pending.Enqueue(reference);
+                }
+                // A symmetric alliance/conflict can be stored on the other
+                // family. Follow that incoming fact as well as outgoing ones.
+                foreach (var reference in graph.IncomingFamilyReferences(id))
+                {
+                    if (!graph.Exists(reference))
+                        return Failure<HashSet<EntityId>>("world.restore_missing_reference",
+                            $"Entity '{id}' has an incoming family reference from missing entity '{reference}'.");
                     if (required.Add(reference))
                         pending.Enqueue(reference);
                 }
@@ -462,7 +475,10 @@ public static class WorldRegionRestore
         ContentId.Parse("world.carried_by"),
         ContentId.Parse("character.parentage"),
         ContentId.Parse("character.relations"),
-        ContentId.Parse("character.family")
+        ContentId.Parse("character.family"),
+        ContentId.Parse("family.succession"),
+        ContentId.Parse("family.alliances"),
+        ContentId.Parse("family.conflicts")
     ];
 
     /// <summary>
@@ -511,8 +527,66 @@ public static class WorldRegionRestore
                 case FamilyMembership membership:
                     yield return membership.Family;
                     break;
+                case FamilySuccession succession:
+                    yield return succession.Heir;
+                    break;
+                case FamilyAlliances alliances:
+                    if (!alliances.Links.IsDefault)
+                    {
+                        foreach (var link in alliances.Links)
+                            yield return link.OtherFamily;
+                    }
+                    break;
+                case FamilyConflicts conflicts:
+                    if (!conflicts.Links.IsDefault)
+                    {
+                        foreach (var link in conflicts.Links)
+                            yield return link.OtherFamily;
+                    }
+                    break;
             }
         }
+    }
+
+    /// <summary>
+    /// Indexes the source entities that carry an incoming symmetric family
+    /// link. Alliances and conflicts are read in both directions even though
+    /// each fact is stored only once, so following outgoing references alone
+    /// would lose the other family during a selective restore.
+    /// </summary>
+    internal static Dictionary<EntityId, List<EntityId>> BuildIncomingFamilyReferences(
+        IEnumerable<CapturedEntityState> entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        var incoming = new Dictionary<EntityId, List<EntityId>>();
+        foreach (var entity in entities)
+        {
+            foreach (var component in entity.Components)
+            {
+                switch (component.Value)
+                {
+                    case FamilyAlliances alliances when !alliances.Links.IsDefault:
+                        foreach (var link in alliances.Links)
+                            AddIncoming(incoming, link.OtherFamily, entity.Info.Id);
+                        break;
+                    case FamilyConflicts conflicts when !conflicts.Links.IsDefault:
+                        foreach (var link in conflicts.Links)
+                            AddIncoming(incoming, link.OtherFamily, entity.Info.Id);
+                        break;
+                }
+            }
+        }
+        return incoming;
+    }
+
+    private static void AddIncoming(
+        Dictionary<EntityId, List<EntityId>> incoming,
+        EntityId otherFamily,
+        EntityId source)
+    {
+        if (!incoming.TryGetValue(otherFamily, out var sources))
+            incoming[otherFamily] = sources = [];
+        sources.Add(source);
     }
 
     /// <summary>Read-only view of the capture plus the existing target store.</summary>
@@ -520,8 +594,12 @@ public static class WorldRegionRestore
     {
         private readonly Dictionary<EntityId, CapturedEntityState> _source;
         private readonly Dictionary<EntityId, IReadOnlyList<object>> _components = [];
+        private readonly IReadOnlyDictionary<EntityId, List<EntityId>> _incomingFamilyReferences;
 
-        public RestoreGraph(EntityStore target, CapturedEntityStoreState capture)
+        public RestoreGraph(
+            EntityStore target,
+            CapturedEntityStoreState capture,
+            IReadOnlyDictionary<EntityId, List<EntityId>>? incomingFamilyReferences = null)
         {
             Target = target;
             _source = new Dictionary<EntityId, CapturedEntityState>();
@@ -530,11 +608,18 @@ public static class WorldRegionRestore
                 if (!_source.TryAdd(entity.Info.Id, entity))
                     throw new InvalidOperationException("Duplicate captured entity id.");
             }
+            _incomingFamilyReferences = incomingFamilyReferences
+                ?? BuildIncomingFamilyReferences(_source.Values);
         }
 
         public EntityStore Target { get; }
 
         public bool HasSource(EntityId id) => _source.ContainsKey(id);
+
+        public IReadOnlyList<EntityId> IncomingFamilyReferences(EntityId id)
+            => _incomingFamilyReferences.TryGetValue(id, out var sources)
+                ? sources
+                : Array.Empty<EntityId>();
 
         public bool Exists(EntityId id)
             => _source.ContainsKey(id) || Target.Contains(id);
