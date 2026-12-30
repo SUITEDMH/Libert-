@@ -1,7 +1,7 @@
 # ARCH-009 — Restauration partielle d’une région
 
 **Version :** 0.1  
-**Statut :** Socle, preuve hôte, création neuve, lecture JSON selective et streaming dynamique opt-in (`--dynamic-world`) implémentés ; activation par défaut écartée, politique LOD à arbitrer<br>
+**Statut :** Socle, preuve hôte, création neuve, lecture JSON selective et streaming dynamique opt-in (`--dynamic-world`) implémentés ; activation par défaut écartée, LOD de présentation et budgets optionnels implémentés, calibration des seuils en cours<br>
 **Dépendances :** ARCH-004, ARCH-006, ARCH-008
 
 ## 1. Décision de périmètre
@@ -15,7 +15,8 @@ est calculée avant toute mutation. Le socle décrit ici est réutilisé par
 `DynamicRegionStreamer`, qui charge et décharge les régions selon le focus dans le
 mode Godot `--dynamic-world`. L’activation par défaut est écartée ; les systèmes
 utilisent le store actif filtré par cette projection, tandis que les niveaux de détail
-asynchrones restent un chantier séparé.
+asynchrones des ressources restent un chantier séparé. Le LOD de présentation est
+décrit dans ADR-0010 et ne modifie ni cette projection ni l'archive.
 
 ## 2. API
 
@@ -174,7 +175,7 @@ création de plusieurs régions dans un store qui contient déjà une entité lo
 rapport, et le refus sans mutation du store réel. Sous Godot, `--resume-test` et
 `--carried-resume-test` prouvent le branchement hôte ; la campagne Linux est verte avec
 **10/10 hooks**, dont la longue course et l'activité. La suite complète compte
-**1 434 tests verts en Release et en Debug** sur cette passe. Le mode `--dynamic-world`
+**1 456 tests verts en Release et en Debug** sur cette passe. Le mode `--dynamic-world`
 est également couvert par la reprise Godot et par les tests `DynamicRegionStreamerTests`.
 `EntityCaptureSelectionAdversarialTests` attaque les captures décodées malformées, les
 échecs de codec et la frontière de lecture selective. `DynamicRegionSystemFilteringTests`
@@ -194,7 +195,18 @@ Sans cet argument, le streaming dynamique reste désactivé.
 
 **Incrément livré — systèmes sur la projection active** : le store actif filtré par `DynamicRegionPlanner` reste l’unique source de sélection ; aucun système entier n’est désactivé selon une zone et aucun prédicat spatial redondant n’est introduit. La fermeture de restauration et de projection inclut désormais `FamilySuccession.Heir`, `FamilyAlliances` et `FamilyConflicts`, ce qui évite de décharger une dépendance encore lue par une entité active.
 
+**Incrément livré — budgets de transition et LOD de présentation** : le streamer
+accepte des budgets optionnels atomiques avec report avant mutation, compteurs de
+travail reporté et signalement d'un focus qui remplace une demande. La carte
+utilise des carrés/points et la salle des cubes/plans selon une règle pure de
+présentation, sans mutation du store ou de l'archive. Les benchmarks .NET et le
+hook Godot `--view-benchmark` mesurent ces chemins hors des tests. Les seuils hard
+ne sont pas activés par défaut : leur calibration sur la machine cible reste à
+faire selon ADR-0010. Validation de cet incrément : **1 456/1 456 tests en Debug
+et Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10 hooks**
+et reprise dynamique **2 vérifications**.
+
 Reste à implémenter ou à arbitrer :
 
-- états asynchrones des ressources, LOD/culling et budgets de transition ;
+- états asynchrones des ressources et calibration des seuils de transition/LOD ;
 - choix de gameplay pour geler ou simuler les zones éloignées.

@@ -22,6 +22,34 @@ Le contour bleu visible sur la carte est la couleur que l'hôte donne à toute z
 
 Dans la salle 3D, seuls les PNJ dont la position relève du camp y sont projetés : les errants de la plaine restent invisibles plutôt que d'apparaître en boîtes vertes derrière les murs. Le cube du joueur, lui, est borné aux limites du camp par `RoomView`.
 
+## Budgets de transition et LOD
+
+Le mode `--dynamic-world` reste opt-in. Le streamer mesure la durée de ses
+transitions ; ses budgets hard sont optionnels (`DynamicRegionTransitionOptions`)
+et ne sont pas activés par défaut dans l'hôte. Un report atomique conserve la
+projection précédente et journalise les travaux en attente, sans modifier le tick
+logique synchrone.
+
+La vue utilise un carré de 12 px près du focus et un point de 4 px plus loin sur
+la carte, y compris pour les buissons. Dans la salle, les PNJ proches restent des
+cubes et les PNJ lointains des plans horizontaux. Ces choix ne changent ni les
+positions ni le store ni l'archive. Le rayon de culling de présentation initial
+est copié du rayon de simulation, mais reste indépendant. Le rayon de détail initial
+est la moitié de ce rayon de présentation, borné à une case ; il reste à valider
+visuellement.
+
+Mesurer les transitions et les frames, sans assertion de durée dans les tests :
+
+```bash
+dotnet run --project benchmarks/Libert.Benchmarks -c Release
+godot --headless --path godot -- --view-benchmark --dynamic-world --no-saves
+# En mode fenêtré, le hook mesure FramePostDraw :
+xvfb-run -a godot --path godot -- --view-benchmark --dynamic-world --no-saves
+```
+
+Les instantanés et la machine de calibration sont dans
+`docs/decisions/ADR-0010-transition-budgets-et-lod.md`.
+
 ## Éres et gisements du monde
 
 La préhistoire est le document par défaut. Pour choisir explicitement une autre

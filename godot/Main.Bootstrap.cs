@@ -145,6 +145,11 @@ public partial class Main
                 _screenshotTest = true;
                 Log("hook de test : capture par le moteur");
             }
+            else if (argument == "--view-benchmark")
+            {
+                _viewBenchmark = true;
+                Log("benchmark de rendu : médianes 2D/3D avec et sans LOD");
+            }
             else if (argument == "--editor-test")
             {
                 _editorTest = true;
@@ -574,6 +579,8 @@ public partial class Main
             "storm_incident_chance");
         _simulationRadius = (long)RequireNumber(era,
             "simulation_radius_cells");
+        _presentationRadiusCells = _simulationRadius;
+        _detailRadiusCells = Math.Max(1, _presentationRadiusCells / 2);
 
         var outfitFeature = RequireEntry(OutfitFeatureId);
         _outfitFeature = outfitFeature.Id;

@@ -7,6 +7,8 @@ public partial class Main
 {
     private string? _dynamicRegionSignature;
     private bool _dynamicViewsReady;
+    private bool _dynamicTransitionDeferred;
+    private bool _dynamicTransitionBudgetExceeded;
 
     /// <summary>
     /// Applies the region projection outside a tick and refreshes only the views
@@ -24,6 +26,33 @@ public partial class Main
                 $"Projection dynamique refusée : {updated.Error?.Code}"
                 + $" - {updated.Error?.Message}");
 
+        if (updated.Value.SupersededPendingTransition)
+            Log("transition dynamique reportée remplacée par une nouvelle demande de focus");
+
+        if (updated.Value.Deferred)
+        {
+            if (!_dynamicTransitionDeferred)
+            {
+                Log($"transition dynamique reportée : {updated.Value.PendingLoadedEntities} chargement(s), "
+                    + $"{updated.Value.PendingUnloadedEntities} déchargement(s), "
+                    + $"durée={updated.Value.Duration.TotalMilliseconds:F3} ms, "
+                    + $"budget dépassé={updated.Value.BudgetExceeded}");
+            }
+            _dynamicTransitionDeferred = true;
+        }
+        else
+        {
+            if (_dynamicTransitionDeferred && !updated.Value.SupersededPendingTransition)
+                Log("transition dynamique reportée appliquée atomiquement");
+            if (updated.Value.BudgetExceeded && !_dynamicTransitionBudgetExceeded)
+            {
+                Log($"transition dynamique au-dessus du budget mesuré : "
+                    + $"{updated.Value.Duration.TotalMilliseconds:F3} ms");
+            }
+            _dynamicTransitionDeferred = false;
+        }
+        _dynamicTransitionBudgetExceeded = updated.Value.BudgetExceeded;
+
         var signature = string.Join(",", updated.Value.ActiveRegions
             .Select(id => id.Value.ToString("D")));
         var projectionChanged = updated.Value.LoadedEntities > 0
@@ -37,7 +66,8 @@ public partial class Main
         _dynamicViewsReady = true;
         Log($"chargement dynamique : {updated.Value.ActiveEntities} entité(s) active(s), "
             + $"{updated.Value.ArchivedEntities} archivée(s), "
-            + $"{updated.Value.ActiveRegions.Count} région(s) active(s)");
+            + $"{updated.Value.ActiveRegions.Count} région(s) active(s), "
+            + $"durée={updated.Value.Duration.TotalMilliseconds:F3} ms");
     }
 
     private void RefreshDynamicViews()

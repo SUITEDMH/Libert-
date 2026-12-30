@@ -23,6 +23,7 @@
 | [ADR-0007](decisions/ADR-0007-mesure-performance-hors-tests.md) | Mesure de la performance hors de la suite de tests | Accepté |
 | [ADR-0008](decisions/ADR-0008-modele-monde-multi-echelles.md) | Décisions du modèle du monde multi-échelles | Accepté |
 | [ADR-0009](decisions/ADR-0009-activites-contrats-minimaux.md) | Contrats C# minimaux des activités | Proposé |
+| [ADR-0010](decisions/ADR-0010-transition-budgets-et-lod.md) | Budgets de transition et LOD de présentation | Périmètre accepté ; calibration proposée |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
 | [Feuille de route](ROADMAP.md) | Étapes de réalisation | Prévisionnel |
 

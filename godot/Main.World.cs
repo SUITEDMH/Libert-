@@ -130,12 +130,12 @@ public partial class Main
     {
         var visual = new ColorRect
         {
-            Size = new Vector2(12, 12),
+            Size = NpcSquareSize,
             Color = ResourceColour(id),
             MouseFilter = MouseFilterEnum.Ignore,
             Position = MapOrigin
                 + new Vector2(position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
-                - new Vector2(6, 6)
+                - NpcSquareSize / 2
         };
         AddChild(visual);
         _bushVisuals[id] = visual;
@@ -316,12 +316,12 @@ public partial class Main
     {
         var visual = new ColorRect
         {
-            Size = new Vector2(12, 12),
+            Size = NpcSquareSize,
             Color = new Color(0.45f, 0.85f, 0.55f, 1f),
             MouseFilter = MouseFilterEnum.Ignore,
             Position = MapOrigin + new Vector2(
                 position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
-                - new Vector2(6, 6)
+                - NpcSquareSize / 2
         };
         AddChild(visual);
         _npcs.Add((id, visual));

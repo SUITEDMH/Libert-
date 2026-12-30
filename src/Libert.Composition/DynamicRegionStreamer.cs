@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
@@ -13,7 +14,28 @@ public sealed record DynamicRegionUpdate(
     int UnloadedEntities,
     int ActiveEntities,
     int ArchivedEntities,
-    IReadOnlyList<EntityId> ActiveRegions);
+    IReadOnlyList<EntityId> ActiveRegions)
+{
+    /// <summary>True when the proposed transition was deferred without a partial commit.</summary>
+    public bool Deferred { get; init; }
+
+    /// <summary>Proposed changes still waiting for a later, atomic transition.</summary>
+    public int PendingLoadedEntities { get; init; }
+
+    public int PendingUnloadedEntities { get; init; }
+
+    /// <summary>Main-thread duration of this update, including its preflight work.</summary>
+    public TimeSpan Duration { get; init; }
+
+    /// <summary>Estimated commit duration when a duration budget was configured.</summary>
+    public TimeSpan? EstimatedDuration { get; init; }
+
+    /// <summary>True for a budget deferral or an applied commit over its duration budget.</summary>
+    public bool BudgetExceeded { get; init; }
+
+    /// <summary>True when a newer focus explicitly replaces a deferred request.</summary>
+    public bool SupersededPendingTransition { get; init; }
+}
 
 /// <summary>
 /// Streams region load units between a complete archive and the active entity
@@ -33,6 +55,8 @@ public sealed partial class DynamicRegionStreamer
     private readonly EntityId? _focus;
     private readonly Func<EntityId?>? _focusProvider;
     private readonly long _radiusCells;
+    private readonly DynamicRegionTransitionOptions? _transitionOptions;
+    private TransitionRequestKey? _deferredTransition;
 
     private EntityStore _archiveStore;
     private EntityStoreSystem _archiveSystem;
@@ -76,7 +100,8 @@ public sealed partial class DynamicRegionStreamer
         EntityId? focus = null,
         long radiusCells = long.MaxValue,
         Func<EntityId?>? focusProvider = null,
-        DynamicRegionAsyncOptions? asyncOptions = null)
+        DynamicRegionAsyncOptions? asyncOptions = null,
+        DynamicRegionTransitionOptions? transitionOptions = null)
     {
         ArgumentNullException.ThrowIfNull(activeStore);
         ArgumentNullException.ThrowIfNull(codecs);
@@ -91,6 +116,7 @@ public sealed partial class DynamicRegionStreamer
         _focus = focus;
         _focusProvider = focusProvider;
         _radiusCells = radiusCells;
+        _transitionOptions = transitionOptions;
         _archiveStore = new EntityStore();
         _archiveSystem = new EntityStoreSystem(_archiveStore, codecs);
 
@@ -161,6 +187,11 @@ public sealed partial class DynamicRegionStreamer
         EntityId? focusId, WorldPosition? focusPoint,
         bool includeFocusLocation = true)
     {
+        var watch = Stopwatch.StartNew();
+        var requestKey = new TransitionRequestKey(
+            focusId, focusPoint, includeFocusLocation);
+        var supersededPending = _deferredTransition is not null
+            && _deferredTransition != requestKey;
         var synchronized = SynchronizeArchive();
         if (synchronized.IsFailure)
             return Result<DynamicRegionUpdate>.Failure(synchronized.Error!);
@@ -179,6 +210,32 @@ public sealed partial class DynamicRegionStreamer
         var toUnload = originalOrder
             .Where(id => !desired.Contains(id))
             .ToArray();
+        var work = new DynamicRegionTransitionWork(toLoad.Length, toUnload.Length);
+        var budget = CheckTransitionBudget(work);
+        if (budget.IsFailure)
+            return Result<DynamicRegionUpdate>.Failure(budget.Error!);
+
+        // Admission control happens before RestoreSelected or RemoveEntities.
+        // A deferred update therefore leaves the previous active projection
+        // intact and returns the proposed work explicitly for the host to log.
+        if (budget.Value.Deferred)
+        {
+            _deferredTransition = requestKey;
+            watch.Stop();
+            return Result<DynamicRegionUpdate>.Success(new DynamicRegionUpdate(
+                0, 0, Store.Count, _archiveStore.Count,
+                Store.With<WorldRegion>().ToArray())
+            {
+                Deferred = true,
+                PendingLoadedEntities = toLoad.Length,
+                PendingUnloadedEntities = toUnload.Length,
+                Duration = watch.Elapsed,
+                EstimatedDuration = budget.Value.EstimatedDuration,
+                BudgetExceeded = true,
+                SupersededPendingTransition = supersededPending,
+            });
+        }
+
         var loaded = new List<EntityId>();
         var removed = new List<EntityId>();
 
@@ -232,10 +289,70 @@ public sealed partial class DynamicRegionStreamer
             .ToHashSet();
         _order = archiveOrder.ToList();
 
+        _deferredTransition = null;
+        watch.Stop();
+        var overDuration = work.EntityCount > 0
+            && _transitionOptions?.MaxDuration is { } maxDuration
+            && watch.Elapsed > maxDuration;
         return Result<DynamicRegionUpdate>.Success(new DynamicRegionUpdate(
             loaded.Count, removed.Count, Store.Count, _archiveStore.Count,
-            Store.With<WorldRegion>().ToArray()));
+            Store.With<WorldRegion>().ToArray())
+        {
+            Duration = watch.Elapsed,
+            EstimatedDuration = budget.Value.EstimatedDuration,
+            BudgetExceeded = overDuration,
+            SupersededPendingTransition = supersededPending,
+        });
     }
+
+    private Result<TransitionBudgetCheck> CheckTransitionBudget(
+        DynamicRegionTransitionWork work)
+    {
+        if (_transitionOptions is not { } options || work.EntityCount == 0)
+            return Result<TransitionBudgetCheck>.Success(
+                new TransitionBudgetCheck(null, false));
+
+        if (options.MaxEntities is { } maxEntities
+            && work.EntityCount > maxEntities)
+        {
+            return Result<TransitionBudgetCheck>.Success(
+                new TransitionBudgetCheck(null, true));
+        }
+
+        if (options.MaxDuration is not { } maxDuration)
+            return Result<TransitionBudgetCheck>.Success(
+                new TransitionBudgetCheck(null, false));
+
+        TimeSpan estimated;
+        try
+        {
+            estimated = options.EstimateDuration!(work);
+        }
+        catch (Exception exception)
+        {
+            return Result<TransitionBudgetCheck>.Failure(Error.FromException(
+                "world.dynamic_transition_budget_failed",
+                "The dynamic transition budget estimator failed.",
+                ErrorSeverity.Error, exception));
+        }
+
+        if (estimated < TimeSpan.Zero)
+        {
+            return Result<TransitionBudgetCheck>.Failure(new Error(
+                "world.dynamic_transition_budget_invalid",
+                "The dynamic transition budget estimator returned a negative duration.",
+                ErrorSeverity.Error));
+        }
+
+        return Result<TransitionBudgetCheck>.Success(
+            new TransitionBudgetCheck(estimated, estimated > maxDuration));
+    }
+
+    private sealed record TransitionRequestKey(
+        EntityId? FocusId, WorldPosition? FocusPoint, bool IncludeFocusLocation);
+
+    private sealed record TransitionBudgetCheck(
+        TimeSpan? EstimatedDuration, bool Deferred);
 
     /// <summary>
     /// Fast raw copy of the complete archive, taken under the session lock.
@@ -395,6 +512,10 @@ public sealed partial class DynamicRegionStreamer
         _archiveSystem = fullSystem;
         _order = fullStore.All().ToList();
         _unloaded.Clear();
+        // A restore replaces the complete world. Deferred work and diagnostics
+        // from the previous archive must not leak into the next projection.
+        _deferredTransition = null;
+        LastPreparedApplicationThreadId = 0;
         // A restored store is a new archive instance and its version counter
         // starts at zero. Force one full reconciliation rather than comparing
         // only numeric cursors with the previous archive.

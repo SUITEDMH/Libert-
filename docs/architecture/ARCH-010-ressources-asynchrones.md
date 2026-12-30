@@ -7,7 +7,7 @@
 
 Le streaming dynamique reste activé uniquement par `--dynamic-world`. Lorsque le streamer est construit avec `DynamicRegionAsyncOptions`, il prépare en arrière-plan une capture détachée, son décodage, sa planification et l'encodage du fragment. Le tick logique et `DynamicRegionStreamer.Update` restent synchrones : aucun `await`, aucun attente bloquante du pool dans `Execute`.
 
-Si aucun résultat prêt et encore valide n'est disponible, le chemin synchrone existant est conservé comme repli. Cette première passe ne promet donc pas une transition entièrement asynchrone ni un budget de transition.
+Si aucun résultat prêt et encore valide n'est disponible, le chemin synchrone existant est conservé comme repli. Une transition reportée conserve sa préparation pour la même entrée ; un focus ou une version plus récent la remplace explicitement, et une préparation terminée n'est pas mise en file une seconde fois. Cette passe ne promet donc pas une transition entièrement asynchrone. Les budgets atomiques optionnels sont un contrat distinct (ADR-0010), pas une conséquence de `DynamicRegionAsyncOptions`.
 
 ## Contrats de threading et de données
 
@@ -21,16 +21,16 @@ Si aucun résultat prêt et encore valide n'est disponible, le chemin synchrone 
 ## Tests
 
 - `tests/Libert.Core.Tests/Threading/BoundedBackgroundWorkerPoolTests.cs` : concurrence, borne de file, priorité, annulation, token déjà annulé, arrêt et adaptation au nombre de cœurs.
-- `tests/Libert.Composition.Tests/DynamicRegionAsyncPreparationTests.cs` : snapshot détaché, travail de codec hors thread, annulation sans mutation, borne d'entités, repli non bloquant, application sur le thread appelant, absence de référence Godot et conservation du chemin sans options.
+- `tests/Libert.Composition.Tests/DynamicRegionAsyncPreparationTests.cs` : snapshot détaché, travail de codec hors thread, annulation sans mutation, borne d'entités, repli non bloquant, application sur le thread appelant, absence de référence Godot et conservation du chemin sans options. Les scénarios budgetés couvrent aussi report → retry sans doublon de worker et remplacement explicite par un focus plus récent, sans commit partiel.
 
 ## Preuves de cette passe
 
-- .NET Debug : **1 446/1 446 tests**.
-- .NET Release : **1 446/1 446 tests**.
+- .NET Debug : **1 456/1 456 tests**.
+- .NET Release : **1 456/1 456 tests**.
 - Godot Debug et Release : **0 avertissement, 0 erreur**.
 - Godot headless `--dynamic-world --no-saves` : démarrage et premier tick verts.
 - Godot headless `--resume-test --dynamic-world --no-saves` : **RÉUSSI, 2 vérifications**.
 
 ## Hors périmètre
 
-LOD/culling, budgets de transition, politique de simulation ou de gel des zones lointaines, validation Windows et CI distante restent ouverts. L'activation par défaut du monde dynamique et le chargement asynchrone de scènes Godot ne sont pas décidés par cet ADR.
+Les états asynchrones des ressources, la calibration des seuils de transition/LOD, la politique de simulation ou de gel des zones lointaines, la validation Windows et la CI distante restent ouverts. Le LOD de présentation et les budgets atomiques optionnels sont décrits dans ADR-0010. L'activation par défaut du monde dynamique et le chargement asynchrone de scènes Godot ne sont pas décidés par cet ADR.

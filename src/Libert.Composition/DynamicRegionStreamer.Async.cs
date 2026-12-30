@@ -12,8 +12,10 @@ public sealed partial class DynamicRegionStreamer
     private DynamicRegionPreparationRequest? _lastScheduledPreparation;
     private long _preparationGeneration;
 
-    // Diagnostic for composition tests and host diagnostics; never read by a worker.
+    // Diagnostics for composition tests and host diagnostics; never read by a worker.
     internal int LastPreparedApplicationThreadId { get; private set; }
+
+    internal Task? PendingPreparationCompletion => _pendingPreparation?.Completion;
 
     /// <summary>
     /// Applies a completed preparation when it is still current. Otherwise the
@@ -32,7 +34,8 @@ public sealed partial class DynamicRegionStreamer
             if (result.IsFailure)
                 InvalidatePreparation();
             else
-                SchedulePreparation(focusId, focusPoint, includeFocusLocation);
+                SchedulePreparation(focusId, focusPoint, includeFocusLocation,
+                    result.Value.Deferred);
             return result;
         }
 
@@ -40,7 +43,8 @@ public sealed partial class DynamicRegionStreamer
         if (updated.IsFailure)
             InvalidatePreparation();
         else
-            SchedulePreparation(focusId, focusPoint, includeFocusLocation);
+            SchedulePreparation(focusId, focusPoint, includeFocusLocation,
+                updated.Value.Deferred);
         return updated;
     }
 
@@ -109,6 +113,14 @@ public sealed partial class DynamicRegionStreamer
         _planFocusPoint = request.FocusPoint;
         _planIncludeFocusLocation = request.IncludeFocusLocation;
         var applied = UpdateSynchronous(focusId, focusPoint, includeFocusLocation);
+        if (applied.IsSuccess && applied.Value.Deferred)
+        {
+            // The completed preparation is still the exact proposed transition.
+            // Keep it so the next update can retry the same atomic commit instead
+            // of silently dropping the pending work or starting a duplicate job.
+            _pendingPreparation = pending;
+            return applied;
+        }
         if (applied.IsSuccess)
             LastPreparedApplicationThreadId = Environment.CurrentManagedThreadId;
         else
@@ -118,30 +130,31 @@ public sealed partial class DynamicRegionStreamer
 
     private void SchedulePreparation(
         EntityId? focusId, WorldPosition? focusPoint,
-        bool includeFocusLocation)
+        bool includeFocusLocation, bool deferred)
     {
         if (_preparation is null)
             return;
 
-        // Do not cancel and recreate an identical slow request on every tick.
-        // A changed focus supersedes it; version changes make its eventual
-        // result stale and are handled by TryApplyPrepared.
-        if (_pendingPreparation is { } pending
-            && !pending.Completion.IsCompleted
-            && MatchesFocus(_lastScheduledPreparation,
-                focusId, focusPoint, includeFocusLocation))
-        {
-            return;
-        }
+        var archiveVersion = _archiveStore.StateVersion;
+        var activeVersion = Store.StateVersion;
+        var lastIsCurrent = _lastScheduledPreparation is { } last
+            && last.ArchiveVersion == archiveVersion
+            && last.ActiveVersion == activeVersion
+            && MatchesFocus(last, focusId, focusPoint, includeFocusLocation);
 
-        // If the same immutable input is already prepared and applied, avoid
-        // starting another identical encode/decode cycle on the next tick.
-        if (_pendingPreparation is null
-            && _lastScheduledPreparation is { } last
-            && last.ArchiveVersion == _archiveStore.StateVersion
-            && last.ActiveVersion == Store.StateVersion
-            && MatchesFocus(last, focusId, focusPoint, includeFocusLocation))
+        // Keep one preparation for the exact immutable input. This includes a
+        // completed preparation retained after a budget deferral: retrying it is
+        // not a reason to enqueue a duplicate. A changed focus or store version
+        // supersedes the old request and is replaced below.
+        if (_pendingPreparation is not null)
         {
+            if (lastIsCurrent)
+                return;
+        }
+        else if (!deferred && lastIsCurrent)
+        {
+            // The same immutable input was already prepared and applied as a
+            // no-op. Avoid starting another identical encode/decode cycle.
             return;
         }
 

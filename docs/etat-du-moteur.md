@@ -24,22 +24,22 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 389 tests réussis en Debug et 1 389 en Release**, 0 échec :
+**1 456 tests réussis en Debug et 1 456 en Release**, 0 échec :
 
 | Suite | Tests |
 |---|---:|
-| `Libert.Core.Tests` | 82 |
+| `Libert.Core.Tests` | 94 |
 | `Libert.Simulation.Tests` | 273 |
 | `Libert.Characters.Tests` | 193 |
-| `Libert.Persistence.Tests` | 91 |
+| `Libert.Persistence.Tests` | 97 |
 | `Libert.Content.Tests` | 219 |
-| `Libert.World.Tests` | 132 |
+| `Libert.World.Tests` | 136 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 146 |
-| `Libert.Robustness.Tests` | 148 |
+| `Libert.Composition.Tests` | 186 |
+| `Libert.Robustness.Tests` | 153 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 389** |
+| **Total** | **1 456** |
 
 ### Godot et hooks
 
@@ -49,6 +49,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
 - Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
 - Reprise avec `--dynamic-world` : **RÉUSSI, 2 vérifications** ; le streaming conserve l'archive complète et restaure la projection.
+- Les hooks `--transition-test` et `--view-benchmark` sont verts ; les passes Xvfb et headless du benchmark de vue sortent **0**.
 - Les hooks de test utilisent des bases isolées ou `--no-saves` ; ils n'écrivent pas dans la sauvegarde du joueur.
 
 ### Nouveaux contrats de cette passe
@@ -65,6 +66,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Les listes de snapshots refusent un `SessionId` vide avec `persistence.invalid_session_id`, comme les autres lectures par session ; `null` continue de désigner toutes les sessions.
 - `BackupAsync` produit une copie SQLite en ligne réouvrable et indépendante, refuse une destination existante ou la base source, et ne laisse pas de destination partielle en cas d’échec.
 - `EntityStoreSystem.EncodeSelectedState` encode un fragment validé et `DynamicRegionStreamer.CaptureActiveState` produit la projection du focus sans modifier le store actif. `CaptureState` conserve l’archive complète, y compris les entités gelées.
+- Les budgets atomiques optionnels conservent la projection précédente lors d’un report. Les tests asynchrones couvrent le report d’une préparation terminée, son retry sans doublon de worker et son remplacement explicite par un focus plus récent, sans commit partiel.
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues sont comparées à celles de la liste pour refuser toute mutation entre les deux.
@@ -73,7 +75,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
 - **CI distante** : aucun workflow GitHub n'a été validé vert ; ils sont suspendus sur demande de l'utilisateur.
-- **Performances de streaming** : les tests prouvent la correction de la projection, pas un budget asynchrone, LOD/culling ou une transition sans blocage.
+- **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 
 ## 4. Dettes et limites réelles
@@ -84,8 +86,8 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | Camp | Retrouvé par `DefinitionId`, avec fallback legacy par nom ; une zone absente ou ambiguë reste un refus de démarrage. |
 | Sauvegarde | SQLite v4, slots et checkpoint sont implémentés avec migration `default`, rétention isolée et reprise par slot ; les APIs legacy restent sur `default`. L’hôte passe explicitement `SaveSlotId.Default` au writer, à la liste et à la reprise. La sélection UI, l’historique nommé et le workflow Godot du checkpoint restent ouverts. |
 | Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Proposé`. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté. |
-| Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. L’activation par défaut est écartée ; la politique de simulation lointaine reste à décider. |
-| Capture/restauration | La capture complète et la restauration partielle par région sont testées. Une capture JSON déjà découpée par région, des systèmes filtrés et des budgets asynchrones restent à faire. |
+| Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. Les budgets atomiques optionnels et le LOD de présentation sont implémentés avec mesures ; la calibration des seuils hard et la politique de simulation lointaine restent à décider. |
+| Capture/restauration | La capture complète et la restauration partielle par région sont testées. Les états asynchrones des ressources et la calibration des budgets de transition restent des chantiers distincts. |
 | Fichiers longs | Plusieurs fichiers restent au-dessus de 300 lignes ; leur réduction est une dette de lisibilité, pas un blocage fonctionnel démontré. |
 | Validation humaine | Windows, assets/licences et arbitrages `Proposée`/`À confirmer`/`Ouverte` restent ouverts. |
 

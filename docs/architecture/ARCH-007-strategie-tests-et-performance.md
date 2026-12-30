@@ -91,6 +91,7 @@ dotnet run --project benchmarks/Libert.Benchmarks -c Release
 | Budget | Seuil | Origine |
 |---|---|---|
 | Une mise à jour hôte (`Update`) | **4 ms** de travail max (`SimulationLoopOptions.MaxUpdateDuration` par défaut) | Dans le code depuis l'orchestration des sessions (ARCH-005) |
+| Transition dynamique atomique | Budget optionnel en entités ou durée estimée ; report avant mutation, sans perte silencieuse | ADR-0010 ; calibration initiale §5.2 |
 | Surcoût de l'ordonnanceur par tick | ≈ 7 µs mesurés à 10–50 systèmes — **< 0,2 %** du budget de mise à jour | Mesure §5 |
 | Un tick avec 1 000 PNJ errants (`ai.wander`) | **0,72 ms**, soit ~18 % du budget de mise à jour | Mesure §5 (SES-024), reconfirmée après l'index de zones |
 | Tick qui dépasse le budget | Priorité donnée aux systèmes ; le temps restant reste en attente, aucun tick n'est sauté | Comportement existant |
@@ -109,7 +110,7 @@ Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locale
 
 - **`EntityStore.Remove` et `With<T>` sont O(n)** sur l'ordre de création (dette notée en revue, assumée dans le code : « O(n): fine while populations stay modest »). Mesure §5 : le cycle create+add+remove passe de ~4 µs à ~31 µs par entité entre 100 et 10 000 entités — **sans effet à la cible ≤ 1 000**. Point de réévaluation : si ce cycle dépasse 50 µs/entité à la population cible, ou si un profilage le montre chaud, indexer l'ordre de création.
 - **Capture en deux temps depuis SES-022** : sous le lock de session, seule la copie brute tourne (0,5 ms à 1 000 entités, 10,8 ms à 10 000, §5) ; l'encodage JSON part en tâche de fond dans la file de sauvegarde. Avant SES-022, l'encodage entier tenait le lock (114 ms à 10 000). Reste en Phase 5 si les populations dépassent ces seuils : réduire encore la copie.
-- **Chargement à la demande (principe du porteur, Phase 5) : ne charger et ne simuler que ce qui est visible autour du joueur.** `DynamicRegionStreamer` et son planner chargent/déchargent les régions autour du focus, conservent l'archive complète et sont testés, y compris avec `--dynamic-world` dans Godot. La reprise complète sans ce mode charge encore tout le store. L’activation par défaut est écartée : le mode s’active manuellement avec `--dynamic-world`. `CaptureRegionState` fournit un fragment par région depuis l’archive en mémoire ; `ReadCapturedState(state, entityIds)` et la restauration régionale JSON offrent désormais une lecture sélective du JSON existant, sans décoder les valeurs hors sélection. Les systèmes consomment le store actif filtré par cette projection : aucun prédicat spatial redondant n’est ajouté, et leurs lectures secondaires suivent la même sélection. Les entités globales, le focus, les entités hors régions et les fermetures de références sont conservés ; sans focus lisible ou sans régions, la projection reste fail-open. Restent les états asynchrones des ressources et les budgets LOD/culling. La politique de simulation ou de gel des zones éloignées reste une décision de gameplay à trancher.
+- **Chargement à la demande (principe du porteur, Phase 5) : ne charger et ne simuler que ce qui est visible autour du joueur.** `DynamicRegionStreamer` et son planner chargent/déchargent les régions autour du focus, conservent l'archive complète et sont testés, y compris avec `--dynamic-world` dans Godot. La reprise complète sans ce mode charge encore tout le store. L’activation par défaut est écartée : le mode s’active manuellement avec `--dynamic-world`. `CaptureRegionState` fournit un fragment par région depuis l’archive en mémoire ; `ReadCapturedState(state, entityIds)` et la restauration régionale JSON offrent désormais une lecture sélective du JSON existant, sans décoder les valeurs hors sélection. Les systèmes consomment le store actif filtré par cette projection : aucun prédicat spatial redondant n’est ajouté, et leurs lectures secondaires suivent la même sélection. Les entités globales, le focus, les entités hors régions et les fermetures de références sont conservés ; sans focus lisible ou sans régions, la projection reste fail-open. Les budgets atomiques et le LOD/culling de présentation sont implémentés avec mesures séparées ; leurs seuils restent à calibrer. Restent les états asynchrones des ressources. La politique de simulation ou de gel des zones éloignées reste une décision de gameplay à trancher.
 - **`Zones.At` était un balayage linéaire** : référence de 170,7 µs à 1 000 zones dans le benchmark du 2026-12-23. **Corrigé par un index spatial BVH** : le snapshot est réutilisé tant que les composants `Zone` et l'ordre relatif des zones n'ont pas changé ; une hiérarchie trafiquée retombe sur l'ancien parcours point par point pour conserver ses erreurs. Mesure avant/après : §5.1.
 - **Le déplacement payait ce balayage à chaque pas, et la mesure ne le voyait pas (corrigé).** `ai.wander` appelait `Zones.IsBlocked` pour chaque marcheur et chaque pas, donc un `Zones.At` complet, qui alloue l'ensemble des ancêtres de chaque zone candidate. Le tick à 1 000 PNJ coûtait **10,7 ms**, soit 2,7 fois le budget de mise à jour, alors que la ligne du tableau 3.1 annonçait encore 0,7 ms hérités d'une mesure antérieure à la collision. `ZoneIndex` lit la hiérarchie une fois par tick, ou réutilise le snapshot si aucun `Zone` ni l'ordre de création n'a changé (profondeur et drapeau précalculés), et répond sans allocation de balayage : **0,72 ms** à 1 000 PNJ, 4,9 ms à 10 000, soit un facteur 15 (0,68 ms avant la correction de débordement de `Interest` arrivée par `main`, qui passe les distances en décimal : 6 % de coût pour un filtre qui ne peut plus déborder). Le chemin d'origine est conservé en repli quand la hiérarchie est refusée (sauvegarde trafiquée), pour que le comportement ne change pas.
 - **Le foyer d'intérêt était relu pour chaque entité (corrigé).** `Interest.IsNear` lisait la `Location` du joueur à chaque appel, soit un composant de plus par PNJ et par système. `Interest.FocusPoint` le lit une fois et `Interest.IsNear(point, point, rayon)` applique la même règle : mesure §5, le filtre de vue passe de 195 à 67 µs par image à 1 000 PNJ.
@@ -122,7 +123,9 @@ Ces seuils décrivent les **premiers jalons** (villages, lignées, cartes locale
 1. **EntityStore** : `Get`, `Set`, `Contains`, `With` complets, cycle create+add+remove, à N ∈ {100, 1 000, 10 000} ;
 2. **Capture/restauration** : `EntityStoreSystem` avec taille du payload ; depuis SES-022 la famille sépare la copie brute `CaptureRawState` (ce qui tourne sous le lock) de l'encodage `EncodeState` (ce qui tourne hors lock), puis mesure `ReadCapturedState` complet contre une lecture d'un petit sous-ensemble ;
 3. **Ordonnanceur** : un tick complet à 10 et 50 systèmes ;
-4. **Zones** : `Zones.At` et `Zones.Create` (contrôle de chevauchement) sur une grille de 100 et 1 000 zones.
+4. **Zones** : `Zones.At` et `Zones.Create` (contrôle de chevauchement) sur une grille de 100 et 1 000 zones ;
+5. **Transitions** : bascules atomiques entre régions et sélection pure de culling/LOD ;
+6. **Godot** : hook opt-in `--view-benchmark` pour les frames 2D/3D avec et sans LOD, distinct des tests.
 
 Ajouter un scénario = un bloc dans `Program.cs`, mêmes règles : chauffage, médiane, aucune assertion. **Les chiffres du §5 sont un instantané** : les remettre à jour à chaque changement des code mesuré, en gardant la date et la machine.
 
@@ -172,6 +175,20 @@ montré une variabilité importante.
 | Salle 3D, `Zones.At` par PNJ (avant) | 123 µs | 10 373 µs | 1 885 696 µs |
 | Salle 3D, bornes du camp (après) | 6,0 µs | 60 µs | 184 µs |
 | Panneau de statut complet | - | 9,2 µs par construction | - |
+
+### Transitions et LOD — instantané du 2026-12-30
+
+La calibration initiale est consignée dans [ADR-0010](../decisions/ADR-0010-transition-budgets-et-lod.md).
+Sur le bac Linux Release du 2026-12-30, une bascule atomique entre deux régions
+de `N` entités chacune mesure **0,962 ms** à `N=100`, **10,797 ms** à `N=1 000`
+et **60,063 ms** à `N=10 000`. La sélection pure de culling/LOD, foyer lu une
+fois, mesure 16,10 µs, 166,30 µs et 1 034,40 µs pour ces trois populations.
+
+Le hook Godot `--view-benchmark` mesure séparément les frames 2D/3D avec et sans
+LOD. La passe Xvfb/llvmpipe du même jour ne démontre pas de gain sur son petit
+scénario ; elle sert seulement de point de comparaison. Ces instantanés ne sont
+ni des assertions de tests ni des seuils universels. Les budgets hard restent
+opt-in et sont à calibrer sur la machine cible avant activation.
 
 ### Ordonnanceur — un tick complet
 
@@ -228,4 +245,4 @@ Le budget d'une mise à jour hôte reste 4 ms : à la cible de 1 000 entités (�
 
 - Pas de seuils dans la suite de tests (ADR-0007) : la gate reste binaire et déterministe.
 - Pas de promesse de date : les seuils décrivent des moments où **commencer** un chantier d'optimisation, pas des échéances.
-- Pas de couverture des chemins Godot (rendu, scène) : mesurés avec le prototype Godot, hors de ce document.
+- Le benchmark .NET ne mesure pas le rendu Godot. Le hook opt-in `--view-benchmark` mesure les frames hôte et, en mode fenêtré, `FramePostDraw` ; les seuils GPU restent à calibrer sur le matériel cible.

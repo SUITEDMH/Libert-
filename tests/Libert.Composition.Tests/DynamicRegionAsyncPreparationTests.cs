@@ -166,6 +166,155 @@ public sealed class DynamicRegionAsyncPreparationTests
     }
 
     [Fact]
+    public async Task Streamer_AsyncBudgetDefersPreparedTransitionAndRetriesWithoutDuplicatePreparation()
+    {
+        var world = new WorldFixture();
+        using var probe = new ProbeProbe();
+        var estimate = TimeSpan.FromMilliseconds(10);
+        var factoryCalls = 0;
+        var streamer = CreateBudgetedAsyncStreamer(
+            world, probe, () => world.Player,
+            new DynamicRegionTransitionOptions(
+                maxDuration: TimeSpan.FromMilliseconds(1),
+                estimateDuration: _ => estimate),
+            () => Interlocked.Increment(ref factoryCalls));
+        try
+        {
+            var activeBefore = world.Store.All().ToArray();
+            var archiveBefore = streamer.ArchiveStore.All().ToArray();
+            var deferred = streamer.Update();
+
+            Assert.True(deferred.IsSuccess, deferred.Error?.Message);
+            Assert.True(deferred.Value.Deferred);
+            Assert.True(deferred.Value.PendingLoadedEntities
+                + deferred.Value.PendingUnloadedEntities > 0);
+            Assert.Equal(activeBefore, world.Store.All());
+            Assert.Equal(archiveBefore, streamer.ArchiveStore.All());
+
+            var preparation = streamer.PendingPreparationCompletion;
+            Assert.NotNull(preparation);
+            Assert.True(probe.ReadStarted.Wait(Patience),
+                "The budgeted preparation did not start.");
+            Assert.Equal(1, factoryCalls);
+
+            // The synchronous fallback can retry while the worker is blocked,
+            // but it must not create another identical preparation.
+            var retryWhilePreparing = streamer.Update();
+            Assert.True(retryWhilePreparing.IsSuccess,
+                retryWhilePreparing.Error?.Message);
+            Assert.True(retryWhilePreparing.Value.Deferred);
+            Assert.Equal(activeBefore, world.Store.All());
+            Assert.Equal(1, factoryCalls);
+
+            probe.AllowRead.Set();
+            await preparation.WaitAsync(Patience);
+
+            // The completed result is now the exact proposed transition. Keep
+            // it across repeated budget refusals instead of dropping or repeating it.
+            var preparedDeferred = streamer.Update();
+            Assert.True(preparedDeferred.IsSuccess, preparedDeferred.Error?.Message);
+            Assert.True(preparedDeferred.Value.Deferred);
+            Assert.Equal(activeBefore, world.Store.All());
+            Assert.Equal(archiveBefore, streamer.ArchiveStore.All());
+            Assert.Equal(1, factoryCalls);
+
+            var repeatedDeferred = streamer.Update();
+            Assert.True(repeatedDeferred.IsSuccess, repeatedDeferred.Error?.Message);
+            Assert.True(repeatedDeferred.Value.Deferred);
+            Assert.Equal(activeBefore, world.Store.All());
+            Assert.Equal(1, factoryCalls);
+
+            estimate = TimeSpan.Zero;
+            var applied = streamer.Update();
+            Assert.True(applied.IsSuccess, applied.Error?.Message);
+            Assert.False(applied.Value.Deferred);
+            Assert.Equal(Environment.CurrentManagedThreadId,
+                streamer.LastPreparedApplicationThreadId);
+            Assert.True(world.Store.Contains(world.NearNpc));
+            Assert.False(world.Store.Contains(world.FarNpc));
+        }
+        finally
+        {
+            probe.AllowRead.Set();
+            var stopped = await streamer.StopAsync(CancellationToken.None)
+                .AsTask().WaitAsync(Patience);
+            Assert.True(stopped.IsSuccess, stopped.Error?.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Streamer_AsyncBudgetReplacementSupersedesDeferredRequestWithoutPartialCommit()
+    {
+        var world = new WorldFixture();
+        using var probe = new ProbeProbe();
+        var estimate = TimeSpan.FromMilliseconds(10);
+        var factoryCalls = 0;
+        var streamer = CreateBudgetedAsyncStreamer(
+            world, probe, () => world.Player,
+            new DynamicRegionTransitionOptions(
+                maxDuration: TimeSpan.FromMilliseconds(1),
+                estimateDuration: _ => estimate),
+            () => Interlocked.Increment(ref factoryCalls));
+        try
+        {
+            var first = streamer.Update();
+            Assert.True(first.IsSuccess, first.Error?.Message);
+            Assert.True(first.Value.Deferred);
+            var firstPreparation = streamer.PendingPreparationCompletion;
+            Assert.NotNull(firstPreparation);
+            Assert.True(probe.ReadStarted.Wait(Patience),
+                "The first budgeted preparation did not start.");
+            probe.AllowRead.Set();
+            await firstPreparation.WaitAsync(Patience);
+
+            // Consume the first prepared result as a budget deferral. It stays
+            // pending and is explicitly superseded by a different focus below.
+            var preparedDeferred = streamer.Update();
+            Assert.True(preparedDeferred.IsSuccess, preparedDeferred.Error?.Message);
+            Assert.True(preparedDeferred.Value.Deferred);
+            var activeBefore = world.Store.All().ToArray();
+
+            var replaced = streamer.Update(new WorldPosition(105, 105));
+            Assert.True(replaced.IsSuccess, replaced.Error?.Message);
+            Assert.True(replaced.Value.Deferred);
+            Assert.True(replaced.Value.SupersededPendingTransition);
+            Assert.Equal(activeBefore, world.Store.All());
+
+            var replacementPreparation = streamer.PendingPreparationCompletion;
+            Assert.NotNull(replacementPreparation);
+            Assert.NotSame(firstPreparation, replacementPreparation);
+            await replacementPreparation.WaitAsync(Patience);
+            Assert.Equal(2, factoryCalls);
+
+            // Retry the replacement from its own completed preparation, again
+            // without enqueueing a duplicate worker.
+            var replacementDeferred = streamer.Update(new WorldPosition(105, 105));
+            Assert.True(replacementDeferred.IsSuccess,
+                replacementDeferred.Error?.Message);
+            Assert.True(replacementDeferred.Value.Deferred);
+            Assert.Equal(activeBefore, world.Store.All());
+            Assert.Equal(2, factoryCalls);
+
+            estimate = TimeSpan.Zero;
+            var applied = streamer.Update(new WorldPosition(105, 105));
+            Assert.True(applied.IsSuccess, applied.Error?.Message);
+            Assert.False(applied.Value.Deferred);
+            Assert.Equal(Environment.CurrentManagedThreadId,
+                streamer.LastPreparedApplicationThreadId);
+            Assert.False(world.Store.Contains(world.NearNpc));
+            Assert.False(world.Store.Contains(world.NearRegion));
+            Assert.True(world.Store.Contains(world.FarRegion));
+        }
+        finally
+        {
+            probe.AllowRead.Set();
+            var stopped = await streamer.StopAsync(CancellationToken.None)
+                .AsTask().WaitAsync(Patience);
+            Assert.True(stopped.IsSuccess, stopped.Error?.Message);
+        }
+    }
+
+    [Fact]
     public void PreparationProjects_DoNotReferenceGodot()
     {
         var assemblies = new[]
@@ -195,6 +344,20 @@ public sealed class DynamicRegionAsyncPreparationTests
         Assert.Equal(0, streamer.LastPreparedApplicationThreadId);
         Assert.False(world.Store.Contains(world.FarNpc));
     }
+
+    private static DynamicRegionStreamer CreateBudgetedAsyncStreamer(
+        WorldFixture world, ProbeProbe probe, Func<EntityId?> focusProvider,
+        DynamicRegionTransitionOptions transitionOptions, Action codecFactoryCalled)
+        => new(world.Store, BuildCodecs(null), focusProvider: focusProvider,
+            radiusCells: 12,
+            asyncOptions: new DynamicRegionAsyncOptions(
+                () =>
+                {
+                    codecFactoryCalled();
+                    return BuildCodecs(probe);
+                },
+                workerCount: 1, maxQueuedItems: 4),
+            transitionOptions: transitionOptions);
 
     private static DynamicRegionStreamer CreateAsyncStreamer(
         WorldFixture world, ProbeProbe probe)

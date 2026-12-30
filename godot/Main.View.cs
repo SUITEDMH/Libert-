@@ -16,10 +16,12 @@ public partial class Main
             return;
 
         _visibleNpcs = 0;
+        _detailedNpcs = 0;
 
         // One focus read per frame instead of one per NPC: the player did not
         // move between two iterations of the same loop.
-        var focusPoint = Interest.FocusPoint(_store, _habitant);
+        var focusPoint = _benchmarkFocusPoint
+            ?? Interest.FocusPoint(_store, _habitant);
         foreach (var (id, visual) in _npcs)
         {
             var location = _store.Get<Location>(id);
@@ -29,23 +31,39 @@ public partial class Main
                 continue;
             }
 
-            // On-demand view: only the NPCs around the player keep a
-            // square on the map (ARCH-007 §3.3).
-            if (focusPoint is { } focus
-                && !Interest.IsNear(focus, location.Value.Position,
-                    _simulationRadius))
+            var position = location.Value.Position;
+            // Culling is a view operation. It never changes the active store or
+            // the complete archive used by the dynamic-region streamer.
+            if (!PresentationDetailRules.IsVisible(
+                    focusPoint, position, _presentationRadiusCells))
             {
                 visual.Hide();
                 continue;
             }
 
+            var detail = _lodEnabled
+                ? PresentationDetailRules.For(
+                    focusPoint, position, _detailRadiusCells)
+                : PresentationDetail.Detailed;
             visual.Show();
             _visibleNpcs++;
-            visual.Position = MapOrigin + new Vector2(
-                    location.Value.Position.X * PixelsPerUnit,
-                    location.Value.Position.Y * PixelsPerUnit)
-                - visual.Size / 2;
+            if (detail == PresentationDetail.Detailed)
+                _detailedNpcs++;
+            ApplyMapVisual(visual, position, detail);
         }
+    }
+
+    private static void ApplyMapVisual(
+        ColorRect visual, WorldPosition position, PresentationDetail detail)
+    {
+        var size = detail == PresentationDetail.Detailed
+            ? NpcSquareSize
+            : NpcPointSize;
+        if (visual.Size != size)
+            visual.Size = size;
+        visual.Position = MapOrigin + new Vector2(
+                position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
+            - size / 2;
     }
 
     /// <summary>Mirrors the wandering NPCs into the open room: green boxes
@@ -58,12 +76,11 @@ public partial class Main
         // Only the wanderers standing in the camp belong to the room.
         // Passing every wanderer put green boxes outside the walls, since
         // the plain is far larger than the camp it is shown as.
-        // Two rules meet here, and both must hold: the room only shows the
-        // camp (boxes outside the walls were a defect), and only what is
-        // close to the player stays loaded and simulated (ARCH-007).
-        // Both tests are now constant time per NPC: the camp keeps no sub-zone
+        // The camp and an independent presentation radius limit this view;
+        // they do not change the streamer's simulation selection (ADR-0010).
+        // Both tests are constant time per NPC: the camp keeps no sub-zone
         // today, so its rectangle is the deepest zone of anything it contains.
-        var focusPoint = Interest.FocusPoint(_store, _habitant);
+        var focusPoint = _benchmarkFocusPoint ?? _room.GetWorldPosition();
         _visibleNpcPositions.Clear();
         foreach (var (id, _) in _npcs)
         {
@@ -75,14 +92,15 @@ public partial class Main
             if (!_campBounds.Contains(position))
                 continue;
 
-            if (focusPoint is { } focus
-                && !Interest.IsNear(focus, position, _simulationRadius))
+            if (!PresentationDetailRules.IsVisible(
+                    focusPoint, position, _presentationRadiusCells))
                 continue;
 
             _visibleNpcPositions.Add(position);
         }
 
-        _room.SetNpcs(_visibleNpcPositions);
+        _room.SetNpcs(_visibleNpcPositions, _detailRadiusCells, _lodEnabled,
+            _benchmarkFocusPoint);
     }
 
     private void UpdateBushVisuals()
@@ -90,6 +108,9 @@ public partial class Main
         if (_store is null)
             return;
 
+        _detailedBushes = 0;
+        var focusPoint = _benchmarkFocusPoint
+            ?? Interest.FocusPoint(_store, _habitant);
         foreach (var (id, visual) in _bushVisuals)
         {
             var location = _store.Get<Location>(id);
@@ -101,10 +122,22 @@ public partial class Main
                 continue;
             }
 
+            var position = location.Value.Position;
+            if (!PresentationDetailRules.IsVisible(
+                    focusPoint, position, _presentationRadiusCells))
+            {
+                visual.Hide();
+                continue;
+            }
+
+            var detail = _lodEnabled
+                ? PresentationDetailRules.For(
+                    focusPoint, position, _detailRadiusCells)
+                : PresentationDetail.Detailed;
             visual.Show();
-            visual.Position = MapOrigin + new Vector2(
-                location.Value.Position.X * PixelsPerUnit,
-                location.Value.Position.Y * PixelsPerUnit) - visual.Size / 2;
+            if (detail == PresentationDetail.Detailed)
+                _detailedBushes++;
+            ApplyMapVisual(visual, position, detail);
         }
     }
 
@@ -128,6 +161,8 @@ public partial class Main
         foreach (var overlay in _overlays)
             overlay.Hide();
         foreach (var (_, visual) in _npcs)
+            visual.Hide();
+        foreach (var (_, visual) in _bushVisuals)
             visual.Hide();
         _stoneVisual?.Hide();
         HidePlayer();
