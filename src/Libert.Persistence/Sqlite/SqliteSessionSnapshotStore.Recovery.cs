@@ -1,4 +1,5 @@
 using Libert.Core.Results;
+using Libert.Persistence.Snapshots;
 using Microsoft.Data.Sqlite;
 
 namespace Libert.Persistence.Sqlite;
@@ -122,6 +123,11 @@ public sealed partial class SqliteSessionSnapshotStore
                 if (initialized.IsFailure)
                     return RecoveryBackupInvalid(initialized.Error);
 
+                var validation = await ValidateRecoverySnapshotsAsync(
+                    candidate, stagingPath, cancellationToken).ConfigureAwait(false);
+                if (validation.IsFailure)
+                    return validation;
+
                 // BackupAsync produces a standalone database, so no WAL sidecar is
                 // needed when the recovered file is moved into place.
                 var copied = await candidate.BackupAsync(recoveredPath, cancellationToken)
@@ -178,6 +184,80 @@ public sealed partial class SqliteSessionSnapshotStore
             TryDeleteBackupFiles(recoveredPath);
             TryDeleteEmptyDirectory(quarantineDirectory);
         }
+    }
+
+    private static async ValueTask<Result> ValidateRecoverySnapshotsAsync(
+        SqliteSessionSnapshotStore candidate,
+        string databasePath,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var slots = await Task.Run(
+                    () => ReadRecoverySlotIds(databasePath),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var slot in slots)
+            {
+                var listed = await candidate.ListAsync(slot, cancellationToken)
+                    .ConfigureAwait(false);
+                if (listed.IsFailure)
+                    return RecoveryBackupInvalid(listed.Error);
+
+                foreach (var info in listed.Value)
+                {
+                    var loaded = await candidate.LoadAsync(info.Id, slot, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (loaded.IsFailure)
+                        return RecoveryBackupInvalid(loaded.Error);
+                    if (loaded.Value is null)
+                    {
+                        return RecoveryBackupInvalid(new Error(
+                            "persistence.recovery_backup_invalid",
+                            "A snapshot disappeared during recovery validation.",
+                            ErrorSeverity.Error));
+                    }
+                }
+            }
+            return Result.Success();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is SqliteException or IOException or UnauthorizedAccessException
+                or ArgumentException or InvalidOperationException or NotSupportedException
+                or FormatException or OverflowException)
+        {
+            return RecoveryBackupInvalid(Error.FromException(
+                "persistence.recovery_backup_invalid",
+                "The recovery snapshots could not be validated",
+                ErrorSeverity.Error,
+                exception));
+        }
+    }
+
+    private static IReadOnlyList<SaveSlotId> ReadRecoverySlotIds(string databasePath)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        }.ToString());
+        connection.Open();
+        using var command = CreateCommand(
+            connection, "SELECT DISTINCT SlotId FROM SessionSnapshots;");
+        using var reader = command.ExecuteReader();
+        var slots = new List<SaveSlotId>();
+        while (reader.Read())
+        {
+            if (!SaveSlotId.TryParse(reader.GetString(0), out var slot))
+                throw new FormatException("The backup contains an invalid save slot.");
+            slots.Add(slot);
+        }
+        return slots;
     }
 
     private static void CopyDatabaseForRecovery(string sourcePath, string destinationPath)

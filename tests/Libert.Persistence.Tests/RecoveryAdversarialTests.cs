@@ -109,6 +109,31 @@ public sealed class RecoveryAdversarialTests
     }
 
     [Fact]
+    public async Task RecoverAsync_InvalidPayloadInBackup_IsRefusedWithoutChangingOriginal()
+    {
+        await using var database = new TestDatabase();
+        await using var backup = new TestDatabase();
+        await using (var store = await database.OpenStoreAsync())
+        {
+            Assert.True((await store.SaveAsync(TestDatabase.CreateSnapshot())).IsSuccess);
+            Assert.True((await store.BackupAsync(backup.Path)).IsSuccess);
+        }
+        backup.Query("UPDATE SessionSnapshots SET PayloadJson = '{ broken';");
+
+        var corruptedBytes = new byte[] { 40, 41, 42, 43 };
+        await File.WriteAllBytesAsync(database.Path, corruptedBytes);
+        await using var recoveryStore = new SqliteSessionSnapshotStore(database.Path);
+        Assert.True((await recoveryStore.InitializeAsync()).IsFailure);
+
+        var recovery = await recoveryStore.RecoverAsync(backup.Path);
+
+        Assert.True(recovery.IsFailure);
+        Assert.Equal("persistence.recovery_backup_invalid", recovery.Error?.Code);
+        Assert.Equal(corruptedBytes, await File.ReadAllBytesAsync(database.Path));
+        Assert.Empty(Directory.GetDirectories(database.Folder, ".session.db.corrupt-*"));
+    }
+
+    [Fact]
     public async Task RecoverAsync_HealthyDatabase_IsRefusedWithoutChangingIt()
     {
         await using var database = new TestDatabase();
