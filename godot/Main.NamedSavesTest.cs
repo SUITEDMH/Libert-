@@ -124,7 +124,7 @@ public partial class Main
             otherSlot, SaveName.Parse("autre"));
         RequireNamedSave((await store.SaveAsync(other)).IsSuccess,
             "le fixture inter-slot doit être écrit dans la base isolée");
-        var crossSlot = await store.RenameAsync(manualInfo.Id, otherSlot, "mauvais");
+        var crossSlot = await _saveHistory!.RenameAsync(manualInfo.Id, otherSlot, "mauvais");
         RequireNamedSave(crossSlot.Error?.Code == "persistence.snapshot_not_found",
             "un renommage inter-slot doit être refusé sans fallback");
         RequireNamedSave((await store.LoadAsync(manualInfo.Id, SaveSlotId.Default)).Value?.Name?.Value

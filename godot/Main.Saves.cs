@@ -30,6 +30,7 @@ public partial class Main
     private const string SaveGameVersion = SqliteSessionCaptureWriter.ProductionGameVersion;
 
     private SqliteSessionSnapshotStore? _saves;
+    private HostSaveHistory? _saveHistory;
     private ResumeDecision? _resume;
     private SqliteSessionCaptureWriter? _writer;
     private HostSessionCaptureWriter? _sessionWriter;
@@ -79,6 +80,7 @@ public partial class Main
         }
 
         _saves = store;
+        _saveHistory = new HostSaveHistory(store);
         _writer = new SqliteSessionCaptureWriter(
             store, gameVersion: SaveGameVersion,
             universeContext: EraId,
@@ -290,6 +292,7 @@ public partial class Main
 
         var store = _saves;
         _saves = null;
+        _saveHistory = null;
         _writer = null;
         _sessionWriter = null;
         await store.DisposeAsync();

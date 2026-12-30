@@ -99,7 +99,7 @@ public partial class Main
         panel.SetStatus("Lecture de l’historique…");
         try
         {
-            if (_saves is null)
+            if (_saveHistory is null)
             {
                 panel.SetEntries([]);
                 panel.SetStatus("Sauvegardes désactivées pour cette exécution.");
@@ -127,8 +127,8 @@ public partial class Main
 
     private async Task<SnapshotInfo[]> ReadHistoryEntriesAsync()
     {
-        if (_saves is null)
-            throw new InvalidOperationException("les sauvegardes sont désactivées");
+        var history = _saveHistory
+            ?? throw new InvalidOperationException("les sauvegardes sont désactivées");
 
         var slotIds = SlotSelectionKnownSlotIds
             .Concat(_slotChoices.Keys)
@@ -138,7 +138,7 @@ public partial class Main
         {
             if (!SaveSlotId.TryParse(id, out var slot))
                 continue;
-            var listed = await _saves.ListAsync(null, slot);
+            var listed = await history.ListAsync(slot);
             if (listed.IsFailure)
                 throw new InvalidOperationException(
                     $"slot '{slot.Value}' : {listed.Error?.Code ?? "lecture refusée"}");
@@ -163,7 +163,8 @@ public partial class Main
             panel.SetStatus("Une opération sur l’historique est déjà en cours.");
             return;
         }
-        if (_saves is null)
+        var history = _saveHistory;
+        if (history is null)
         {
             panel.SetStatus("Sauvegardes désactivées : aucune modification.");
             return;
@@ -179,7 +180,7 @@ public partial class Main
         var renamed = false;
         try
         {
-            var result = await _saves.RenameAsync(entry.Id, entry.SlotId, name);
+            var result = await history.RenameAsync(entry.Id, entry.SlotId, name);
             if (result.IsFailure)
             {
                 panel.SetStatus($"Renommage refusé ({result.Error?.Code}) : "
