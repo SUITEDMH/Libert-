@@ -248,11 +248,14 @@ public sealed partial class SqliteSessionSnapshotStore
         }.ToString());
         connection.Open();
         using var command = CreateCommand(
-            connection, "SELECT DISTINCT SlotId FROM SessionSnapshots;");
+            connection, "SELECT DISTINCT SlotId, typeof(SlotId) FROM SessionSnapshots;");
         using var reader = command.ExecuteReader();
         var slots = new List<SaveSlotId>();
         while (reader.Read())
         {
+            if (!string.Equals(reader.GetString(1), "text", StringComparison.Ordinal))
+                throw new FormatException(
+                    "The backup contains a save slot with an invalid SQLite storage class.");
             if (!SaveSlotId.TryParse(reader.GetString(0), out var slot))
                 throw new FormatException("The backup contains an invalid save slot.");
             slots.Add(slot);
