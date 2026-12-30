@@ -335,6 +335,29 @@ public sealed class DynamicRegionStreamer
     }
 
     /// <summary>
+    /// Encodes the dependency closure of one region from the complete archive,
+    /// independently of the current focus and active projection. The resulting
+    /// JSON fragment has the ordinary entity-store shape and can be restored
+    /// selectively. The active projection is not changed.
+    /// </summary>
+    public Result<string> CaptureRegionState(EntityId regionId)
+    {
+        var synchronized = SynchronizeArchive();
+        if (synchronized.IsFailure)
+            return Result<string>.Failure(synchronized.Error!);
+
+        var captured = GetArchiveCapture();
+        if (captured.IsFailure)
+            return Result<string>.Failure(captured.Error!);
+
+        var region = WorldRegionRestore.PlanRegions(captured.Value, [regionId]);
+        if (region.IsFailure)
+            return Result<string>.Failure(region.Error!);
+
+        return _archiveSystem.EncodeSelectedState(captured.Value, region.Value);
+    }
+
+    /// <summary>
     /// Restores a complete entity capture into both stores. The active store is
     /// initially full, so the first projection can use the restored player
     /// location; the host may then call <see cref="Update()"/> to freeze distant

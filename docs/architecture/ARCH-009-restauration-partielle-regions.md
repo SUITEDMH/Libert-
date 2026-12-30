@@ -35,6 +35,9 @@ Result<string> EntityStoreSystem.EncodeSelectedState(
 // JSON de la projection active pour le focus courant.
 Result<string> DynamicRegionStreamer.CaptureActiveState();
 
+// JSON de la fermeture d'une région depuis l'archive complète, sans dépendre du focus.
+Result<string> DynamicRegionStreamer.CaptureRegionState(EntityId regionId);
+
 // Restauration d'une région depuis la capture JSON existante.
 Result WorldRegionRestore.RestoreRegion(
     EntityStoreSystem targetSystem,
@@ -47,7 +50,7 @@ Une surcharge accepte également un `CapturedEntityStoreState` déjà décodé. 
 `Libert.Simulation.Entities`. Ils ne changent pas le payload SQLite ni les noms JSON des
 composants : une capture existante peut être utilisée directement.
 
-`EncodeSelectedState` valide la sélection et conserve l’ordre de capture. `CaptureActiveState` applique le planificateur du streamer au focus courant et produit ce fragment sans appeler `Update`. Ce fragment n’est pas une sauvegarde de session complète : `CaptureState` continue de capturer l’archive complète, y compris les entités gelées. La validation refuse les identifiants vides, les doublons, les métadonnées impossibles et les composants invalides ; les erreurs de codec sont retournées dans un `Result` (`entity.capture_state_failed`).
+`EncodeSelectedState` valide la sélection et conserve l’ordre de capture. `CaptureActiveState` applique le planificateur du streamer au focus courant et produit ce fragment sans appeler `Update`. `CaptureRegionState(regionId)` produit de la même manière la fermeture d’une région depuis l’archive complète, même si cette région est actuellement déchargée ; il ne modifie pas la projection active, la synchronisation de l’archive suivant les règles des autres captures. Ces fragments ne sont pas des sauvegardes de session complètes : `CaptureState` continue de capturer l’archive complète, y compris les entités gelées. La validation refuse les identifiants vides, les doublons, les métadonnées impossibles et les composants invalides ; les erreurs de codec sont retournées dans un `Result` (`entity.capture_state_failed`).
 
 ## 3. Fermeture des dépendances
 
@@ -70,11 +73,13 @@ des zones ou régions parentes : restaurer une région enfant ne charge donc pas
 territoire parent. Les références explicites peuvent néanmoins amener une entité située
 hors de ces bornes, par exemple le porteur d’un objet de la région.
 
-La lecture et le décodage de la capture restent complets pour ce premier incrément :
-une capture avec un composant inconnu ou malformé est refusée même si cet élément ne fait
-pas partie de la sélection. `CaptureActiveState` réutilise ce décodage complet pour
-produire le fragment de la projection active. Une capture par région explicite qui
-éviterait ce décodage complet reste à faire, sans changer le contrat ci-dessus.
+La lecture et le décodage d’une capture JSON existante restent complets pour ce premier
+incrément : une capture avec un composant inconnu ou malformé est refusée même si cet
+élément ne fait pas partie de la sélection. `CaptureActiveState` réutilise ce décodage
+complet pour produire le fragment de la projection active. `CaptureRegionState` lit en
+mémoire l’archive du streamer et produit son fragment sans relire un JSON complet ; la
+lecture sélective d’une capture JSON existante qui éviterait ce décodage reste à faire,
+sans changer le contrat ci-dessus.
 
 ## 4. Fusion avec une session existante
 
@@ -145,8 +150,10 @@ reprise Godot et par les tests `DynamicRegionStreamerTests`. `EntityCaptureSelec
 par exemple `godot --headless --path godot -- --resume-test --dynamic-world --no-saves`.
 Sans cet argument, le streaming dynamique reste désactivé.
 
+**Incrément livré — capture de région depuis l’archive** : `CaptureRegionState` produit un fragment restaurable pour une région, y compris lorsqu’elle est déchargée, sans modifier la projection. Les tests couvrent la région distante, la restauration sélective et le refus d’une région absente sans mutation.
+
 Reste à implémenter ou à arbitrer :
 
-- capture JSON explicitement découpée par région au-delà de la projection active, et filtrage des systèmes sur les zones actives ;
+- lecture sélective des captures JSON existantes sans décodage complet, et filtrage des systèmes sur les zones actives ;
 - états asynchrones des ressources, LOD/culling et budgets de transition ;
 - choix de gameplay pour geler ou simuler les zones éloignées.

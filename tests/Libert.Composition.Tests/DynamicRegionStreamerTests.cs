@@ -141,6 +141,59 @@ public sealed class DynamicRegionStreamerTests
     }
 
     [Fact]
+    public void CaptureRegionState_ReadsAFrozenRegionWithoutChangingTheProjection()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var activeBefore = world.Store.All().ToArray();
+
+        var captured = streamer.CaptureRegionState(world.FarRegion);
+
+        Assert.True(captured.IsSuccess, captured.Error?.Message);
+        var reader = new EntityStoreSystem(new EntityStore(), SessionCodecs.Build());
+        var decoded = reader.ReadCapturedState(captured.Value);
+        Assert.True(decoded.IsSuccess, decoded.Error?.Message);
+        var ids = decoded.Value.Entities.Select(entity => entity.Info.Id).ToHashSet();
+        Assert.Contains(world.FarRegion, ids);
+        Assert.Contains(world.FarZone, ids);
+        Assert.Contains(world.FarNpc, ids);
+        Assert.DoesNotContain(world.NearRegion, ids);
+        Assert.DoesNotContain(world.NearZone, ids);
+        Assert.DoesNotContain(world.NearNpc, ids);
+        Assert.DoesNotContain(world.Player, ids);
+        Assert.DoesNotContain(world.Outside, ids);
+        Assert.DoesNotContain(world.Climate, ids);
+        Assert.Equal(activeBefore, world.Store.All());
+
+        var restoredStore = new EntityStore();
+        var restored = new EntityStoreSystem(restoredStore, SessionCodecs.Build());
+        Assert.True(WorldRegionRestore.RestoreRegion(
+            restored, captured.Value, world.FarRegion).IsSuccess);
+        Assert.True(restoredStore.Contains(world.FarRegion));
+        Assert.True(restoredStore.Contains(world.FarZone));
+        Assert.True(restoredStore.Contains(world.FarNpc));
+        Assert.False(restoredStore.Contains(world.NearRegion));
+    }
+
+    [Fact]
+    public void CaptureRegionState_RejectsAMissingRegionWithoutChangingEitherStore()
+    {
+        var world = new WorldFixture();
+        var streamer = world.Streamer();
+        Assert.True(streamer.Update().IsSuccess);
+        var activeBefore = world.Store.All().ToArray();
+        var archiveBefore = streamer.CaptureState();
+
+        var captured = streamer.CaptureRegionState(EntityId.New());
+
+        Assert.True(captured.IsFailure);
+        Assert.Equal("world.region_not_found", captured.Error?.Code);
+        Assert.Equal(activeBefore, world.Store.All());
+        Assert.Equal(archiveBefore, streamer.CaptureState());
+    }
+
+    [Fact]
     public void CaptureActiveState_InvalidatesAfterAnActiveComponentWrite()
     {
         var world = new WorldFixture();
