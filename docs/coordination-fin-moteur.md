@@ -1,0 +1,94 @@
+# Coordination pour finir le moteur
+
+- **Version :** 1.0
+- **Statut :** Brouillon — répartition à valider par le porteur
+- **Date :** 2026-12-30
+- **Dépendances :** `docs/etat-du-moteur.md`, `docs/ROADMAP.md`, `docs/matrice-ecart-canonique.md`, ARCH-004, ARCH-007, ARCH-009 et ADR-0009
+- **Document parent :** `docs/etat-du-moteur.md`
+- **Périmètre :** organisation des travaux restants. Ce document ne vaut ni validation fonctionnelle, ni validation Windows, ni autorisation de workflow GitHub.
+
+## 1. Objectif et point de départ
+
+L'objectif est de **finir le moteur avec l'ensemble des chantiers encore ouverts**, en travaillant en parallèle sans refaire les mêmes tâches. Les fondations et le câblage hôte sont traités d'abord ; les extensions de gameplay et de contenus sont planifiées ensuite, avec leurs validations propres.
+
+Point de départ commun : branche `feature/moteur-familles-jouables`, commit `8437319`.
+
+Le socle déjà livré ne doit pas être refait : SQLite v4, migration vers `default`, rétention par slot, reprise isolée par `SnapshotId + SlotId`, comparaison des métadonnées de reprise, durcissement de la capture et des types SQLite, ainsi que le socle de streaming dynamique. La référence locale au 2026-12-30 est de **1 376 tests en Debug et en Release**, builds Godot **0 avertissement/0 erreur**, campagne **10/10** et reprises **2 vérifications chacune**. Ces mesures doivent être rejouées après chaque changement de code ; elles ne valent pas validation Windows ou CI distante.
+
+## 2. Responsabilités
+
+| Acteur | Périmètre attribué | Responsabilité principale |
+|---|---|---|
+| **Agent A — moteur et intégration** | Fondations C#, persistance, capture/restauration, streaming et fichiers transverses | Corriger les défauts démontrés, terminer les chantiers moteur, intégrer les branches et produire les gates de validation. |
+| **Agent B — second agent, Godot/hôte puis extensions** | Code Godot et hôte au lot immédiat, puis les lots gameplay/contenus du §5 après validation | Livrer le workflow Godot du checkpoint et son câblage de test, puis les extensions attribuées, sans toucher aux fondations réservées à l'agent A. |
+| **Porteur** | Tests Windows, validations humaines et arbitrages | Exécuter `docs/verification-windows.md` sur une configuration Windows réelle, valider les workflows et autoriser séparément toute CI distante. |
+
+Les tests Windows ne sont attribués à aucun agent. L'agent B ne doit pas les présenter comme faites et ne doit pas modifier la checklist pour simuler une validation.
+
+## 3. Frontières de fichiers pour le lot immédiat
+
+| Propriétaire | Fichiers réservés |
+|---|---|
+| **Agent A** | `src/Libert.Core/**`, `src/Libert.Persistence/**`, `src/Libert.Simulation/**` hors fichiers de sauvegarde partagés ci-dessous, `src/Libert.Composition/**`, les fichiers de streaming de `Libert.World` et les tests correspondants. |
+| **Agent B** | `godot/**`, `tools/HookCampaign/**`, ainsi que `src/Libert.Simulation/Sessions/SessionCoordinator.Saves.cs` et `SessionSaveOptions.cs` uniquement pour le câblage du checkpoint. |
+| **Agent A / intégration seule** | `SessionCodecs.cs`, `SessionCapturePayload.cs`, les documents partagés (`etat-du-moteur.md`, `ROADMAP.md`, `matrice-ecart-canonique.md`, ARCH et ADR) et toute fusion. L'agent B signale les changements transverses nécessaires au lieu de les modifier en parallèle. |
+
+Si un fichier partagé devient indispensable au lot de l'agent B, celui-ci s'arrête et demande une attribution avant de l'éditer. Cela évite deux modifications concurrentes du même contrat.
+
+## 4. Travail immédiat, en parallèle
+
+### 4.1 Agent A — fondations du moteur
+
+1. **Terminer l'audit capture/entités/streaming** en lecture seule d'abord. Ne corriger qu'un défaut reproductible et consigner la preuve ; aucun défaut canonical GUID n'est réputé confirmé à ce stade.
+2. **Traiter les chantiers de persistance encore ouverts** : contrôle d'intégrité SQLite et récupération après corruption, sauvegarde physique sûre, configuration de version de production et validation des contrats restants d'ARCH-004.
+3. **Avancer le socle de streaming sans changer son opt-in** : capture JSON découpée par région, filtrage des systèmes sur les zones actives, états asynchrones des ressources, LOD/culling et budgets de transition. L'activation par défaut reste écartée ; la politique de gel ou de simulation des zones éloignées attend un arbitrage du porteur.
+4. **Traiter les fondations transverses restantes** : consolidation des contrats publics et dépendances (`SYS-CORE`), mondes en veille et longues durées (`SYS-CLOCK`), courses longues et dérives de stocks/familles.
+5. Ajouter les tests ciblés, relire le diff, puis exécuter les gates complètes avant de pousser le lot validé.
+
+### 4.2 Agent B — ce que le second agent doit faire
+
+1. **Analyser puis implémenter le workflow Godot du checkpoint** dans l'hôte existant. Le checkpoint doit rester un snapshot `Checkpoint` distinct et non destructif, en réutilisant les APIs v4 déjà livrées. Ne pas modifier SQLite, la reprise par slot ou la comparaison des métadonnées, qui sont réservées à l'agent A.
+2. **Câbler et tester ce workflow dans Godot** : ajouter ou adapter les hooks et les tests de `godot/**` et `tools/HookCampaign/**`, vérifier que le checkpoint ne remplace pas la sauvegarde existante et documenter le parcours joueur. Utiliser l'hôte et la scène existants ; ne pas ajouter de scène Godot ni d'UI de slots dans ce socle.
+3. **Encapsuler progressivement les écritures directes Godot/logique** dans des cas d'usage de l'hôte, en commençant par le checkpoint et les sauvegardes, sans déplacer les règles métier dans Godot.
+4. **Produire une preuve de non-régression** : tests ciblés, builds Godot Debug/Release, campagne de hooks et reprise avec `--dynamic-world` si le chemin l'utilise. Joindre les commandes et les résultats à sa branche.
+5. **Ne pas exécuter les tests Windows et ne pas activer les workflows GitHub.** Pousser uniquement une branche dédiée après validation technique de son lot ; ne jamais pousser directement sur la branche d'intégration.
+
+### 4.3 Porteur
+
+- Exécuter la checklist `docs/verification-windows.md` : compilation, tests Debug/Release, lancement Godot, sauvegarde, reprise, refus `--new-game`/`--no-saves`, hooks et campagne.
+- Valider ou arbitrer les workflows de checkpoint, les contrats ADR-0009, le format de l'historique nommé et la politique de streaming.
+- Autoriser séparément toute activation ou modification d'un workflow GitHub.
+
+## 5. Registre de tout le travail restant
+
+Les lignes ci-dessous restent ouvertes jusqu'à preuve et validation. Elles ne sont pas toutes à implémenter dans le socle actuel : les lots soumis à validation sont explicités.
+
+| Chantier | Contenu restant | Responsable et condition |
+|---|---|---|
+| Fondations et persistance | Contrats transverses, integrity/recovery SQLite, sauvegarde physique, version de production, capture par région et filtrage des systèmes | **Agent A**, avec tests et revue d'intégration. |
+| Streaming et performance | États asynchrones, LOD/culling, budgets de transition, cartes/topologie complète, politique des zones éloignées | **Agent A** pour le code et les mesures ; **porteur** pour l'arbitrage de gameplay. `--dynamic-world` reste opt-in. |
+| Checkpoint Godot et hôte | Workflow distinct non destructif, câblage joueur, encapsulation Godot/logique et hooks associés | **Agent B**, au lot immédiat décrit au §4.2. |
+| Historique nommé | Format, service et tests de l'historique utilisateur | **Agent B**, après validation du format et du workflow par le porteur ; les fichiers transverses sont intégrés par l'agent A. |
+| Sélection UI des slots | Parcours de choix d'un slot et validation du workflow joueur | **Hors socle actuel** : ne pas l'implémenter sans nouvelle autorisation explicite. Si elle est autorisée, attribuer le lot à **l'agent B** après définition du workflow. |
+| Contenus et outillage (`SYS-DATA`, `SYS-TOOLS`) | Localisation, import/export, traçabilité individuelle des activités/métiers et sémantique d'exécution des contenus | **Agent B**, dans des lots validés séparément ; aucun nouveau contenu JSON dans le socle actuel. |
+| Personnages et relations (`SYS-CHAR`, `SYS-LINEAGE`, `SYS-HEALTH`, `SYS-PERSONALITY`, `SYS-REL`) | Avatar modulaire, rigs, morphologie et parité 2D/3D ; génétique, grossesse, testament et succession ; maladies, handicaps et conséquences visuelles ; mémoire, préférences, confiance, réputation et historique relationnel | **Agent B**, un domaine à la fois après cadrage et tests d'acceptation. |
+| PNJ, population et société (`SYS-NPC`, `SYS-POP`, `SYS-SOCIETY`) | Objectifs, habitudes, simulation détaillée/intermédiaire/agrégée ; migrations, mariages, épidémies et agrégation démographique ; institutions, droit, titres et politique | **Agent B**, après arbitrage des règles et des niveaux de simulation. |
+| Économie et métiers (`SYS-ECON`, `SYS-JOBS`) | Demande, prix, monnaie, propriété, faillite, héritage ; carrières, formation, activités automatiques et résultats | **Agent B**, avec validation des règles et sans écrire de C# pour un métier lorsqu'un format de contenu validé sera prévu. |
+| Activités, combat, transport et apprentissage (`SYS-ACT3D`, `SYS-COMBAT`, `SYS-TRANSPORT`, `SYS-LEARNING`) | Exécuteur générique, effets différés et activités pilotées par les documents ; combat direct/automatique, guerre et mobilisation ; montures, bateau, aviation, véhicules, services et itinéraires ; école, cours, examens et révision | **Agent B** seulement après validation distincte. L'ADR-0009 reste `Proposé` : aucun exécuteur générique, contenu JSON ou scène Godot dans ce socle. |
+| Univers, époques et magie (`SYS-MAGIC`, univers supplémentaires) | Univers et époques supplémentaires avancés ; extension fantastique optionnelle | **Agent B** après nouveau cadrage. Ne pas activer la magie par défaut dans l'univers réaliste actuel. |
+| Art et assets (`SYS-ART`) | Pack Drive, rigs, modularité, éclairage, licences et budgets niveau A | **Porteur/responsable artistique** pour les assets et licences ; code de rendu éventuel attribué séparément. |
+| Plateformes et exploitation (`SYS-OPS`, `SYS-QUALITY`) | Validation Windows, packaging, crash reports, benchmarks reproductibles et licences | **Porteur** pour Windows, licences et autorisations ; **agent B/intégration** pour le packaging et les crash reports après cadrage. |
+| CI distante | Workflows GitHub et run distant vert | **Bloqué tant que le porteur n'a pas donné une nouvelle autorisation explicite.** Aucun agent ne les active ou ne les modifie. |
+
+## 6. Règles de collaboration et de livraison
+
+1. Partir de la même base `8437319`, mais travailler sur des branches ou worktrees distincts. Ne pas utiliser `git checkout` ou `git reset` sur ce chantier.
+2. L'agent B pousse sa branche dédiée après ses tests ; l'agent A relit le diff, intègre puis pousse uniquement les modifications validées sur la branche de travail convenue.
+3. Ne pas éditer simultanément les fichiers transverses ou les documents partagés. L'intégration et la mise à jour de ces documents sont centralisées par l'agent A.
+4. Pour chaque incrément : tests ciblés, `dotnet test Libert.sln` en Debug et Release, builds Godot Debug/Release, campagne et nouveaux hooks. Ne pas revendiquer une validation Windows ou une CI distante sans preuve correspondante.
+5. Ne pas fusionner vers `main`, ne pas s'auto-valider et ne pas contourner un refus de restauration ou de sauvegarde.
+6. Les statuts `Proposé`, `À confirmer` et `Ouverte` restent ouverts tant que le porteur ne les a pas arbitrés. ADR-0009 reste `Proposé` et les APIs legacy de sauvegarde restent sur `default`.
+
+## 7. Critère de fin
+
+Le moteur est considéré comme terminé seulement lorsque tous les lots du registre ont soit une implémentation testée et validée, soit une décision explicite de report avec son arbitrage. La validation technique locale ne remplace pas la validation humaine Windows, les validations fonctionnelles ni l'autorisation éventuelle de la CI.
