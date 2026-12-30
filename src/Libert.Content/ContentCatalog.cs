@@ -89,6 +89,18 @@ public sealed class ContentCatalog
     {
         ArgumentNullException.ThrowIfNull(json);
 
+        try
+        {
+            using var shapeDocument = JsonDocument.Parse(json);
+            if (ContentShapeValidator.Validate(shapeDocument.RootElement) is { } shapeError)
+                return Failure(shapeError.Code, shapeError.Message);
+        }
+        catch (JsonException exception)
+        {
+            return Failure("content.parse_error",
+                $"Document JSON illisible : {exception.Message}");
+        }
+
         DocumentDto? document;
         try
         {
