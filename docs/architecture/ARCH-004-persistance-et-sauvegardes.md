@@ -161,7 +161,7 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 
 ## 7. Tests (exigés, existants)
 
-La suite complète de cette passe compte **1 389 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
+La suite complète du lot `003fbfa` compte **1 404 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
 
 - migrations idempotentes, répétées, migration des bases versions 1, 2 et 3, migration v3 → v4 vers `default` sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
 - métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
@@ -183,11 +183,13 @@ Aucun test de la liste n'est plus en attente.
 
 ## 8. Limites connues et chantiers ouverts
 
-1. **Champs d'ARCH-001 §12** : version du jeu, contexte d'univers et d'époque, statut d'intégrité sont écrits, lus et migrés (schéma v3, §3-§4). L'hôte fournit actuellement `EraId` comme contexte et `0.1.0-prototype` comme version de jeu ; une configuration de version de production reste à définir.
+1. **Champs d'ARCH-001 §12** : version du jeu, contexte d'univers et d'époque, statut d'intégrité sont écrits, lus et migrés (schéma v3, §3-§4). La configuration de production est centralisée dans `SqliteSessionCaptureWriter.ProductionGameVersion` (`0.1.0`, commit `003fbfa`) ; l'hôte Godot fournit encore `EraId` comme contexte et `0.1.0-prototype` comme version de jeu. Son câblage vers la constante de production reste à faire par l'agent B (§8 bis et `docs/coordination-fin-moteur.md` §4.2).
 2. **Versions de contenus** : implémentées dans `ContentCatalog.DefinitionVersions`, les captures et le writer. Les versions modifiées ou inconnues sont refusées ; un sous-ensemble legacy additif est mis à niveau à la reprise selon les règles testées de `SessionResume`. La convention de référence reste `docs/README.md`.
-3. **Capture synchrone sous le lock (fermée en SES-022)** : la copie brute sous lock mesure 10,8 ms à 10 000 entités (0,05 ms à 100), l'encodage se fait hors lock dans la chaîne d'écriture (ARCH-007 §3.3 et §5) ; le budget de tick reste 4 ms.
-4. **Identité du joueur** : les nouvelles captures portent `character.player` sur l'entité. La reprise utilise cet identifiant stable. Une capture legacy sans marqueur n'est acceptée que si le nom legacy est unique ; la migration est persistée au prochain enregistrement. Un nom absent ou ambigu est refusé, jamais deviné.
-5. **Slots, historique et checkpoint dans Godot** : le socle v4, les APIs par slot et le type `Checkpoint` sont implémentés et testés. La sélection d'un slot dans l'UI, l'historique nommé et un workflow Godot dédié au checkpoint restent à définir ; `Decisive` ne vaut pas validation d'un workflow joueur complet.
+3. **Identité du joueur** : les nouvelles captures portent `character.player` sur l'entité. La reprise utilise cet identifiant stable. Une capture legacy sans marqueur n'est acceptée que si le nom legacy est unique ; la migration est persistée au prochain enregistrement. Un nom absent ou ambigu est refusé, jamais deviné.
+4. **Slots, historique et checkpoint dans Godot** : le socle v4, les APIs par slot et le type `Checkpoint` sont implémentés et testés. La sélection d'un slot dans l'UI, l'historique nommé et un workflow Godot dédié au checkpoint restent à définir ; `Decisive` ne vaut pas validation d'un workflow joueur complet.
+5. **Comparaison des métadonnées de reprise** : la liste et la relecture comparent les champs de `SnapshotInfo` (identité, session, type, format, instant, horodatage et slot), mais `GameVersion`, `UniverseContext` et `IntegrityStatus` n'en font pas partie. L'audit du 2026-12-30 ne conclut pas à un défaut : aucun chemin de mise à jour publique de ces champs n'a été identifié. Il reste à arbitrer si cette limite est documentée ou si le contrat doit être étendu avec des tests adversariaux.
+
+**Point résolu — capture en deux temps (SES-022)** : la copie brute sous lock mesure 10,8 ms à 10 000 entités (0,05 ms à 100), l'encodage se fait hors lock dans la chaîne d'écriture (ARCH-007 §3.3 et §5) ; le budget de tick reste 4 ms. Ce point n'est plus un chantier ouvert.
 
 ## 8 bis. Câblage de l'hôte (sauvegardes à cadence et à la fermeture)
 
@@ -247,7 +249,7 @@ création du monde sont sautées, et la vue est reconstruite à partir du store 
 2. ✅ Migrations transactionnelles et idempotentes ; base plus récente refusée.
 3. ✅ Une sauvegarde est écrite entièrement ou pas du tout, et n'en remplace aucune autre.
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
-5. ✅ Gate Release + Debug verte (**1 389 tests** sur cette passe) — à relancer sur Windows au moment de la validation.
+5. ✅ Gate Release + Debug verte (**1 404 tests** au lot `003fbfa`) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
 7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).
