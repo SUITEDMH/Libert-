@@ -372,6 +372,8 @@ public partial class Main : Control
                         TryInteract();
                     _interactWasDown = interactDown;
 
+                    PollSocialCommands();
+
                     // Save key, edge-triggered: writing now is the one thing a
                     // player should be able to ask for before a risky moment.
                     // F5 and not S: S already walks the player down.

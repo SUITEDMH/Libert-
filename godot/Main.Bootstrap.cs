@@ -40,6 +40,7 @@ public partial class Main
             {
                 CreateInhabitant();
                 BuildWorldZones();
+                MaterializeSocialWorld();
                 PlaceAndDress();
             }
 
@@ -133,6 +134,11 @@ public partial class Main
             {
                 _eventsTest = true;
                 Log("hook de test : événements de session");
+            }
+            else if (argument == "--social-test")
+            {
+                _socialTest = true;
+                Log("hook de test : commandes et refus sociaux");
             }
             else if (argument == "--screenshot-test")
             {
@@ -234,6 +240,16 @@ public partial class Main
                     + $" {struck.Magnitude} points");
                 SetNotice("Une tempête vous frappe !");
             }));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyAllianceFormed>(
+            "host.log", 0, formed => Log($"alliance formée : {formed.Family} ↔ {formed.OtherFamily}")));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyAllianceDissolved>(
+            "host.log", 0, dissolved => Log($"alliance dissoute : {dissolved.Family} ↔ {dissolved.OtherFamily}")));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyConflictDeclared>(
+            "host.log", 0, declared => Log($"conflit déclaré : {declared.Family} ↔ {declared.OtherFamily} ({declared.Level})")));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyConflictEscalated>(
+            "host.log", 0, escalated => Log($"conflit escaladé : {escalated.Family} ↔ {escalated.OtherFamily} ({escalated.PreviousLevel} → {escalated.Level})")));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyConflictResolved>(
+            "host.log", 0, resolved => Log($"conflit résolu : {resolved.Family} ↔ {resolved.OtherFamily}")));
     }
     /// <summary>The scheduler, the systems the era declares, and the session they run in.</summary>
     /// <summary>
@@ -361,6 +377,23 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Équipement de l'habitant impossible : {equipped.Error?.Code} - {equipped.Error?.Message}");
     }
+    /// <summary>Creates the social world declared by the active document.</summary>
+    private void MaterializeSocialWorld()
+    {
+        var store = RequireStore();
+        var catalog = _catalog
+            ?? throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        var materialized = SocialContentFactory.Materialize(
+            store, catalog.WorldContent, _habitant, new SimulationInstant(0),
+            definitionVersion: catalog.Version, walkerSpeed: _wanderSpeed);
+        if (materialized.IsFailure)
+            throw new InvalidOperationException(
+                $"Matérialisation des familles impossible : {materialized.Error?.Code}"
+                + $" - {materialized.Error?.Message}");
+        Log($"familles sociales : {materialized.Value.Families.Count}, "
+            + $"personnages : {materialized.Value.Characters.Count}");
+    }
+
     /// <summary>The zones of the map: plain, camp, water, and the four borders.</summary>
     private void BuildWorldZones()
     {

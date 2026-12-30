@@ -40,6 +40,13 @@ initiale et une capacité ; les valeurs manquantes ou invalides sont refusées.
 Les nœuds sont materialisés avec leurs définitions, puis récoltés par la touche
 `E` comme les fruits. Une ère inconnue arrête le démarrage avec un code non nul.
 
+Le bloc `world.families` déclare les familles et leurs personnages (`id`, `name`,
+`role`, `position`, `walker`) ; `player_family` et `player_role` placent le joueur.
+Les entités sociales sont créées par `SocialContentFactory`, avec des identifiants
+stables et un rollback complet en cas de refus. Dans le HUD, **H** choisit une autre
+famille, **F** forme/dissout une alliance, **G** déclare/résout un conflit et **K**
+escalade le conflit. Les refus du moteur restent visibles dans le HUD et le journal.
+
 Les sauvegardes modernes portent l'identifiant de l'ère dans
 `UniverseContext` ; une reprise demandée dans une autre ère est refusée. Une
 ancienne sauvegarde sans contexte reste lisible en préhistoire, mais est refusée
@@ -101,3 +108,11 @@ godot --headless --path godot --quit-after 120 -- --sprite-test
 ```
 
 Attendu : `test sprites : corps sapiens-homme-adulte, 8 couches, 4 ombres …` puis `test sprites : 8 directions et 9 colonnes parcourues sans erreur`. Si le hook répond `aucun avatar construit`, c'est le chargement des sprites ou l'apparence qu'il faut regarder, pas le rendu.
+
+`--social-test` exerce les commandes et leurs refus adversaires sans écran :
+
+```bash
+godot --headless --path godot --quit-after 1000 -- --new-game --no-saves --social-test
+```
+
+Attendu : `social-test : 10 vérification(s), toutes tenues`.

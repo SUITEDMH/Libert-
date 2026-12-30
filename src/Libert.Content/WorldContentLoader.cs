@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using Libert.Characters;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.World;
@@ -14,17 +15,20 @@ internal static partial class WorldContentLoader
     {
         if (raw.ValueKind == JsonValueKind.Undefined)
             return Result<WorldContentDefinitions?>.Success(null);
-        if (EnsureObject(raw, "scales", "zones", "regions", "resources") is { } rootError)
+        if (EnsureObject(raw, "scales", "zones", "regions", "resources",
+                "families", "player_family", "player_role") is { } rootError)
             return Fail(rootError);
 
         var scales = new List<WorldScaleDefinition>();
         var zones = new List<WorldZoneDefinition>();
         var regions = new List<WorldRegionDefinition>();
         var resources = new List<WorldResourceDefinition>();
+        var families = new List<WorldFamilyDefinition>();
         var scaleById = new Dictionary<ContentId, WorldScaleDefinition>();
         var zoneById = new Dictionary<ContentId, WorldZoneDefinition>();
         var regionById = new Dictionary<ContentId, WorldRegionDefinition>();
         var resourceById = new Dictionary<ContentId, WorldResourceDefinition>();
+        var familyById = new Dictionary<ContentId, WorldFamilyDefinition>();
         var allIds = new HashSet<ContentId>(existing.Keys);
 
         if (!raw.TryGetProperty("scales", out var rawScales))
@@ -83,6 +87,33 @@ internal static partial class WorldContentLoader
             resources.Add(definition);
         }
 
+        if (!raw.TryGetProperty("families", out var rawFamilies))
+            rawFamilies = default;
+        if (ReadArray(rawFamilies, "families", false, out var familyElements) is { } familiesArrayError)
+            return Fail(familiesArrayError);
+        foreach (var element in familyElements)
+        {
+            if (ReadFamily(element, out var definition) is { } error)
+                return Fail(error);
+            if (!allIds.Add(definition!.Id) || !familyById.TryAdd(definition.Id, definition))
+                return Fail(Duplicate(definition.Id));
+            foreach (var member in definition.Members)
+            {
+                if (!allIds.Add(member.Id))
+                    return Fail(Duplicate(member.Id));
+            }
+            families.Add(definition);
+        }
+
+        ContentId? playerFamily = null;
+        if (ReadOptionalId(raw, "player_family", false, out playerFamily) is { } playerFamilyError)
+            return Fail(playerFamilyError);
+        FamilyRole? playerRole = null;
+        if (ReadOptionalFamilyRole(raw, "player_role", out playerRole) is { } playerRoleError)
+            return Fail(playerRoleError);
+        if (ValidateSocialReferences(familyById, playerFamily, playerRole) is { } socialError)
+            return Fail(socialError);
+
         var parents = new Dictionary<ContentId, ContentId?>();
         foreach (var zone in zones)
             parents.Add(zone.Id, zone.Parent);
@@ -103,7 +134,10 @@ internal static partial class WorldContentLoader
                 scales.ToImmutableArray(), zones.ToImmutableArray(),
                 regions.ToImmutableArray())
             {
-                Resources = resources.ToImmutableArray()
+                Resources = resources.ToImmutableArray(),
+                Families = families.ToImmutableArray(),
+                PlayerFamily = playerFamily,
+                PlayerRole = playerRole
             });
     }
 

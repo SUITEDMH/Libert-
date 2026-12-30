@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "date": "2026-12-23",
+  "date": "2026-12-30",
   "contents": [
     {
       "id": "prehistoire.era.base",
@@ -549,6 +549,57 @@
         "quantity": 2,
         "capacity": 4
       }
-    ]
+    ],
+    "families": [
+      {
+        "id": "prehistoire.family.dawn",
+        "name": "Aube",
+        "members": [
+          {
+            "id": "prehistoire.character.ayla",
+            "name": "Ayla",
+            "role": "head",
+            "position": { "x": 15, "y": 15 },
+            "walker": true
+          },
+          {
+            "id": "prehistoire.character.tor",
+            "name": "Tor",
+            "role": "member",
+            "position": { "x": 33, "y": 18 },
+            "walker": true
+          },
+          {
+            "id": "prehistoire.character.kael",
+            "name": "Kael",
+            "role": "guardian",
+            "position": { "x": 25, "y": 25 },
+            "walker": false
+          }
+        ]
+      },
+      {
+        "id": "prehistoire.family.dusk",
+        "name": "Crépuscule",
+        "members": [
+          {
+            "id": "prehistoire.character.nara",
+            "name": "Nara",
+            "role": "head",
+            "position": { "x": 70, "y": 30 },
+            "walker": true
+          },
+          {
+            "id": "prehistoire.character.ember",
+            "name": "Ember",
+            "role": "member",
+            "position": { "x": 80, "y": 80 },
+            "walker": true
+          }
+        ]
+      }
+    ],
+    "player_family": "prehistoire.family.dawn",
+    "player_role": "member"
   }
 }

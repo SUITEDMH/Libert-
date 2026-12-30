@@ -74,7 +74,10 @@ public sealed class ContentCatalog
                 foreach (var id in world.Scales.Select(definition => definition.Id)
                     .Concat(world.Zones.Select(definition => definition.Id))
                     .Concat(world.Regions.Select(definition => definition.Id))
-                    .Concat(world.Resources.Select(definition => definition.Id)))
+                    .Concat(world.Resources.Select(definition => definition.Id))
+                    .Concat(world.Families.Select(definition => definition.Id))
+                    .Concat(world.Families.SelectMany(definition =>
+                        definition.Members.Select(member => member.Id))))
                     versions[id] = Version;
             }
             return versions.ToImmutable();

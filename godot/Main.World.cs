@@ -305,14 +305,12 @@ public partial class Main
                 + $"{stone.Value.Position.Y}){(StoneCarried ? ", portée" : ", au sol")}");
     }
     /// <summary>
-    /// Five walkers on the map: engine entities with a Location and a Walker,
-    /// mirrored by green squares. Their wander runs in ai.wander like any
-    /// other session; the player never carries a Walker, so the system leaves
-    /// the keyboard-controlled inhabitant alone.
+    /// Social characters declared by the content document are mirrored by green
+    /// squares. Walkers run in ai.wander; stationary characters keep their
+    /// declared Location. The player never carries a Walker and is not drawn here.
     /// </summary>
     /// <summary>
-    /// One green square for one wandering entity. Split from the creation so the
-    /// resume can draw the inhabitants it restored without creating any.
+    /// One green square for one social entity. The view never creates the entity.
     /// </summary>
     private void AddNpcVisual(EntityId id, WorldPosition position)
     {
@@ -334,31 +332,10 @@ public partial class Main
         if (_store is null)
             return;
 
-        // Three wanderers start inside the camp so the3D room shows them
-        // from its first frame; the two others roam the plain.
-        var spots = new (long X, long Y)[]
-        {
-            (15, 15), (33, 18), (25, 25), (70, 30), (80, 80)
-        };
-        foreach (var (x, y) in spots)
-        {
-            var created = _store.Create();
-            if (!created.IsSuccess)
-                throw new InvalidOperationException(
-                    $"Création d'un PNJ impossible : {created.Error?.Code}");
-
-            var id = created.Value;
-            var position = new WorldPosition(x, y);
-            if (!_store.Set(id, new Location(position)).IsSuccess
-                || !_store.Set(id, new Walker(
-                    position, SpeedPerSecond: _wanderSpeed,
-                    CarryUnitTicks: 0)).IsSuccess)
-                throw new InvalidOperationException("Équipement d'un PNJ impossible");
-
-            AddNpcVisual(id, position);
-        }
-
-        Log($"{spots.Length} PNJ en errance ajoutés");
+        // Social characters were materialized from the content document. The
+        // view only mirrors their persistent entities; it never invents a PNJ.
+        DrawSocialNpcs(_store);
+        Log($"{_npcs.Count} personnage(s) social(aux) affiché(s)");
     }
     /// <summary>
     /// ARCH-001 §13 steps 1 to 5: check the prerequisites (the player must
@@ -555,6 +532,14 @@ public partial class Main
         // one exchange between the player and a wandering NPC.
         if (_economyTest)
             RunEconomyTest(tick);
+
+        // --social-test: exercise the same commands as the player keys,
+        // including the refusals that must not change the world.
+        if (_socialTest && !_socialTestDone && tick >= 2)
+        {
+            _socialTestDone = true;
+            RunSocialTest();
+        }
 
         // --events-test: one real birth travelling through the dispatcher
         // to the host's own subscriber.

@@ -14,7 +14,9 @@ namespace Libert.Characters;
 public static class Families
 {
     /// <summary>Creates a family entity. The name is stored trimmed.</summary>
-    public static Result<EntityId> Create(EntityStore store, string name)
+    public static Result<EntityId> Create(
+        EntityStore store, string name,
+        ContentId? definitionId = null, int definitionVersion = 0)
     {
         ArgumentNullException.ThrowIfNull(store);
 
@@ -22,7 +24,7 @@ public static class Families
             return Failure<EntityId>("family.invalid_name",
                 "A family needs a non-empty name.");
 
-        var created = store.Create();
+        var created = store.Create(definitionId, definitionVersion);
         if (created.IsFailure)
             return Result<EntityId>.Failure(created.Error!);
 

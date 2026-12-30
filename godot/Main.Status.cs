@@ -33,8 +33,9 @@ public partial class Main
             + "\n"
             + PositionSummary()
             + $"\n{PlayerLine()}"
-            + $"\nPNJ en errance : {_npcs.Count}"
+            + $"\nPersonnages sociaux : {_npcs.Count}"
                 + $" (visibles : {_visibleNpcs})"
+            + $"\n{SocialLine()}"
             + $"\n{JobLine()} - {StockLineText()}"
             + $"\n{ClimateLine()}"
             + $"\nOrigine : {ResumeSummary}"
@@ -42,6 +43,7 @@ public partial class Main
             + "\nDéplacement : ZQSD / WASD / flèches"
             + " - P : changer la tenue"
             + " - C : contenu"
+            + " - H : famille - F : alliance - G : conflit - K : escalade"
             + " - F5 : sauvegarder"
             + (InteractionHint() is { } interaction
                 ? $" - {interaction}"

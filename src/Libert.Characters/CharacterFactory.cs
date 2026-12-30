@@ -20,7 +20,9 @@ public static class CharacterFactory
         EntityStore store,
         string name,
         SimulationInstant bornAt,
-        int health = VitalAttributes.MaxHealth)
+        int health = VitalAttributes.MaxHealth,
+        ContentId? definitionId = null,
+        int definitionVersion = 0)
     {
         ArgumentNullException.ThrowIfNull(store);
 
@@ -34,7 +36,7 @@ public static class CharacterFactory
             return Failure("character.invalid_health",
                 $"Health must be between 0 and {VitalAttributes.MaxHealth}.");
 
-        var created = store.Create();
+        var created = store.Create(definitionId, definitionVersion);
         if (created.IsFailure)
             return Result<EntityId>.Failure(created.Error!);
 

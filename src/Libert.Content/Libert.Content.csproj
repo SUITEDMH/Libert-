@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
+    <ProjectReference Include="../Libert.Characters/Libert.Characters.csproj" />
     <ProjectReference Include="../Libert.World/Libert.World.csproj" />
   </ItemGroup>
 </Project>

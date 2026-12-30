@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "date": "2026-12-23",
+  "date": "2026-12-30",
   "contents": [
     {
       "id": "neolithique.era.base",
@@ -627,6 +627,57 @@
         "quantity": 3,
         "capacity": 4
       }
-    ]
+    ],
+    "families": [
+      {
+        "id": "neolithique.family.dawn",
+        "name": "Aube néolithique",
+        "members": [
+          {
+            "id": "neolithique.character.ayla",
+            "name": "Ayla",
+            "role": "head",
+            "position": { "x": 15, "y": 15 },
+            "walker": true
+          },
+          {
+            "id": "neolithique.character.tor",
+            "name": "Tor",
+            "role": "member",
+            "position": { "x": 33, "y": 18 },
+            "walker": true
+          },
+          {
+            "id": "neolithique.character.kael",
+            "name": "Kael",
+            "role": "guardian",
+            "position": { "x": 25, "y": 25 },
+            "walker": false
+          }
+        ]
+      },
+      {
+        "id": "neolithique.family.dusk",
+        "name": "Crépuscule néolithique",
+        "members": [
+          {
+            "id": "neolithique.character.nara",
+            "name": "Nara",
+            "role": "head",
+            "position": { "x": 70, "y": 30 },
+            "walker": true
+          },
+          {
+            "id": "neolithique.character.ember",
+            "name": "Ember",
+            "role": "member",
+            "position": { "x": 80, "y": 80 },
+            "walker": true
+          }
+        ]
+      }
+    ],
+    "player_family": "neolithique.family.dawn",
+    "player_role": "member"
   }
 }

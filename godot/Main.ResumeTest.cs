@@ -65,6 +65,7 @@ public partial class Main
             return;
 
         var before = Describe(store, _habitant);
+        var socialBefore = DescribeSocial(store);
         var appearanceBefore = DescribeAppearance(store, _habitant);
         Log($"reprise-test : avant, {before}");
         Log($"reprise-test : apparence avant, {appearanceBefore}");
@@ -149,6 +150,7 @@ public partial class Main
         }
 
         var after = Describe(restoredStore, player.Value);
+        var socialAfter = DescribeSocial(restoredStore);
         var appearanceAfter = DescribeAppearance(restoredStore, player.Value);
         Log($"reprise-test : après, {after}");
         Log($"reprise-test : apparence après, {appearanceAfter}");
@@ -159,6 +161,8 @@ public partial class Main
             problems.Add("les versions de contenu restaurées diffèrent du catalogue");
         if (before != after)
             problems.Add("l'état du personnage diffère");
+        if (socialBefore != socialAfter)
+            problems.Add("les familles ou appartenances diffèrent après restauration");
         if (appearanceBefore != appearanceAfter)
             problems.Add("l'apparence restaurée diffère");
 
@@ -326,6 +330,44 @@ public partial class Main
         return string.Join("; ", features.Value
             .Select(feature => $"{feature.Feature.Value}={feature.Value}")
             .OrderBy(feature => feature, StringComparer.Ordinal));
+    }
+
+    /// <summary>Stable social state compared across a real save/restore.</summary>
+    private static string DescribeSocial(EntityStore store)
+    {
+        var lines = new List<string>();
+        foreach (var id in store.With<Family>())
+        {
+            var family = store.Get<Family>(id);
+            var info = store.GetEntity(id);
+            var familyName = family.IsSuccess ? family.Value.Name : family.Error?.Code;
+            var definition = info.IsSuccess ? info.Value.DefinitionId?.ToString() : info.Error?.Code;
+            lines.Add($"family:{id}:{familyName}:{definition}");
+            var members = Families.Members(store, id);
+            if (members.IsFailure)
+            {
+                lines.Add($"members:{id}:{members.Error?.Code}");
+                continue;
+            }
+            foreach (var member in members.Value)
+            {
+                var membership = Families.Membership(store, member);
+                var memberState = membership.IsSuccess
+                    ? $"{membership.Value.Family}:{membership.Value.Role}"
+                    : membership.Error?.Code;
+                lines.Add($"member:{member}:{memberState}");
+            }
+            var allies = Alliances.Allies(store, id);
+            var conflicts = Conflicts.ConflictPartners(store, id);
+            var allyState = allies.IsSuccess
+                ? string.Join(",", allies.Value.Select(ally => ally.ToString()))
+                : allies.Error?.Code;
+            var conflictState = conflicts.IsSuccess
+                ? string.Join(",", conflicts.Value.Select(conflict => conflict.ToString()))
+                : conflicts.Error?.Code;
+            lines.Add($"relations:{id}:{allyState}:{conflictState}");
+        }
+        return string.Join(";", lines.OrderBy(line => line, StringComparer.Ordinal));
     }
 
     /// <summary>What a player would notice about the character, as one comparable line.</summary>

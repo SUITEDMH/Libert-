@@ -66,7 +66,7 @@ public partial class Main
                 + $" ({climates.Length} trouvés). Relancez avec --new-game.");
         _climate = climates[0];
 
-        DrawRestoredNpcs(store);
+        DrawSocialNpcs(store);
         DrawRestoredStone(store);
         DrawRestoredBushes(store);
 
@@ -89,9 +89,9 @@ public partial class Main
         return legacy.IsSuccess ? legacy.Value : default;
     }
 
-    private void DrawRestoredNpcs(EntityStore store)
+    private void DrawSocialNpcs(EntityStore store)
     {
-        foreach (var id in store.With<Walker>())
+        foreach (var id in store.With<CharacterIdentity>())
         {
             if (id == _habitant)
                 continue;
