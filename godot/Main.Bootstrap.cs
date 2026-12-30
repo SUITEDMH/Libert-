@@ -335,7 +335,9 @@ public partial class Main
         {
             _dynamicRegions = new DynamicRegionStreamer(
                 store, codecs, focusProvider: () => _habitant,
-                radiusCells: _simulationRadius);
+                radiusCells: _simulationRadius,
+                asyncOptions: new DynamicRegionAsyncOptions(
+                    () => SessionCodecs.Build()));
         }
         var scheduler = BuildScheduler(store, codecs, randomness, () => _habitant,
             dynamicRegions: _dynamicRegions);

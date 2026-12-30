@@ -25,7 +25,7 @@ public sealed record DynamicRegionUpdate(
 /// <see cref="EntityStoreSystem"/>: a dynamic capture can therefore be restored
 /// by an ordinary session, and an ordinary capture can be opened by this system.
 /// </summary>
-public sealed class DynamicRegionStreamer
+public sealed partial class DynamicRegionStreamer
     : ISimulationSystem, IDeferredStatefulSimulationSystem
 {
     private readonly ComponentCodecRegistry _codecs;
@@ -75,7 +75,8 @@ public sealed class DynamicRegionStreamer
         ComponentCodecRegistry codecs,
         EntityId? focus = null,
         long radiusCells = long.MaxValue,
-        Func<EntityId?>? focusProvider = null)
+        Func<EntityId?>? focusProvider = null,
+        DynamicRegionAsyncOptions? asyncOptions = null)
     {
         ArgumentNullException.ThrowIfNull(activeStore);
         ArgumentNullException.ThrowIfNull(codecs);
@@ -98,6 +99,10 @@ public sealed class DynamicRegionStreamer
             throw new InvalidOperationException(
                 $"The dynamic archive could not be initialized: "
                 + $"{initialized.Error?.Code} - {initialized.Error?.Message}");
+
+        _preparation = asyncOptions is null
+            ? null
+            : new DynamicRegionPreparationService(asyncOptions);
     }
 
     /// <summary>The active store owned by simulation and its systems.</summary>
@@ -122,7 +127,7 @@ public sealed class DynamicRegionStreamer
         => ValueTask.FromResult(Result.Success());
 
     public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
-        => ValueTask.FromResult(Result.Success());
+        => StopAsyncCore(cancellationToken);
 
     /// <summary>Projects the world at the start of a scheduler tick.</summary>
     public SystemExecutionResult Execute(in SimulationStepContext context)
@@ -152,7 +157,7 @@ public sealed class DynamicRegionStreamer
         return Update(focusId, focusPoint, includeFocusLocation: false);
     }
 
-    private Result<DynamicRegionUpdate> Update(
+    private Result<DynamicRegionUpdate> UpdateSynchronous(
         EntityId? focusId, WorldPosition? focusPoint,
         bool includeFocusLocation = true)
     {
@@ -365,6 +370,7 @@ public sealed class DynamicRegionStreamer
     /// </summary>
     public Result RestoreState(string? state)
     {
+        InvalidatePreparation();
         if (Store.Count != 0 || _archiveStore.Count != 0)
             return Result.Failure(new Error(
                 "entity.restore_invalid_state",
