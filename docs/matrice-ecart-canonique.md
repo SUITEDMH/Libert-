@@ -1,114 +1,104 @@
 # Matrice d’écart — moteur Libert et documentation canonique
 
-Date de la revue : 2026-12-23
-Périmètre : premier socle C# / Godot .NET du dépôt `Libert-`, branche `feature/p0-data-contracts`.
+**Revue :** 2026-12-30
 
-## État Git et validations après l’incrément pierre
+**Base :** `feature/moteur-familles-jouables`, point de départ `8f6f6c5`
 
-- Code de `feature/p0-data-contracts` validé : `1e10a28` ; la matrice est tracée dans un commit de documentation séparé. Branche distante : `7118d46` (aucun push de ces increments).
-- `main` local : `9e05b91`, fusion locale réalisée ; `origin/main` : `acfed62`.
-- `origin/trial-reprise-merge` : `ccf608b`. `main` n’a pas été publié.
-- Incréments de code : `ccf608b` (pas du joueur), `1ce9f9f` (métadonnées de contenu), `a8d2bc5` (versions de contenus dans les sauvegardes), `1e10a28` (interactions de la pierre).
-- Dernière passe complète sur le code `1e10a28` : **1108/1108 tests Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur**, **8/8 hooks verts**, hook activité manuel **5/5 vérifications**.
-- Passe bug hunter pierre/`_carried` depuis HEAD `714f6b2` : **1122/1122 tests Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur**, campagne **8/8**, activité **5/5**, collision **6/6** et reprise portée **1/1**. Ce sont des résultats locaux, pas une validation humaine.
-- Aucun workflow GitHub n’est validé comme vert. Sur demande de l’utilisateur, les workflows sont suspendus ; le déclencheur temporaire a été retiré dans `7118d46`.
-- La validation Windows, le débordement de l’éditeur en 1280×720, l’arbitrage `activity`/`sprite` et l’exclusion `char-001-prototype` restent ouverts.
+**Périmètre :** socle C# / Godot .NET et écarts avec les documents canoniques. Aucun nouveau contenu d’univers n’a été ajouté.
+
+## Validations de cette passe
+
+Les résultats ci-dessous sont des exécutions locales, pas une validation humaine Windows ni un run CI distant.
+
+- `dotnet test Libert.sln` : **1 374/1 374 tests en Debug**, 0 échec.
+- `dotnet test Libert.sln --configuration Release` : **1 374/1 374 tests en Release**, 0 échec.
+- Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
+- Campagne `HookCampaign` : **10/10 hooks verts** : collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise et longue course.
+- Hooks complémentaires : social **10/10**, reprise portée **RÉUSSI (2 vérifications)**, activité **5/5**, reprise avec `--dynamic-world` **RÉUSSI (2 vérifications)**.
+- Les workflows GitHub restent suspendus sur demande de l’utilisateur ; ils n’ont pas été relancés ni branchés sur une PR.
 
 ## Sources consultées
 
-- Drive : `03_Architecture_du_moteur_commun.pdf`, v1.0, 22 décembre 2026, notamment pages 2 à 5.
-- Drive : `02_Matrice_exigences_et_systemes.pdf`, v1.0, 22 décembre 2026, pages 2 à 5 ; lecture intégrale.
-- Drive : `05_Specifications_techniques.pdf`, v1.0, 22 décembre 2026, notamment pages 2 à 5.
-- Drive : `Cahier_conception_moteur_commun_v2_0.pdf`, v2.0, pages 2 à 5 et 21 à 22 ; lecture partielle.
-- Drive : `Bible_document_maitre_v1.1_cadre_et_registre.md`, registre des décisions ; lecture partielle.
+- Drive `02_Matrice_exigences_et_systemes.pdf`, v1.0 : responsabilités `SYS-*`, contrat `SYS-ACT3D` et zones de traçabilité à compléter.
+- Drive `05_Specifications_techniques.pdf`, v1.0 : contrats/événements, résultats d’action explicites, sauvegardes, streaming et tests. Son exemple d’activité est indicatif, pas une API finale.
+- Drive `Bible du jeu document maitre v1.3.pdf` : décisions et limites de contenu ; elles ne sont pas transformées en fonctionnalité implicite.
+- Documents locaux `docs/architecture/ARCH-001` à `ARCH-009`, `docs/decisions/` et code `src/`, `godot/`, `tests/`.
 
-Les deux derniers documents n’ont pas été lus intégralement : leurs passages tronqués ne sont pas traités comme du contenu lu.
-- Code : projets `src/Libert.*`, hôte `godot/`, documentation `docs/etat-du-moteur.md` et `docs/verification-windows.md`.
-
-Les documents du Drive sont des références à examiner, pas une preuve que chaque règle a déjà été implémentée. Les décisions récentes explicitement validées par le concepteur priment en cas de contradiction. Le niveau 3D retenu dans la documentation est **A**, et non AA.
+Un document de référence décrit une exigence, pas une preuve d’implémentation. Les statuts `Proposée`, `À confirmer` et `Ouverte` restent ouverts tant que le porteur n’a pas arbitré.
 
 ## Lecture des statuts
 
-- **Socle présent** : le module ou le mécanisme existe et ses tests passent, sans que cela prouve toute la conformité canonique.
-- **Partiel** : une première implémentation existe, mais un ou plusieurs critères d’acceptation canoniques restent à couvrir.
-- **Non repéré** : aucun module dédié n’a été identifié dans `src` lors de cette passe ; ce n’est pas une preuve mathématique d’absence dans tout le dépôt.
-- **À valider** : le point dépend d’un prototype, d’une mesure ou d’une validation humaine.
+- **Socle présent** : le mécanisme existe et ses tests passent, sans prétendre à toute la conformité canonique.
+- **Partiel** : une implémentation existe, mais un ou plusieurs critères d’acceptation restent à couvrir.
+- **Non repéré comme système dédié** : aucun module dédié n’a été identifié lors de cette revue ; ce n’est pas une preuve d’absence dans tout le dépôt.
+- **À arbitrer** : le choix dépend d’une décision de conception, d’une mesure ou d’une validation humaine.
 
 ## Matrice des systèmes canoniques
 
-| Système | Priorité canonique | État dans le code actuel | Écart principal à combler | Preuve attendue avant de le déclarer terminé |
+| Système | Priorité canonique | État mesuré dans le code | Écart réel restant | Preuve ou arbitrage attendu |
 |---|---|---|---|---|
-| `SYS-CORE` | P0 | **Socle présent** : identifiants, résultats, événements, temps, store et tests. | Documenter les contrats publics et les dépendances dans des ADR. | Tests sans univers chargé et revue des interfaces. |
-| `SYS-DATA` | P0 | **Partiel** : catalogue, éditeur, JSON, validation, métadonnées optionnelles (`1ce9f9f`) et versions de définitions dans les sauvegardes (`a8d2bc5`) existent. | Localisation, import-export et liens de traçabilité avec les sources restent à compléter. | Pack valide accepté, pack invalide refusé, références, provenance et versions traçables. |
-| `SYS-WORLD` | P1 | **Partiel** : zones, terrains, collisions, climat, déplacement et interactions de la pierre (`StoneInteractions`, `1e10a28`) existent. | Carte générale, régions, topologie et streaming spatial ne sont pas couverts. | Parcours 2D entre zones et test de cohérence de la carte. |
-| `SYS-CLOCK` | P0 | **Socle présent** : `SimulationClock`, boucle, ordonnanceur, pause et vitesse. | Veille de plusieurs mondes et scénarios de longue durée restent à démontrer. | Horloge contrôlée, graine fixe, session active puis monde en veille. |
-| `SYS-CHAR` | P1 | **Partiel** : identité, apparence, besoins, sprites et salle 3D existent. | Avatar modulaire, rigs, morphologie et parité complète 2D/3D restent à couvrir. | Même identité et même état avant/après transition, avec capture de contrôle. |
-| `SYS-LINEAGE` | P2 | **Partiel** : parenté, familles, naissances et historique existent. | Génétique, grossesse, succession et testament ne sont pas couverts. | Transmission sur plusieurs générations et cas sans héritier. |
-| `SYS-HEALTH` | P2 | **Partiel** : santé, besoins, vitalité et vieillissement existent. | Maladies, handicaps, grossesse et conséquences visuelles restent à couvrir. | Santé persistante et conséquences mesurables après rechargement. |
-| `SYS-PERSONALITY` | P2 | **Partiel** : composants de personnalité existent. | Mémoire, préférences et effet sur les décisions ne sont pas prouvés. | Un événement devient un souvenir et modifie un comportement attendu. |
-| `SYS-REL` | P2 | **Partiel** : relations et liens sociaux existent avec leurs codecs. | Historique, confiance, réputation et conséquences restent à compléter. | Relation persistante et historique après sauvegarde/rechargement. |
-| `SYS-NPC` | P2 | **Partiel** : besoins, errance, walkers et rayon de simulation existent. | Objectifs, habitudes et simulation détaillée/intermédiaire/agrégée ne sont pas couverts. | Même résultat logique entre niveaux de simulation, avec invariants. |
-| `SYS-POP` | P2 | **Non repéré comme système dédié** ; naissances et vieillissement basiques existent. | Migrations, mariages, épidémies et agrégation démographique restent à construire. | Bilan démographique reproductible pour une région active. |
-| `SYS-SOCIETY` | P3 | **Non repéré comme système dédié** ; familles et relations seulement. | Institutions, droit, titres et politique restent à construire ou à reporter explicitement. | Une décision politique a un effet persistant. |
-| `SYS-ECON` | P2 | **Partiel** : stocks, échanges, gisements et repousse existent. | Demande, prix, monnaie, propriété, faillite et héritage restent à couvrir. | Le prix varie selon production, demande, saison ou événement. |
-| `SYS-JOBS` | P2 | **Partiel** : occupation, métiers, compétences et contenus de métiers existent. | Carrières, formation, activités automatiques et résultats restent à compléter. | Un métier est ajoutable par données sans écrire de C#. |
-| `SYS-ACT3D` | P1 | **Partiel** : salle 3D, transition, store partagé et gestes de la pierre encapsulés (`1e10a28`) existent. | Contrats génériques `ActivityDefinition`, `ActivityContext`, `ActivityResult` absents ; activité encore codée en dur ; hook activité manuel non inclus dans la campagne des 8 hooks. | Entrer, agir, quitter, puis retrouver un état 2D cohérent avec test automatisé. |
-| `SYS-COMBAT` | P3 | **Non repéré comme module dédié.** | Combat direct, automatique, guerre et mobilisation restent à construire ou à reporter. | Résolution directe et automatique avec les mêmes règles. |
+| `SYS-CORE` | P0 | **Socle présent** : identifiants, résultats, événements, temps, store et tests. | Contrats publics et dépendances à consolider dans les ADR. | Tests sans univers chargé et revue des interfaces. |
+| `SYS-DATA` | P0 | **Partiel** : catalogue JSON versionné, validation, éditeur, métadonnées et versions de définitions dans les captures. La catégorie `Activity` existe comme catégorie de contenu. | Localisation, import/export, traçabilité et sémantique d’exécution des activités ne sont pas implémentés. | Pack valide accepté, pack invalide refusé, références/provenance/version traçables. |
+| `SYS-WORLD` | P1 | **Partiel avancé** : zones, terrains, collisions, échelles, régions, restauration partielle et streaming dynamique en mode `--dynamic-world`. | Carte générale/topologie complète et budgets de streaming restent à traiter ; l’activation par défaut est écartée. | Parcours entre zones, cohérence de la carte et mesure de transition. |
+| `SYS-CLOCK` | P0 | **Socle présent** : horloge, boucle, ordonnanceur, pause, vitesse et captures. | Plusieurs mondes en veille et longues durées ne sont pas démontrés ; la longue course actuelle porte sur une session. | Horloge contrôlée, graine fixe, session active puis monde en veille. |
+| `SYS-CHAR` | P1 | **Partiel** : identité, apparence, besoins, sprites, salle 3D et marqueur persistant `PlayerCharacter`. | Avatar modulaire, rigs, morphologie et parité complète 2D/3D restent à couvrir. | Même identité et même état avant/après transition, avec capture de contrôle. |
+| `SYS-LINEAGE` | P2 | **Partiel** : parenté, familles, naissances, historique et premiers mécanismes de succession. | Génétique, grossesse, testament et succession complète ne sont pas couverts. | Transmission sur plusieurs générations et cas sans héritier. |
+| `SYS-HEALTH` | P2 | **Partiel** : santé, besoins, vitalité, vieillissement et couplage besoins-santé. | Maladies, handicaps, grossesse et conséquences visuelles restent à couvrir. | Santé persistante et conséquences mesurables après rechargement. |
+| `SYS-PERSONALITY` | P2 | **Partiel** : traits de personnalité et historique sélectionné avec codecs. | Mémoire, préférences et effet sur les décisions ne sont pas prouvés. | Un événement devient un souvenir et modifie un comportement attendu. |
+| `SYS-REL` | P2 | **Partiel** : relations, appartenances, alliances et conflits avec codecs et restauration. | Historique relationnel, confiance, réputation et conséquences restent à compléter. | Relation persistante et historique après sauvegarde/rechargement. |
+| `SYS-NPC` | P2 | **Partiel** : besoins, errance, walkers, rayon d’intérêt et gel des entités hors projection. | Objectifs, habitudes et simulation détaillée/intermédiaire/agrégée ne sont pas couverts. | Même résultat logique entre niveaux de simulation, avec invariants. |
+| `SYS-POP` | P2 | **Non repéré comme système dédié** ; naissances et vieillissement basiques existent. | Migrations, mariages, épidémies et agrégation démographique restent à construire ou reporter. | Bilan démographique reproductible pour une région active. |
+| `SYS-SOCIETY` | P3 | **Partiel** : familles, alliances et conflits existent ; ce n’est pas seulement une absence de module. | Institutions, droit, titres et politique restent à construire ou reporter explicitement. | Une décision politique a un effet persistant. |
+| `SYS-ECON` | P2 | **Partiel** : stocks, échanges, gisements et repousse. | Demande, prix, monnaie, propriété, faillite et héritage restent à couvrir. | Le prix varie selon production, demande, saison ou événement. |
+| `SYS-JOBS` | P2 | **Partiel** : occupation, métiers, compétences et contenus de métiers. | Carrières, formation, activités automatiques et résultats restent à compléter. | Un métier est ajoutable par données sans écrire de C#. |
+| `SYS-ACT3D` | P1 | **Partiel** : salle 3D, transition, store partagé, gestes de la pierre et hook activité **5/5**, campagne **10/10** ; contrats Core minimaux et ADR-0009 `Proposé` présents. | Exécuteur générique, effets différés et activité pilotée par les documents restent absents ; les signatures du socle restent à faire valider. | Entrer, agir, quitter, puis retrouver un état 2D cohérent ; faire valider l’ADR avant une activité par données. |
+| `SYS-COMBAT` | P3 | **Non repéré comme module dédié.** | Combat direct, automatique, guerre et mobilisation restent à construire ou reporter. | Résolution directe et automatique avec les mêmes règles. |
 | `SYS-TRANSPORT` | P3 | **Partiel basique** : pas et déplacement existent. | Montures, bateau, aviation, véhicules, services et itinéraires restent à couvrir. | Voyage refusé sans infrastructure requise, avec coût et durée calculés. |
 | `SYS-LEARNING` | P3 | **Partiel basique** : compétences existent. | École, cours, examens et révision restent à construire. | Question adaptative issue d’un contenu validé. |
 | `SYS-MAGIC` | P3 | **Non repéré** ; l’univers préhistorique actuel est réaliste. | Ne pas activer la magie par défaut ; définir plus tard une extension pour univers fantastiques. | Univers réaliste sans magie et pack fantastique optionnel. |
-| `SYS-ART` | P1/P4 | **Partiel** : sprites du personnage, avatar et salle 3D existent. | Pack Drive v1 non inspecté/intégré ; rigs, modularité, éclairage, licences et budgets niveau A à valider. | Inventaire des assets, provenance/licences et captures conformes à la charte A. |
-| `SYS-STREAM` | P4 | **Partiel basique** : rayon de simulation et transitions locales. | Cellules, ressources, préchargement, déchargement, LOD, culling et budgets non couverts. | Benchmark de transition sans chargement bloquant hors budget convenu. |
-| `SYS-SAVE` | P0/P1 | **Partiel avancé** : SQLite versionné, migrations, snapshots `Manual`, `Automatic`, `Decisive`, reprise et versions de définitions dans les captures (`a8d2bc5`). La reprise legacy sans `contentVersions` est explicitement couverte pour le système stateless `ai.health`. | Slots/historique/checkpoint utilisateur, versions de packs au sens pack et scénarios Windows restent à arbitrer ou compléter. | Sauvegarde/rechargement sans perte et checkpoint distinct non destructif. |
-| `SYS-TOOLS` | P0/P3 | **Partiel** : bibliothèque, CLI et panneau d’édition de contenu existent. | Import/export, documentation et certains contrats de création restent à compléter. | Ajout d’un métier ou événement sans écrire de C#. |
-| `SYS-QUALITY` | P0 | **Socle présent** : 1108 tests locaux Debug/Release, builds Godot Debug/Release 0/0 et 8 hooks verts sur `1e10a28` ; hook activité manuel 5/5. | Aucun workflow GitHub distant validé et workflows suspendus sur demande ; benchmarks et licences à compléter. | CI validée uniquement avec une nouvelle autorisation de l’utilisateur, puis benchmarks reproductibles. |
-| `SYS-OPS` | P4 | **Partiel** : checklist Windows et validations Linux existent. | Validation Windows, packaging, Android et crash reports ne sont pas faits. | Build Windows reproductible et essai sur configuration réelle. |
+| `SYS-ART` | P1/P4 | **Partiel** : sprites du personnage, avatar et salle 3D existent. | Pack Drive, rigs, modularité, éclairage, licences et budgets niveau A restent à valider. | Inventaire des assets, provenance/licences et captures conformes à la charte A. |
+| `SYS-STREAM` | P4 | **Partiel** : `DynamicRegionStreamer`, planner, archive complète et tests existent ; le chargement/déchargement est actif manuellement avec `--dynamic-world`. | L’activation par défaut est écartée. États asynchrones des ressources, LOD/culling et budgets ne sont pas couverts ; la politique de simulation des zones éloignées reste à arbitrer. | Benchmark de transition sans chargement bloquant hors budget convenu. |
+| `SYS-SAVE` | P0/P1 | **Partiel avancé** : SQLite v4, slots, `Checkpoint`, migration `default`, rétention isolée, versions de contenus, reprise par slot et identité du joueur persistante. | Sélection UI, historique nommé, workflow Godot du checkpoint et scénarios Windows restent ouverts. Les APIs legacy restent sur `default`. | Sauvegarde/rechargement sans perte et checkpoint distinct non destructif, puis validation du workflow joueur. |
+| `SYS-TOOLS` | P0/P3 | **Partiel** : bibliothèque, CLI et panneau d’édition de contenu existent. | Import/export, documentation et traçabilité individuelle des activités/métiers restent à compléter. | Ajout d’un métier ou événement sans écrire de C#. |
+| `SYS-QUALITY` | P0 | **Socle présent** : 1 374 tests Debug/Release, builds Godot 0/0 et campagne 10/10 sur cette passe. | Aucun workflow distant validé ; workflows suspendus. Benchmarks, licences et validation Windows restent à compléter. | CI validée seulement avec nouvelle autorisation, puis benchmarks reproductibles. |
+| `SYS-OPS` | P4 | **Partiel** : checklist Windows et validations Linux existent. | Validation Windows, packaging et crash reports ne sont pas faits. | Build Windows reproductible et essai sur configuration réelle. |
 
 ## Constats transverses importants
 
-1. **Frontière Godot / logique** : le pas du joueur (`PlayerSteps`, `ccf608b`) et les gestes de la pierre (`StoneInteractions`, `1e10a28`) sont encapsulés. D’autres writes de création, de réconciliation et de hooks restent directs dans l’hôte. La documentation canonique demande que les scènes appellent des cas d’utilisation plutôt que de modifier arbitrairement les données ; ce reste un chantier progressif.
-2. **Prototype vertical** : la carte 2D, le personnage, la salle 3D et la sauvegarde/reprise existent. Le hook activité manuel vérifie 5 cas, dont le refus hors portée, mais les contrats génériques d’activité et une activité pilotée par les documents ne sont pas encore démontrés. Le porteur de la pierre est persisté par `world.carried_by`; une capture legacy sans ce composant reste lue comme une pierre au sol.
-3. **Sauvegarde** : le socle SQLite est plus avancé que la simple liste des dettes : il connaît les snapshots manuels, automatiques et décisifs. Il faut vérifier les cas d’utilisation et les scenarios Windows avant de conclure que tout est couvert.
-4. **CI** : les tests locaux sont verts, mais aucun run distant n’est confirmé vert. Les workflows restent suspendus sur demande de l’utilisateur ; ne pas les relancer ni les brancher sur les PR sans nouvelle autorisation explicite.
-5. **Assets Drive** : le pack `Liberte_Totale_Sprites_Godot_v1.zip` de 25,4 Mo et les paquets d’animaux existent sur le Drive, mais aucun n’a été inspecté ou intégré dans cette passe.
+1. **Frontière Godot / logique** : les pas, interactions de pierre, familles et identité du joueur passent par des cas d’utilisation testés. Des écritures de création, de réconciliation et de hooks restent directes dans l’hôte ; leur encapsulation progressive reste un chantier.
+2. **Prototype vertical** : la carte 2D, le personnage, la salle 3D, les gestes de la pierre et la sauvegarde/reprise existent. Le hook activité est automatisé dans la campagne. Les contrats génériques `ActivityDefinition`, `ActivityContext` et `ActivityResult` existent séparément dans Core et ne valent pas exécuteur runtime.
+3. **Identité du joueur** : les nouvelles sauvegardes portent `character.player` sur l’entité. La reprise utilise cet identifiant stable, même si un PNJ porte le même nom. Une sauvegarde legacy sans marqueur n’est acceptée que si le nom legacy est unique ; elle est migrée au prochain enregistrement. Un nom absent ou ambigu est refusé.
+4. **Streaming** : le code dynamique présent dans `DynamicRegionStreamer` et ses tests n’est plus une dette d’absence. Il est opt-in dans Godot (`--dynamic-world`), avec activation manuelle documentée dans ARCH-009 ; l’activation par défaut est écartée et les niveaux de simulation restent à décider.
+5. **Sauvegarde** : le socle SQLite v4 porte les slots et le checkpoint avec migration et tests de non-destruction. Ces APIs ne remplacent pas la validation du workflow UI/historique par le porteur.
+6. **CI et plateformes** : les tests locaux sont verts, mais aucun run distant n’est confirmé vert. Les workflows restent suspendus ; la validation Windows reste manuelle.
 
-## Increments déjà réalisés
+## Increments de cette revue
 
-| Commit | Lot | Validation locale exacte |
+| Lot | Résultat | Validation locale |
 |---|---|---|
-| `ccf608b` | Encapsulation du pas du joueur et adaptation Godot. | 1076/1076 tests Debug/Release, builds Godot Debug/Release 0 avertissement/0 erreur, campagne 8/8, collision 6/6. |
-| `9e05b91` | Fusion locale de `trial-reprise-merge` dans `main`. | `origin/main` inchangé ; publication interdite sans nouvelle confirmation explicite. |
-| `1ce9f9f` | Métadonnées optionnelles de contenu et préservation dans l’éditeur. | 1089/1089 tests Debug/Release, builds Godot Debug/Release 0/0, campagne 8/8. |
-| `a8d2bc5` | Versions de définitions dans les captures, l’écriture et la reprise. | 1098/1098 tests Debug/Release après exécutions `--no-build` avec exit 0, builds Godot Debug/Release 0/0, campagne 8/8 dont reprise. |
-| `7118d46` | Retrait du déclencheur CI temporaire et du fallback. | Aucun nouveau run lancé ; aucun workflow distant validé. |
-| `1e10a28` | Encapsulation du ramassage, du dépôt et du suivi de la pierre dans `Libert.World`, adaptation Godot et hook de refus hors portée. | 10 tests ciblés puis 1108/1108 tests Debug/Release, builds Godot Debug/Release 0/0, campagne 8/8, hook activité manuel 5/5. |
+| Identité du joueur persistante | Ajout de `PlayerCharacter`, codec `character.player`, création transactionnelle, résolution par identifiant et fallback legacy strict. | Tests ciblés Characters **5/5**, Composition **6/6** (dont les trois scénarios SQLite), suite complète **1 374/1 374** Debug et Release. |
+| Campagne d’activité | Ajout du hook `--activity-test` à `HookCampaign`. | Tests HookCampaign **8/8**, campagne **10/10**. |
+| Contrats d’activité | Ajout des types Core minimaux et de l’ADR-0009 `Proposé`, sans contenu ni exécuteur. | Tests `ActivityContractTests` **5/5**. |
+| Slots et checkpoint | Schéma SQLite v4, migration `default`, rétention par slot, reprise isolée et checkpoint hors rétention. | Tests persistence ciblés **45/45**, tests Composition ciblés **38/38**. |
+| Fondations de capture | Champs d’enveloppe JSON inconnus refusés à la racine, sur l’entité et sur le composant, sans écriture partielle ; classes de stockage SQLite vérifiées sur huit cas altérés. | `EntityStoreSystemTests` **23/23**, robustesse ciblée **30/30**, persistence **85/85**, suite complète **1 374/1 374** Debug et Release. |
 
-## Lots suivants — choix à confirmer
+Les modifications de cette passe sont locales ; aucun push ou workflow GitHub n’a été effectué pendant la revue.
 
-### Option A — cas d’utilisation Godot/store (réalisé dans `1e10a28`)
+## Arbitrages requis avant les prochains lots
 
-Le ramassage, le dépôt et le suivi ont été encapsulés avec les tests des positions acceptées et refusées. L’état porté est maintenant persisté par le composant `world.carried_by`, avec restauration du porteur et lecture legacy comme pierre au sol.
+Ces points ne sont pas des décisions validées par supposition :
 
-### Option B — contrats d’activité avant le code Godot
-
-Définir les ADR et contrats génériques `ActivityDefinition`, `ActivityContext` et `ActivityResult`, sans modifier le prototype. À faire avant une activité réellement pilotée par les documents.
-
-### Option C — cas limites de sauvegarde P0
-
-La reprise legacy sans `contentVersions` est désormais explicitement couverte pour `ai.health`, avec refus strict pour les autres absences et les captures modernes. Restent les slots/checkpoint et les scénarios Windows. La lisibilité legacy ne doit pas être assimilée à une compatibilité complète.
-
-### Option D — documentation seule
-
-Écrire les ADR de frontière Godot/store, d’activité et de formats de sauvegarde, sans changer le comportement. Utile si l’utilisateur veut verrouiller les décisions avant le prochain code.
-
-Pour tous les lots de code : tests ciblés, solution Debug et Release, builds Godot Debug et Release, campagne de hooks. Les workflows GitHub, les nouveaux sprites Drive, l’amélioration de la position des textes, les personnages et les autres contenus restent hors de cet increment, comme demandé.
+- **Activités** : faire valider les signatures de l’ADR-0009 et ses limites, puis seulement brancher une activité pilotée par les documents.
+- **Sauvegardes** : la v4, la migration `default` et le checkpoint sont implémentés ; faire valider l’UI, l’historique et le workflow Godot. `ARCH-004` reste `Proposé`.
+- **Streaming** : conserver `--dynamic-world` en opt-in et ne pas l’activer par défaut ; les budgets asynchrones/LOD et la politique de simulation lointaine restent des mesures ou arbitrages distincts.
+- **Plateformes/CI** : validation Windows humaine et nouvelle autorisation avant tout workflow distant.
 
 ## Vérification obligatoire après chaque increment
 
 1. Relire le diff et vérifier qu’aucun changement hors périmètre n’a été introduit.
 2. Exécuter les tests ciblés du système modifié.
-3. Exécuter `dotnet test Libert.sln` en Debug et Release avec la configuration série utilisée dans le workspace.
+3. Exécuter `dotnet test Libert.sln` en Debug et Release.
 4. Compiler Godot en Debug et Release sans avertissement ni erreur.
-5. Rejouer la campagne de hooks et tout hook nouvellement ajouté.
+5. Rejouer la campagne de hooks et les hooks nouvellement ajoutés.
 6. Faire une validation Windows lorsqu’un rendu, une transition ou une sauvegarde est concerné.
-7. Ne pas pousser vers `main` ni fusionner autonomement : validation humaine obligatoire.
+7. Ne pas pousser vers `main`, fusionner autonomement ou relancer les workflows sans validation/autorisation explicite.

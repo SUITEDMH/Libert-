@@ -367,7 +367,7 @@ public partial class Main
     {
         var store = RequireStore();
         var created = CharacterFactory.Create(
-            store, PlayerName, new SimulationInstant(0));
+            store, PlayerName, new SimulationInstant(0), isPlayer: true);
         if (!created.IsSuccess)
             throw new InvalidOperationException(
                 $"Création du personnage impossible : {created.Error?.Code} - {created.Error?.Message}");

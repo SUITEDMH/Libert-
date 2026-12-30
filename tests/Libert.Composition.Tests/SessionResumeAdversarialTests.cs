@@ -63,11 +63,12 @@ public sealed class SessionResumeAdversarialTests
             new SimulationDuration(1_000_000), SimulationSpeed.Normal,
             SimulationDuration.Zero, 0m);
 
-    private static SessionSnapshot Snapshot(SessionCapture capture, string? payload = null)
+    private static SessionSnapshot Snapshot(
+        SessionCapture capture, string? payload = null, SaveSlotId? slotId = null)
         => new(SnapshotId.New(), capture.SessionId, SnapshotKind.Automatic,
             SessionSnapshot.CurrentFormatVersion, capture.Instant,
             DateTimeOffset.UtcNow, payload ?? SessionCapturePayload.ToJson(capture),
-            "test", null, SessionSnapshot.IntegrityStatusComplete);
+            "test", null, SessionSnapshot.IntegrityStatusComplete, slotId);
 
     // ---------------- les refus ----------------
 
@@ -82,6 +83,32 @@ public sealed class SessionResumeAdversarialTests
         Assert.Equal(ResumeOutcome.Fresh, decision.Outcome);
         Assert.Null(decision.Capture);
         Assert.Null(decision.Reason);
+    }
+
+    [Fact]
+    public async Task Resume_IsIsolatedBySlotAndDoesNotInventAnEmptySlot()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var session = SessionId.New();
+        var slot = SaveSlotId.Parse("slot-b");
+        var defaultCapture = Capture(session, instantTicks: 100);
+        var slotCapture = Capture(session, instantTicks: 200);
+        Assert.True((await store.SaveAsync(Snapshot(defaultCapture))).IsSuccess);
+        Assert.True((await store.SaveAsync(Snapshot(slotCapture, slotId: slot))).IsSuccess);
+
+        var legacyDecision = await SessionResume.DecideAsync(store);
+        var slotDecision = await SessionResume.DecideAsync(store, slot);
+        var emptyDecision = await SessionResume.DecideAsync(store, SaveSlotId.Parse("empty"));
+
+        Assert.Equal(ResumeOutcome.Resumable, legacyDecision.Outcome);
+        Assert.Equal(defaultCapture.Instant, legacyDecision.Capture?.Instant);
+        Assert.Equal(SaveSlotId.Default, legacyDecision.Source?.SlotId);
+        Assert.Equal(ResumeOutcome.Resumable, slotDecision.Outcome);
+        Assert.Equal(slotCapture.Instant, slotDecision.Capture?.Instant);
+        Assert.Equal(slot, slotDecision.Source?.SlotId);
+        Assert.Equal(ResumeOutcome.Fresh, emptyDecision.Outcome);
+        Assert.Null(emptyDecision.Source);
     }
 
     /// <summary>

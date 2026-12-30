@@ -216,8 +216,13 @@ public sealed class EntityStoreSystem
                 "The captured state is not valid JSON.");
         }
 
-        if (root is not JsonObject rootObject
-            || rootObject["entities"] is not JsonArray entitiesArray)
+        if (root is not JsonObject rootObject)
+            return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                "The captured state must hold an entities array.");
+        if (!HasOnlyFields(rootObject, "entities"))
+            return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                "The captured state contains an unknown field.");
+        if (rootObject["entities"] is not JsonArray entitiesArray)
             return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                 "The captured state must hold an entities array.");
 
@@ -228,6 +233,9 @@ public sealed class EntityStoreSystem
             if (entityNode is not JsonObject entityObject)
                 return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                     "Every captured entity must be an object.");
+            if (!HasOnlyFields(entityObject, "id", "definitionId", "definitionVersion", "components"))
+                return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                    $"Entity '{entityObject["id"]}' contains an unknown field.");
 
             if (entityObject["id"] is not JsonValue idValue
                 || !idValue.TryGetValue<string>(out var idText)
@@ -284,8 +292,13 @@ public sealed class EntityStoreSystem
             var seenKeys = new HashSet<ContentId>();
             foreach (var componentNode in componentArray)
             {
-                if (componentNode is not JsonObject componentObject
-                    || componentObject["key"] is not JsonValue keyValue
+                if (componentNode is not JsonObject componentObject)
+                    return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                        $"Entity '{id}' holds a component that is not an object.");
+                if (!HasOnlyFields(componentObject, "key", "value"))
+                    return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                        $"Component of entity '{id}' contains an unknown field.");
+                if (componentObject["key"] is not JsonValue keyValue
                     || !keyValue.TryGetValue<string>(out var keyText)
                     || !ContentId.TryParse(keyText, out var key))
                     return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
@@ -313,6 +326,9 @@ public sealed class EntityStoreSystem
         return Result<CapturedEntityStoreState>.Success(
             new CapturedEntityStoreState(parsed));
     }
+
+    private static bool HasOnlyFields(JsonObject value, params string[] allowed)
+        => value.All(property => allowed.Contains(property.Key, StringComparer.Ordinal));
 
     /// <summary>
     /// Rebuilds the store from a complete capture. The store must be empty;

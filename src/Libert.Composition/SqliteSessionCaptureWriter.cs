@@ -23,17 +23,20 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
     private readonly string _gameVersion;
     private readonly string? _universeContext;
     private readonly ImmutableDictionary<ContentId, int>? _contentVersions;
+    private readonly SaveSlotId _saveSlotId;
 
     /// <param name="gameVersion">Version of the game writing the saves, non-empty
     /// (ARCH-001 §12). Defaults to "unknown" for prototypes: a production host
     /// passes its own version.</param>
-    /// <param name="universeContext">Universe and era of the saves, null until those systems exist.</param>
+    /// <param name="universeContext">Universe and era of the saves, or null for an unlabelled snapshot.</param>
+    /// <param name="saveSlotId">Player slot receiving the snapshots; defaults to the legacy default slot.</param>
     public SqliteSessionCaptureWriter(
         SqliteSessionSnapshotStore store,
         Func<DateTimeOffset>? utcNow = null,
         string gameVersion = "unknown",
         string? universeContext = null,
-        IReadOnlyDictionary<ContentId, int>? contentVersions = null)
+        IReadOnlyDictionary<ContentId, int>? contentVersions = null,
+        SaveSlotId? saveSlotId = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         ArgumentException.ThrowIfNullOrWhiteSpace(gameVersion);
@@ -45,6 +48,9 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
         _contentVersions = contentVersions is null
             ? null
             : contentVersions.ToImmutableDictionary(pair => pair.Key, pair => pair.Value);
+        _saveSlotId = saveSlotId ?? SaveSlotId.Default;
+        if (_saveSlotId.IsEmpty)
+            throw new ArgumentException("A non-empty save slot ID is required.", nameof(saveSlotId));
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -134,7 +140,8 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             SessionCapturePayload.ToJson(captureToWrite),
             _gameVersion,
             _universeContext,
-            SessionSnapshot.IntegrityStatusComplete);
+            SessionSnapshot.IntegrityStatusComplete,
+            _saveSlotId);
         return _store.SaveAsync(snapshot, cancellationToken);
     }
 

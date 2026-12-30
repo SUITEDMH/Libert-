@@ -18,7 +18,7 @@ namespace Libert.Persistence.Sqlite;
 /// </summary>
 public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
 {
-    public const int CurrentDatabaseVersion = 3;
+    public const int CurrentDatabaseVersion = 4;
     public const int DefaultAutomaticSnapshotsToKeep = 5;
 
     private const int LockTimeoutSeconds = 5;
@@ -65,6 +65,12 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         ALTER TABLE SessionSnapshots ADD COLUMN GameVersion TEXT NOT NULL DEFAULT 'unknown';
         ALTER TABLE SessionSnapshots ADD COLUMN UniverseContext TEXT;
         ALTER TABLE SessionSnapshots ADD COLUMN IntegrityStatus TEXT NOT NULL DEFAULT 'legacy';
+        """,
+
+        // Version 4 adds the player slot. Existing rows belong to the default
+        // slot, so opening an older database never changes its resume target.
+        """
+        ALTER TABLE SessionSnapshots ADD COLUMN SlotId TEXT NOT NULL DEFAULT 'default';
         """
     ];
 
@@ -81,8 +87,8 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
 
     /// <param name="databasePath">Database file, created if it does not exist.</param>
     /// <param name="automaticSnapshotsToKeep">
-    /// Number of automatic saves kept for each session. Saving a new one deletes the
-    /// oldest ones beyond it. Manual and decisive saves are not concerned.
+    /// Number of automatic saves kept for each session and slot. Saving a new one deletes the
+    /// oldest ones beyond it in that slot. Manual, decisive and checkpoint saves are not concerned.
     /// </param>
     public SqliteSessionSnapshotStore(
         string databasePath,
@@ -135,33 +141,59 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
             () => snapshotId.IsEmpty
                 ? Result<SessionSnapshot?>.Failure(Failure("persistence.invalid_snapshot_id",
                     "A non-empty snapshot ID is required."))
-                : Load("SnapshotId = $id", snapshotId.Value),
+                : Load("SnapshotId = $id", ("$id", ToText(snapshotId.Value))),
             Result<SessionSnapshot?>.Failure,
             "persistence.snapshot_load_failed", cancellationToken);
 
     /// <summary>
-    /// Reads the last save of a session, whatever its kind. Succeeds with null when
-    /// the session has none.
+    /// Reads the last save of a session in the legacy default slot, whatever its kind.
+    /// Succeeds with null when the session has none in that slot.
     /// </summary>
     public ValueTask<Result<SessionSnapshot?>> LoadLatestAsync(
         SessionId sessionId,
         CancellationToken cancellationToken = default)
+        => LoadLatestAsync(sessionId, SaveSlotId.Default, cancellationToken);
+
+    /// <summary>Reads the last save of a session in one explicit slot.</summary>
+    public ValueTask<Result<SessionSnapshot?>> LoadLatestAsync(
+        SessionId sessionId,
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
         => RunAsync(
-            () => sessionId.IsEmpty
-                ? Result<SessionSnapshot?>.Failure(Failure("persistence.invalid_session_id",
-                    "A non-empty session ID is required."))
-                : Load("SessionId = $id", sessionId.Value),
+            () => sessionId.IsEmpty || slotId.IsEmpty
+                ? Result<SessionSnapshot?>.Failure(Failure(
+                    sessionId.IsEmpty ? "persistence.invalid_session_id" : "persistence.invalid_slot_id",
+                    sessionId.IsEmpty
+                        ? "A non-empty session ID is required."
+                        : "A non-empty save slot ID is required."))
+                : Load("SessionId = $sessionId AND SlotId = $slotId",
+                    ("$sessionId", ToText(sessionId.Value)),
+                    ("$slotId", slotId.Value)),
             Result<SessionSnapshot?>.Failure,
             "persistence.snapshot_load_failed", cancellationToken);
 
     /// <summary>
-    /// Describes the saves of one session, or of all of them, from the latest to the oldest.
+    /// Describes the saves of one session in the legacy default slot, or of all
+    /// sessions in that slot, from the latest to the oldest.
     /// </summary>
     public ValueTask<Result<IReadOnlyList<SnapshotInfo>>> ListAsync(
         SessionId? sessionId = null,
         CancellationToken cancellationToken = default)
-        => RunAsync(() => List(sessionId), Result<IReadOnlyList<SnapshotInfo>>.Failure,
+        => ListAsync(sessionId, SaveSlotId.Default, cancellationToken);
+
+    /// <summary>Describes the saves of one session, or of all sessions, in one slot.</summary>
+    public ValueTask<Result<IReadOnlyList<SnapshotInfo>>> ListAsync(
+        SessionId? sessionId,
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
+        => RunAsync(() => List(sessionId, slotId), Result<IReadOnlyList<SnapshotInfo>>.Failure,
             "persistence.snapshot_list_failed", cancellationToken);
+
+    /// <summary>Describes all sessions in one explicit slot.</summary>
+    public ValueTask<Result<IReadOnlyList<SnapshotInfo>>> ListAsync(
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
+        => ListAsync(null, slotId, cancellationToken);
 
     /// <summary>
     /// Waits for the operations already requested. Later ones return a
@@ -257,10 +289,10 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
             """
             INSERT INTO SessionSnapshots
                 (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc,
-                 PayloadJson, GameVersion, UniverseContext, IntegrityStatus)
+                 PayloadJson, GameVersion, UniverseContext, IntegrityStatus, SlotId)
             VALUES
                 ($snapshotId, $sessionId, $kind, $formatVersion, $simulationTicks, $savedAtUtc,
-                 $payloadJson, $gameVersion, $universeContext, $integrityStatus);
+                 $payloadJson, $gameVersion, $universeContext, $integrityStatus, $slotId);
             """,
             ("$snapshotId", ToText(snapshot.Id.Value)),
             ("$sessionId", ToText(snapshot.SessionId.Value)),
@@ -271,19 +303,22 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
             ("$payloadJson", snapshot.PayloadJson),
             ("$gameVersion", snapshot.GameVersion),
             ("$universeContext", snapshot.UniverseContext ?? (object)DBNull.Value),
-            ("$integrityStatus", snapshot.IntegrityStatus));
+            ("$integrityStatus", snapshot.IntegrityStatus),
+            ("$slotId", snapshot.SlotId.Value));
 
         if (snapshot.Kind == SnapshotKind.Automatic)
             Execute(connection,
                 """
                 DELETE FROM SessionSnapshots
-                WHERE SessionId = $sessionId AND Kind = $kind AND Sequence NOT IN (
+                WHERE SessionId = $sessionId AND SlotId = $slotId
+                  AND Kind = $kind AND Sequence NOT IN (
                     SELECT Sequence FROM SessionSnapshots
-                    WHERE SessionId = $sessionId AND Kind = $kind
+                    WHERE SessionId = $sessionId AND SlotId = $slotId AND Kind = $kind
                     ORDER BY Sequence DESC
                     LIMIT $kept);
                 """,
                 ("$sessionId", ToText(snapshot.SessionId.Value)),
+                ("$slotId", snapshot.SlotId.Value),
                 ("$kind", nameof(SnapshotKind.Automatic)),
                 ("$kept", _automaticSnapshotsToKeep));
 
@@ -292,7 +327,9 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         return Result.Success();
     }
 
-    private Result<SessionSnapshot?> Load(string condition, Guid id)
+    private Result<SessionSnapshot?> Load(
+        string condition,
+        params (string Name, object Value)[] parameters)
     {
         if (!_initialized)
             return Result<SessionSnapshot?>.Failure(NotInitialized());
@@ -301,84 +338,131 @@ public sealed class SqliteSessionSnapshotStore : IAsyncDisposable
         using var command = CreateCommand(connection,
             $"""
             SELECT SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc,
-                   PayloadJson, GameVersion, UniverseContext, IntegrityStatus
+                   SlotId, PayloadJson, GameVersion, UniverseContext, IntegrityStatus,
+                   typeof(SnapshotId), typeof(SessionId), typeof(Kind), typeof(FormatVersion),
+                   typeof(SimulationTicks), typeof(SavedAtUtc), typeof(SlotId), typeof(PayloadJson),
+                   typeof(GameVersion), typeof(UniverseContext), typeof(IntegrityStatus)
             FROM SessionSnapshots
             WHERE {condition}
             ORDER BY Sequence DESC
             LIMIT 1;
             """,
-            ("$id", ToText(id)));
+            parameters);
         using var reader = command.ExecuteReader();
         if (!reader.Read())
             return Result<SessionSnapshot?>.Success(null);
+
+        EnsureSqliteStorageClasses(reader, typeOffset: 11);
 
         var info = ReadInfo(reader);
         if (info.FormatVersion != SessionSnapshot.CurrentFormatVersion)
             return Result<SessionSnapshot?>.Failure(UnsupportedFormat(info.FormatVersion));
 
-        var integrityStatus = reader.GetString(9);
+        var integrityStatus = ReadText(reader, 10);
         if (integrityStatus is not (SessionSnapshot.IntegrityStatusComplete
             or SessionSnapshot.IntegrityStatusLegacy))
             return Result<SessionSnapshot?>.Failure(Failure(
                 "persistence.unknown_integrity_status",
                 $"Unknown integrity status '{integrityStatus}'."));
 
-        var payloadJson = reader.GetString(6);
+        var payloadJson = ReadText(reader, 7);
         if (FindPayloadError(payloadJson) is { } payloadError)
             return Result<SessionSnapshot?>.Failure(
                 Failure("persistence.snapshot_load_failed", payloadError));
 
-        var gameVersion = reader.GetString(7);
+        var gameVersion = ReadText(reader, 8);
         if (string.IsNullOrWhiteSpace(gameVersion))
             return Result<SessionSnapshot?>.Failure(Failure(
                 "persistence.invalid_game_version",
                 "The snapshot has no game version."));
 
-        string? universeContext = reader.IsDBNull(8) ? null : reader.GetString(8);
+        string? universeContext = reader.IsDBNull(9) ? null : ReadText(reader, 9);
 
         return Result<SessionSnapshot?>.Success(new SessionSnapshot(
             info.Id, info.SessionId, info.Kind, info.FormatVersion,
             info.SimulationInstant, info.SavedAtUtc, payloadJson,
-            gameVersion, universeContext, integrityStatus));
+            gameVersion, universeContext, integrityStatus, info.SlotId));
     }
 
-    private Result<IReadOnlyList<SnapshotInfo>> List(SessionId? sessionId)
+    private Result<IReadOnlyList<SnapshotInfo>> List(SessionId? sessionId, SaveSlotId slotId)
     {
         if (!_initialized)
             return Result<IReadOnlyList<SnapshotInfo>>.Failure(NotInitialized());
+        if (slotId.IsEmpty)
+            return Result<IReadOnlyList<SnapshotInfo>>.Failure(Failure(
+                "persistence.invalid_slot_id", "A non-empty save slot ID is required."));
 
         using var connection = OpenConnection();
         using var command = CreateCommand(connection,
             """
-            SELECT SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc
+            SELECT SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc, SlotId,
+                   typeof(SnapshotId), typeof(SessionId), typeof(Kind), typeof(FormatVersion),
+                   typeof(SimulationTicks), typeof(SavedAtUtc), typeof(SlotId)
             FROM SessionSnapshots
-            WHERE $sessionId IS NULL OR SessionId = $sessionId
+            WHERE SlotId = $slotId AND ($sessionId IS NULL OR SessionId = $sessionId)
             ORDER BY Sequence DESC;
             """,
+            ("$slotId", slotId.Value),
             ("$sessionId", sessionId is { } id ? ToText(id.Value) : DBNull.Value));
         using var reader = command.ExecuteReader();
 
         var snapshots = new List<SnapshotInfo>();
         while (reader.Read())
+        {
+            EnsureSqliteStorageClasses(reader, typeOffset: 7, hasTextColumns: false);
             snapshots.Add(ReadInfo(reader));
+        }
 
         return Result<IReadOnlyList<SnapshotInfo>>.Success(snapshots.AsReadOnly());
     }
 
     private static SnapshotInfo ReadInfo(SqliteDataReader reader)
     {
-        var kindName = reader.GetString(2);
+        var kindName = ReadText(reader, 2);
         if (!Enum.TryParse<SnapshotKind>(kindName, out var kind) || !Enum.IsDefined(kind))
             throw new FormatException($"Unknown snapshot kind '{kindName}'.");
 
+        var slotName = ReadText(reader, 6);
+        if (!SaveSlotId.TryParse(slotName, out var slotId))
+            throw new FormatException($"Unknown save slot '{slotName}'.");
+
         return new SnapshotInfo(
-            new SnapshotId(Guid.ParseExact(reader.GetString(0), "D")),
-            new SessionId(Guid.ParseExact(reader.GetString(1), "D")),
+            new SnapshotId(Guid.ParseExact(ReadText(reader, 0), "D")),
+            new SessionId(Guid.ParseExact(ReadText(reader, 1), "D")),
             kind,
-            reader.GetInt32(3),
-            new SimulationInstant(reader.GetInt64(4)),
-            DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.None));
+            ReadInt32(reader, 3),
+            new SimulationInstant(ReadInt64(reader, 4)),
+            DateTimeOffset.Parse(ReadText(reader, 5), CultureInfo.InvariantCulture, DateTimeStyles.None),
+            slotId);
     }
+
+    // SQLite affinity can coerce a wrong storage class (for example an integer into
+    // TEXT or a non-numeric string into INTEGER). Ask SQLite itself for typeof(),
+    // so the persisted contract is enforced without relying on provider coercions.
+    private static void EnsureSqliteStorageClasses(
+        SqliteDataReader reader, int typeOffset, bool hasTextColumns = true)
+    {
+        var columnCount = hasTextColumns ? 11 : 7;
+        for (var column = 0; column < columnCount; column++)
+        {
+            var expected = column is 3 or 4
+                ? "integer"
+                : hasTextColumns && column == 9 && reader.IsDBNull(9) ? "null" : "text";
+            var actual = reader.GetString(typeOffset + column);
+            if (!string.Equals(actual, expected, StringComparison.Ordinal))
+                throw new FormatException(
+                    $"Column {reader.GetName(column)} has SQLite storage class '{actual}', expected '{expected}'.");
+        }
+    }
+
+    private static string ReadText(SqliteDataReader reader, int ordinal)
+        => reader.GetString(ordinal);
+
+    private static int ReadInt32(SqliteDataReader reader, int ordinal)
+        => reader.GetInt32(ordinal);
+
+    private static long ReadInt64(SqliteDataReader reader, int ordinal)
+        => reader.GetInt64(ordinal);
 
     /// <summary>
     /// Reads the whole payload without building the document, which would need several

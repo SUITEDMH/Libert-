@@ -130,10 +130,28 @@ public partial class Main
             return;
         }
 
-        var player = CharacterLookup.Named(restoredStore, PlayerName);
+        var player = CharacterLookup.PlayerOrLegacyName(
+            restoredStore, PlayerName, out var usedLegacyName);
         if (player.IsFailure)
         {
             Fail($"joueur introuvable après restauration : {player.Error?.Code}");
+            await restoredSession.StopAsync();
+            return;
+        }
+        if (usedLegacyName)
+        {
+            var marked = restoredStore.Add(player.Value, new PlayerCharacter());
+            if (marked.IsFailure)
+            {
+                Fail($"migration du joueur après restauration refusée : {marked.Error?.Code}");
+                await restoredSession.StopAsync();
+                return;
+            }
+        }
+        if (player.Value != _habitant)
+        {
+            Fail($"identité du joueur changée après restauration : "
+                + $"{_habitant} au lieu de {player.Value}");
             await restoredSession.StopAsync();
             return;
         }

@@ -10,7 +10,8 @@ namespace Libert.Simulation.Sessions;
 
 // Saves: the explicit ones, the one that follows a tick, and the automatic one
 // the interval triggers. All go through the save queue; none holds the tick
-// lock while writing.
+// lock while writing. The capture writer owns the destination slot: Simulation
+// deliberately does not reference Persistence or expose a slot-specific API.
 public sealed partial class SessionCoordinator
 {
     /// <summary>

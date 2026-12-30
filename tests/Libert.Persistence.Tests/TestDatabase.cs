@@ -57,10 +57,11 @@ internal sealed class TestDatabase : IAsyncDisposable
         int formatVersion = SessionSnapshot.CurrentFormatVersion,
         string gameVersion = "test",
         string? universeContext = null,
-        string integrityStatus = SessionSnapshot.IntegrityStatusComplete)
+        string integrityStatus = SessionSnapshot.IntegrityStatusComplete,
+        SaveSlotId? slotId = null)
         => new(id ?? SnapshotId.New(), sessionId ?? SessionId.New(), kind, formatVersion,
             new SimulationInstant(instant), DateTimeOffset.UtcNow, payloadJson,
-            gameVersion, universeContext, integrityStatus);
+            gameVersion, universeContext, integrityStatus, slotId);
 
     public async ValueTask DisposeAsync()
     {

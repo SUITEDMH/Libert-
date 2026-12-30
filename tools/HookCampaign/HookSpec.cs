@@ -14,6 +14,8 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
             + "et le saut sont refuses, la marche s'arrete au bord de l'eau"),
         new("transition", "--transition-test",
             "la salle 3D s'ouvre au tick demande puis se ferme"),
+        new("activity", "--activity-test",
+            "entrer, agir, quitter : refus hors portee, ramassage, depot et reprise de la pierre"),
         new("appearance", "--appearance-test",
             "la tenue a des caracteristiques, deux changements les changent, la salle s'ouvre"),
         new("economy", "--economy-test",

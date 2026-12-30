@@ -166,9 +166,10 @@ compatibilité sont donc :
   restauration d'une région réutilise les identifiants des zones sans les
   recréer.
 
-La restauration partielle d’une région est décrite et implémentée dans ARCH-009 ;
-le chargement et le déchargement dynamique selon la position du joueur restent des
-chantiers ultérieurs et ne sont pas implicitement activés par ce modèle.
+La restauration partielle d’une région est décrite et implémentée dans ARCH-009.
+`DynamicRegionStreamer` charge et décharge aussi les régions selon la position du
+joueur en mode `--dynamic-world` ; ce mode est opt-in et son activation par défaut
+est explicitement écartée : il faut passer `--dynamic-world` manuellement.
 
 ## 5. Invariants à protéger
 
@@ -236,8 +237,8 @@ chantier ; les gates et la validation Windows restent distincts.
 
 ## 9. Hors périmètre de cette spécification
 
-- la restauration partielle par zone isolée et le chargement à la demande de régions dans l’hôte ;
-- le chargement et le déchargement dynamique des zones ;
+- la restauration partielle par zone isolée (l’unité validée est la région) ;
+- la capture JSON déjà découpée par région, l’activation par défaut du streaming et les budgets LOD/culling ;
 - les systèmes sociaux avancés et un deuxième univers ;
 - le déplacement par clic-souris ;
 - les ressources visuelles ou les scènes Godot nouvelles.
@@ -258,8 +259,8 @@ chantier ; les gates et la validation Windows restent distincts.
   sans les recréer.
 - Le bloc `world` optionnel est lu avec des valeurs legacy explicites et des
   refus stricts pour les doublons, champs inconnus, références absentes, cycles
-  et incohérences géométriques. Le document livré contient deux scales, sept
-  zones et une région.
+  et incohérences géométriques. Le document livré contient trois scales, huit
+  zones et deux régions.
 - `WorldContentFactory` réutilise les entités déjà marquées avec le même
   identifiant et la même version, propage ces métadonnées dans les entités et
   `contentVersions`, et annule toute création partielle sans supprimer les
@@ -269,6 +270,7 @@ chantier ; les gates et la validation Windows restent distincts.
   la restauration partielle et une fusion atomique ; la reprise complète reste sur
   son chemin SQLite existant. Le hook de reprise compare les régions, les scales,
   les positions monde et `contentVersions`.
-- La solution complète est verte : **1 200 tests en Debug et en Release** ;
-  les builds Godot et la campagne de hooks sont également verts. La validation
-  Windows et la CI distante restent à faire.
+- La solution complète est verte : **1 374 tests en Debug et en Release** sur la
+  revue du 2026-12-30 ; les builds Godot sont à 0 avertissement/0 erreur et la
+  campagne compte **10 hooks verts**. La validation Windows et la CI distante
+  restent à faire ; les workflows GitHub sont suspendus sur demande.

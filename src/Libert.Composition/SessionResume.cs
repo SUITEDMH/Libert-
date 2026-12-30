@@ -69,16 +69,52 @@ public static class SessionResume
     /// <paramref name="allowLegacyUniverseContext"/> is false, which the host uses
     /// when it cannot safely identify the era of an unlabelled save.
     /// </summary>
-    public static async ValueTask<ResumeDecision> DecideAsync(
+    public static ValueTask<ResumeDecision> DecideAsync(
         SqliteSessionSnapshotStore store,
         IReadOnlyDictionary<ContentId, int>? expectedContentVersions,
         string? expectedUniverseContext,
         bool allowLegacyUniverseContext = true,
         CancellationToken cancellationToken = default)
+        => DecideCoreAsync(store, SaveSlotId.Default, expectedContentVersions,
+            expectedUniverseContext, allowLegacyUniverseContext, cancellationToken);
+
+    /// <summary>Decides a resume in one explicit save slot.</summary>
+    public static ValueTask<ResumeDecision> DecideAsync(
+        SqliteSessionSnapshotStore store,
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
+        => DecideCoreAsync(store, slotId, null, null, true, cancellationToken);
+
+    /// <summary>Decides a resume in one slot with content-version checks.</summary>
+    public static ValueTask<ResumeDecision> DecideAsync(
+        SqliteSessionSnapshotStore store,
+        SaveSlotId slotId,
+        IReadOnlyDictionary<ContentId, int>? expectedContentVersions,
+        CancellationToken cancellationToken = default)
+        => DecideCoreAsync(store, slotId, expectedContentVersions, null, true, cancellationToken);
+
+    /// <summary>Decides a resume in one slot with content and universe checks.</summary>
+    public static ValueTask<ResumeDecision> DecideAsync(
+        SqliteSessionSnapshotStore store,
+        SaveSlotId slotId,
+        IReadOnlyDictionary<ContentId, int>? expectedContentVersions,
+        string? expectedUniverseContext,
+        bool allowLegacyUniverseContext = true,
+        CancellationToken cancellationToken = default)
+        => DecideCoreAsync(store, slotId, expectedContentVersions, expectedUniverseContext,
+            allowLegacyUniverseContext, cancellationToken);
+
+    private static async ValueTask<ResumeDecision> DecideCoreAsync(
+        SqliteSessionSnapshotStore store,
+        SaveSlotId slotId,
+        IReadOnlyDictionary<ContentId, int>? expectedContentVersions,
+        string? expectedUniverseContext,
+        bool allowLegacyUniverseContext,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
 
-        var listed = await store.ListAsync(cancellationToken: cancellationToken)
+        var listed = await store.ListAsync(null, slotId, cancellationToken)
             .ConfigureAwait(false);
         if (listed.IsFailure)
             return Refused(listed.Error);
@@ -94,8 +130,10 @@ public static class SessionResume
         // its refusals: version, payload, mismatch. Asking it here means one place
         // decides what a readable save is, instead of two that could drift.
         var loader = new SqliteSessionLoader(store);
-        var snapshot = await loader.LoadLatestSnapshotAsync(
-            newest.SessionId, cancellationToken).ConfigureAwait(false);
+        // Read the exact row selected in this slot. A concurrent save cannot make
+        // the Source and the capture come from different slots or sessions.
+        var snapshot = await loader.LoadSnapshotAsync(
+            newest.Id, cancellationToken).ConfigureAwait(false);
         if (snapshot.IsFailure)
             return Refused(snapshot.Error, newest);
         var capture = SqliteSessionCaptureWriter.ReadCapture(snapshot.Value);

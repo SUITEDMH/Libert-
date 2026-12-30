@@ -1,7 +1,7 @@
 # ARCH-009 — Restauration partielle d’une région
 
 **Version :** 0.1  
-**Statut :** Socle, preuve hôte et création neuve branchés ; chargement dynamique non activé<br>
+**Statut :** Socle, preuve hôte, création neuve et streaming dynamique opt-in (`--dynamic-world`) implémentés ; activation par défaut écartée, politique LOD à arbitrer<br>
 **Dépendances :** ARCH-004, ARCH-006, ARCH-008
 
 ## 1. Décision de périmètre
@@ -11,9 +11,10 @@ chemin répond à un besoin distinct : restaurer **une `WorldRegion` dans une se
 existante**, sans recopier les zones et sans toucher aux entités sans rapport.
 
 L’unité de sélection est la région, pas une zone isolée. La fermeture des dépendances
-est calculée avant toute mutation. Ce document décrit le socle ; le chargement
-dynamique selon la position du joueur, le déchargement et le filtrage des systèmes
-restent des chantiers séparés.
+est calculée avant toute mutation. Le socle décrit ici est réutilisé par
+`DynamicRegionStreamer`, qui charge et décharge les régions selon le focus dans le
+mode Godot `--dynamic-world`. L’activation par défaut est écartée ; le filtrage des
+systèmes et les niveaux de détail asynchrones restent des chantiers séparés.
 
 ## 2. API
 
@@ -111,8 +112,9 @@ des définitions, l’ancien factory conserve ses contrôles de réutilisation e
 La reprise SQLite complète ne passe pas par ce chemin.
 
 La reprise complète reste inchangée et aucune écriture n’est faite dans la base du
-joueur pendant les hooks. Sans région dans une capture legacy,
-la preuve de `--resume-test` est explicitement non applicable.
+joueur pendant les hooks. Avec `--dynamic-world`, `--resume-test` vérifie aussi que
+la projection restaurée conserve les entités et l'archive. Sans région dans une
+capture legacy, la preuve de projection est explicitement non applicable.
 
 ## 7. Preuves et limites
 
@@ -123,13 +125,17 @@ absente et la géométrie invalide. `EntityStoreSystemTests` couvre aussi le rol
 une insertion partielle. `WorldContentRegionLoaderTests` couvre la création de plusieurs
 régions dans un store qui contient déjà une entité localisée sans rapport, et le refus
 sans mutation du store réel. Sous Godot, `--resume-test` et `--carried-resume-test`
-prouvent le branchement hôte ; la campagne Linux est verte avec **9/9 hooks**, dont la
-longue course. La suite complète compte **1 200 tests verts en Release et en Debug**.
+prouvent le branchement hôte ; la campagne Linux est verte avec **10/10 hooks**, dont
+la longue course et l'activité. La suite complète compte **1 374 tests verts en Release
+et en Debug** sur cette passe. Le mode `--dynamic-world` est également couvert par la
+reprise Godot et par les tests `DynamicRegionStreamerTests`.
 
-Non implémenté dans ce socle :
+**Activation manuelle :** passer `--dynamic-world` aux arguments utilisateur de Godot,
+par exemple `godot --headless --path godot -- --resume-test --dynamic-world --no-saves`.
+Sans cet argument, le streaming dynamique reste désactivé.
 
-- chargement à la demande depuis un panneau ou selon la position du joueur ;
-- capture JSON déjà découpée par région ;
-- déchargement d’une région ou d’une zone ;
-- filtrage des systèmes de simulation sur les zones actives ;
+Reste à implémenter ou à arbitrer :
+
+- capture JSON déjà découpée par région et filtrage des systèmes sur les zones actives ;
+- états asynchrones des ressources, LOD/culling et budgets de transition ;
 - choix de gameplay pour geler ou simuler les zones éloignées.

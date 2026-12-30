@@ -2,6 +2,7 @@ using Godot;
 using Libert.Composition;
 using Libert.Content;
 using Libert.Core.Snapshots;
+using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;
 using Libert.Simulation.Sessions;
 
@@ -14,7 +15,8 @@ namespace Libert.Host;
 /// <remarks>
 /// Nothing here decides what is saved or when: the session does that, through
 /// <see cref="SessionSaveOptions"/>. The host only says where the file lives and
-/// what to do when the database refuses to open, which must never stop the game.
+/// which slot it uses and what to do when the database refuses to open,
+/// which must never stop the game.
 /// </remarks>
 public partial class Main
 {
@@ -63,9 +65,10 @@ public partial class Main
         _writer = new SqliteSessionCaptureWriter(
             store, gameVersion: SaveGameVersion,
             universeContext: EraId,
-            contentVersions: _catalog?.DefinitionVersions);
+            contentVersions: _catalog?.DefinitionVersions,
+            saveSlotId: SaveSlotId.Default);
 
-        var existing = await store.ListAsync();
+        var existing = await store.ListAsync(SaveSlotId.Default);
         Log(existing.IsSuccess
             ? $"sauvegardes : {SavesPath} ouvert, {existing.Value.Count} sauvegarde(s) déjà là"
             : $"sauvegardes : ouvert, liste illisible ({existing.Error?.Code})");
@@ -82,7 +85,7 @@ public partial class Main
             return;
 
         _resume = await SessionResume.DecideAsync(
-            _saves, _catalog?.DefinitionVersions,
+            _saves, SaveSlotId.Default, _catalog?.DefinitionVersions,
             expectedUniverseContext: EraId,
             allowLegacyUniverseContext: _eraName == ContentEraCatalog.DefaultName);
         if (_resume.Outcome == ResumeOutcome.Resumable

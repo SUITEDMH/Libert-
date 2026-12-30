@@ -271,6 +271,37 @@ public sealed class EntityStoreSystemTests
         Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
     }
 
+    [Theory]
+    [InlineData("root")]
+    [InlineData("entity")]
+    [InlineData("component")]
+    public void RestoreState_WithAnUnknownEnvelopeField_IsRefusedWithoutWriting(string location)
+    {
+        var (system, store, _) = NewSystem();
+        var component = Probe(1, "test.probe");
+        var entity = Entity(Guid.NewGuid(), null, 0, component);
+        var root = new JsonObject { ["entities"] = new JsonArray(entity) };
+
+        switch (location)
+        {
+            case "root":
+                root["future"] = true;
+                break;
+            case "entity":
+                entity["future"] = true;
+                break;
+            case "component":
+                component["future"] = true;
+                break;
+        }
+
+        var result = system.RestoreState(root.ToJsonString());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+        Assert.Empty(store.All());
+    }
+
     private static string StateOf(params JsonNode[] entities)
         => new JsonObject { ["entities"] = new JsonArray(entities) }.ToJsonString();
 

@@ -10,5 +10,8 @@ public enum SnapshotKind : byte
     Automatic = 1,
 
     /// <summary>Made before a decisive event. Never deleted automatically.</summary>
-    Decisive = 2
+    Decisive = 2,
+
+    /// <summary>A distinct, non-destructive player checkpoint.</summary>
+    Checkpoint = 3
 }

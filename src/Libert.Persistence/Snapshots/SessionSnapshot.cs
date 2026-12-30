@@ -32,11 +32,14 @@ public sealed record SessionSnapshot
     /// <summary>Version of the game that wrote the save, non-empty (host supplied).</summary>
     public string GameVersion { get; }
 
-    /// <summary>Universe and era of the save, null until those systems exist (Phase 4).</summary>
+    /// <summary>Universe and era of the save, or null for a legacy/unlabelled snapshot.</summary>
     public string? UniverseContext { get; }
 
     /// <summary><see cref="IntegrityStatusComplete"/> or <see cref="IntegrityStatusLegacy"/>.</summary>
     public string IntegrityStatus { get; }
+
+    /// <summary>Player slot containing this snapshot. Legacy rows migrate to default.</summary>
+    public SaveSlotId SlotId { get; }
 
     public SessionSnapshot(
         SnapshotId id,
@@ -48,7 +51,8 @@ public sealed record SessionSnapshot
         string payloadJson,
         string gameVersion,
         string? universeContext,
-        string integrityStatus)
+        string integrityStatus,
+        SaveSlotId? slotId = null)
     {
         if (id.IsEmpty)
             throw new ArgumentException("A non-empty snapshot ID is required.", nameof(id));
@@ -67,6 +71,9 @@ public sealed record SessionSnapshot
         if (integrityStatus is not (IntegrityStatusComplete or IntegrityStatusLegacy))
             throw new ArgumentOutOfRangeException(nameof(integrityStatus),
                 $"Unknown integrity status '{integrityStatus}'.");
+        var slot = slotId ?? SaveSlotId.Default;
+        if (slot.IsEmpty)
+            throw new ArgumentException("A non-empty save slot ID is required.", nameof(slotId));
 
         Id = id;
         SessionId = sessionId;
@@ -78,5 +85,6 @@ public sealed record SessionSnapshot
         GameVersion = gameVersion;
         UniverseContext = universeContext;
         IntegrityStatus = integrityStatus;
+        SlotId = slot;
     }
 }

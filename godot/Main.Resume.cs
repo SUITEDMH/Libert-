@@ -37,13 +37,27 @@ public partial class Main
     {
         var store = RequireStore();
 
-        var player = CharacterLookup.Named(store, PlayerName);
+        var player = CharacterLookup.PlayerOrLegacyName(
+            store, PlayerName, out var usedLegacyName);
         if (player.IsFailure)
             throw new InvalidOperationException(
-                $"Reprise impossible : aucun personnage nommé '{PlayerName}' dans la"
-                + $" sauvegarde ({player.Error?.Code}). Relancez avec --new-game pour"
-                + " commencer une partie neuve.");
+                $"Reprise impossible : identité du joueur introuvable ou ambiguë"
+                + $" ({player.Error?.Code}). Relancez avec --new-game pour commencer"
+                + " une partie neuve.");
         _habitant = player.Value;
+
+        if (usedLegacyName)
+        {
+            // A legacy save has no player marker. The unique-name fallback is
+            // explicit and is persisted now, so the next save no longer depends
+            // on a display name. A missing or ambiguous name never gets here.
+            var marked = store.Add(_habitant, new PlayerCharacter());
+            if (marked.IsFailure)
+                throw new InvalidOperationException(
+                    $"Reprise impossible : migration de l'identité du joueur refusée"
+                    + $" ({marked.Error?.Code}).");
+            Log($"reprise : identité du joueur migrée depuis le nom legacy '{PlayerName}'");
+        }
 
         var camp = FindCampZone(store);
         if (camp == default)

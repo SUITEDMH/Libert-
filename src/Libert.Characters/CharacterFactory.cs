@@ -15,6 +15,8 @@ public static class CharacterFactory
     /// <summary>
     /// Adds a character to the store. The name is stored trimmed and must not
     /// be empty; health must be between 0 and <see cref="VitalAttributes.MaxHealth"/>.
+    /// When <paramref name="isPlayer"/> is true, the persistent player marker is
+    /// added in the same transactional creation.
     /// </summary>
     public static Result<EntityId> Create(
         EntityStore store,
@@ -22,7 +24,8 @@ public static class CharacterFactory
         SimulationInstant bornAt,
         int health = VitalAttributes.MaxHealth,
         ContentId? definitionId = null,
-        int definitionVersion = 0)
+        int definitionVersion = 0,
+        bool isPlayer = false)
     {
         ArgumentNullException.ThrowIfNull(store);
 
@@ -53,6 +56,16 @@ public static class CharacterFactory
         {
             _ = store.Remove(id);
             return Result<EntityId>.Failure(vitals.Error!);
+        }
+
+        if (isPlayer)
+        {
+            var player = store.Add(id, new PlayerCharacter());
+            if (player.IsFailure)
+            {
+                _ = store.Remove(id);
+                return Result<EntityId>.Failure(player.Error!);
+            }
         }
 
         return Result<EntityId>.Success(id);

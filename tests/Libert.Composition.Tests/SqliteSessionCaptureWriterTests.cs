@@ -79,6 +79,22 @@ public sealed class SqliteSessionCaptureWriterTests
     }
 
     [Fact]
+    public async Task WriteAsync_StampsTheConfiguredSaveSlot()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var slot = SaveSlotId.Parse("slot-b");
+        var writer = new SqliteSessionCaptureWriter(store, saveSlotId: slot);
+        var capture = Capture();
+
+        Assert.True((await writer.WriteAsync(capture)).IsSuccess);
+
+        var loaded = (await store.LoadLatestAsync(capture.SessionId, slot)).Value;
+        Assert.Equal(slot, loaded?.SlotId);
+        Assert.Null((await store.LoadLatestAsync(capture.SessionId)).Value);
+    }
+
+    [Fact]
     public async Task WriteAsync_PreservesNullLastCompletedTickIndex()
     {
         await using var database = new TestDatabase();

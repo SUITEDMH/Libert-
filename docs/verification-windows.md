@@ -4,16 +4,16 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence locale courante : 1 200 tests verts en Debug et en Release, builds Godot
-Debug/Release à 0/0 et campagne de hooks verte. Ces résultats ne cochent pas les étapes
-Windows ci-dessous.
+Référence locale courante au 2026-12-30 : 1 374 tests verts en Debug et en Release,
+builds Godot Debug/Release à 0/0 et campagne de hooks verte (10/10). Ces résultats ne
+cochent pas les étapes Windows ci-dessous.
 
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1 200 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1 200 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1 374 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1 374 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -76,23 +76,22 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 ## 4 ter. La campagne sans fenêtre, en une commande
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
-- [ ] elle lance la collision, la transition, l'apparence, l'économie, les événements,
+- [ ] elle lance la collision, la transition, l'activité, l'apparence, l'économie, les événements,
       l'éditeur, le monde, la reprise et la longue course, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 9 hook(s), tous verts`
+      `campagne : 10 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
 
 Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
-## 4 quater. La campagne dans la CI (facultatif, déclenchement manuel)
+## 4 quater. La campagne dans la CI (suspendue)
 
-- [ ] depuis l'onglet Actions, lancer le workflow « Campagne de hooks » à la main
-- [ ] il télécharge Godot, compile l'hôte, et lance les neuf hooks sans fenêtre
-- [ ] s'il est vert une première fois, on pourra le brancher sur les Pull Requests
-
-Le workflow reste en déclenchement manuel jusqu'à sa première exécution sur GitHub.
+Les workflows GitHub sont suspendus sur demande de l'utilisateur. Ne pas les relancer,
+les brancher sur des Pull Requests ou les présenter comme validés sans nouvelle
+autorisation explicite. La campagne locale de **10 hooks** reste la référence de cette
+revue ; aucun run distant n'est revendiqué.
 
 ## 5. La preuve automatique de la reprise
 

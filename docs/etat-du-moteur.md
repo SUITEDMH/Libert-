@@ -1,227 +1,93 @@
 # Où en est le moteur
 
-État relevé sur l’arbre fusionné, avant promotion vers `main`. Les chiffres sont
-mesurés, pas estimés : ils viennent de `dotnet test` et de `wc -l`.
+**État de revue : 2026-12-30.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows ni CI distante.
 
 ## 1. Ce qui tourne, module par module
 
-| Module | Taille | Ce qu'il porte |
-|---|---|---|
-| `Libert.Core` | 956 lignes, 21 fichiers | Identifiants de contenu, entités et composants, résultats et erreurs, événements de domaine, temps simulé, contexte de thread principal |
-| `Libert.Simulation` | 3 468 lignes, 41 fichiers | Horloge, boucle, ordonnanceur, sessions (ouverture, arrêt, ticks, sauvegardes), aléatoire reproductible, store d'entités, capture et restauration sélective |
-| `Libert.AI` | 1 014 lignes, 10 fichiers | Besoins, santé, errance, vieillissement, météo, incidents, intérêt et chargement à la demande |
-| `Libert.Characters` | 2 546 lignes, 41 fichiers | Identité, attributs vitaux, apparence, compétences, personnalité, lignée, familles, histoires de vie, métiers, recherche par nom |
-| `Libert.World` | 2 032 lignes, 28 fichiers | Positions abstraites, échelles exactes, zones hiérarchisées, régions logiques, collisions et codecs |
-| `Libert.Economy` | 559 lignes, 8 fichiers | Stocks, échanges, gisements à récolter et repousse |
-| `Libert.Content` | 2 164 lignes, 15 fichiers | Document de contenu versionné, bloc `world` optionnel, catalogue et ses refus, éditeur, vocabulaire français |
-| `Libert.Persistence` | 564 lignes, 4 fichiers | SQLite : schéma et migrations, sauvegardes, rétention |
-| `Libert.Composition` | 1 791 lignes, 8 fichiers | Le lien entre simulation et disque : codecs, payload de capture, matérialisation du monde, restauration partielle des régions, création neuve transactionnelle, écrivain, lecteur, décision de reprise |
-| `godot/` (hôte) | 7 151 lignes, 28 fichiers | Scène, HUD, carte et gisements, salle 3D, déplacement, apparence et sprites, éditeur de contenu, sauvegardes, reprise complète, restauration partielle et longue course, hooks de test |
-| `tools/ContentEditor.Cli` | CLI | `validate`, `list`, `show`, `set-param`, `add-entry`, `remove-entry`, `set-date`, `repair` |
-| `tools/HookCampaign` | outil | lance les neuf hooks du jeu sans fenêtre et rend un seul verdict, testé par un faux lanceur |
+| Module | Taille relevée | Ce qu'il porte |
+|---|---:|---|
+| `Libert.Core` | 1 175 lignes, 24 fichiers | Identifiants, entités/composants, résultats, erreurs, événements, temps, contrats d'activités et contexte de thread. |
+| `Libert.Simulation` | 3 419 lignes, 41 fichiers | Horloge, boucle, ordonnanceur, sessions, sauvegarde, aléatoire, capture et restauration. |
+| `Libert.AI` | 1 049 lignes, 10 fichiers | Besoins, santé, errance, vieillissement, météo, incidents et intérêt spatial. |
+| `Libert.Characters` | 4 519 lignes, 61 fichiers | Identité, joueur persistant, apparence, attributs, compétences, personnalité, lignée, familles, relations et métiers. |
+| `Libert.World` | 2 200 lignes, 28 fichiers | Positions, échelles exactes, zones, régions, collisions et codecs. |
+| `Libert.Economy` | 559 lignes, 8 fichiers | Stocks, échanges, gisements et repousse. |
+| `Libert.Content` | 2 519 lignes, 17 fichiers | Documents versionnés, catalogue, validation, métadonnées, éditeur et vocabulaire. |
+| `Libert.Persistence` | 732 lignes, 5 fichiers | SQLite v4, migrations, snapshots, slots et rétention. |
+| `Libert.Composition` | 2 830 lignes, 11 fichiers | Codecs, payload, écritures/lectures SQLite, reprise par slot, création transactionnelle, restauration partielle et streaming dynamique. |
+| `godot/` (hôte) | 7 911 lignes, 30 fichiers | Scène, HUD, vues 2D/3D, éditeur, sauvegardes, reprise, streaming et hooks. |
 
-## 2. Ce qui est prouvé, et comment
+Les nombres de lignes sont un instantané de revue, pas une métrique de qualité. Les fichiers de tests et les outils ne sont pas inclus dans ces totaux.
 
-1 200 tests, tous verts en Release et en Debug, répartis ainsi :
+## 2. Ce qui est prouvé par exécution
+
+### Suite .NET
+
+**1 374 tests réussis en Debug et 1 374 en Release**, 0 échec :
 
 | Suite | Tests |
-|---|---|
-| `Libert.Simulation.Tests` | 266 |
-| `Libert.Content.Tests` | 196 |
-| `Libert.Robustness.Tests` | 143 |
-| `Libert.Characters.Tests` | 128 |
-| `Libert.Persistence.Tests` | 73 |
-| `Libert.Core.Tests` | 75 |
-| `Libert.Composition.Tests` | 91 |
-| `Libert.AI.Tests` | 51 |
-| `Libert.World.Tests` | 126 |
+|---|---:|
+| `Libert.Core.Tests` | 82 |
+| `Libert.Simulation.Tests` | 272 |
+| `Libert.Characters.Tests` | 193 |
+| `Libert.Persistence.Tests` | 85 |
+| `Libert.Content.Tests` | 219 |
+| `Libert.World.Tests` | 132 |
 | `Libert.Economy.Tests` | 43 |
+| `Libert.AI.Tests` | 54 |
+| `Libert.Composition.Tests` | 143 |
+| `Libert.Robustness.Tests` | 143 |
 | `Libert.HookCampaign.Tests` | 8 |
+| **Total** | **1 374** |
 
-La campagne Godot Linux est aussi verte (**9/9 hooks**) : `--resume-test` et
-`--carried-resume-test` vérifient en plus la restauration partielle dans un store hôte
-isolé, sans écrire dans la sauvegarde du joueur. `--soak-test` exécute **1 000 ticks**,
-compare l’état complet à chaque tick et refait quatre sauvegardes/restaurations. La
-création d’un monde neuf avec le bloc `world` utilise
-`WorldContentRegionLoader.MaterializeFresh` ; les tests neufs couvrent plusieurs
-régions, la conservation d’une entité localisée et un refus sans mutation du store réel.
-Le rollback d’insertion reste couvert par les tests du socle.
+### Godot et hooks
 
-Trois campagnes adverses ont laissé des garanties écrites dans ARCH-007 : refus de
-sauvegarde et de restauration (une restauration refusée ne laisse rien à moitié),
-arrêt brutal (base coupée, supprimée, remplacée par un dossier), rétention (une
-décisive survit à tout, l'ordre d'écriture décide et pas l'horloge).
+- Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
+- Campagne `HookCampaign` : **10/10 hooks verts** — collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise et longue course.
+- Hook social : **10/10 vérifications**.
+- Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
+- Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
+- Reprise avec `--dynamic-world` : **RÉUSSI, 2 vérifications** ; le streaming conserve l'archive complète et restaure la projection.
+- Les hooks de test utilisent des bases isolées ou `--no-saves` ; ils n'écrivent pas dans la sauvegarde du joueur.
 
-## 3. Ce qui n'est pas prouvé, et pourquoi
+### Nouveaux contrats de cette passe
 
-- **Le rendu sous Windows** : les hooks et les captures ont été exécutés sous Linux
-  avec `xvfb`, mais la fenêtre, le rendu et le panneau restent à valider sous Windows.
-  La checklist est `docs/verification-windows.md`.
-- **La reprise sur une vraie partie Windows** : la chaîne SQLite legacy est testée
-  sous Linux (capture sans `contentVersions`, restauration avec `ai.health`, nouvelle
-  sauvegarde contenant ce système). La reprise de ta base Windows et le rendu restent
-  à valider sur ton PC.
-- **Les performances** : mesurées dans ARCH-007 sur ce bac à sable uniquement.
+- `PlayerCharacter` et son codec `character.player` sont inclus dans `SessionCodecs`.
+- La création du joueur est transactionnelle et porte l'identifiant stable dans la capture.
+- La reprise moderne utilise le marqueur, même avec deux personnages portant le même nom.
+- Une sauvegarde legacy sans marqueur est lue uniquement avec un nom exact unique, puis migrée ; un nom absent ou ambigu est refusé.
+- Les trois scénarios SQLite de `PlayerIdentityRestoreTests` couvrent ces cas, y compris une nouvelle sauvegarde après migration.
+- Le schéma SQLite v4 migre les lignes v3 vers `default` sans changer leur payload ; les tests couvrent la rétention par slot et la conservation des checkpoints.
+- `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont des contrats Core purs, avec cinq tests et l'ADR-0009 ; aucune activité par données n'est branchée.
+- Le parseur de capture refuse désormais les champs d'enveloppe JSON inconnus à la racine, sur une entité et sur un composant, avec trois cas de non-régression et aucune écriture partielle.
+- La lecture SQLite vérifie les classes de stockage avec `typeof(...)` : huit lignes altérées sont refusées dans une `Result`, sans conversion implicite ; `UniverseContext NULL` et les migrations legacy restent valides.
 
-## 4. Dettes et limites connues, dites au lieu d'être cachées
+## 3. Ce qui n'est pas prouvé
 
-| Sujet | État |
+- **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
+- **CI distante** : aucun workflow GitHub n'a été validé vert ; ils sont suspendus sur demande de l'utilisateur.
+- **Performances de streaming** : les tests prouvent la correction de la projection, pas un budget asynchrone, LOD/culling ou une transition sans blocage.
+- **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
+
+## 4. Dettes et limites réelles
+
+| Sujet | État à cette revue |
 |---|---|
-| Fichiers au-dessus de 300 lignes | `Main.World.cs` 568, `Main.Bootstrap.cs` 564, `Main.cs` 522, `ContentCatalog.cs` 535, `ContentEditorPanel.cs` 474, `ContentEditor.cs` 462, `SqliteSessionSnapshotStore.cs` 460, `SessionCapturePayload.cs` 406, `WorkshopAppearance.cs` 385, `WorldContentFactory.cs` 387, `ContentEditorPanel.Create.cs` 374, `BackgroundTaskProbe.cs` 344, `Main.SoakTest.cs` 350, `WanderSystem.cs` 330, `Main.SelfTests.cs` 330, `EntityStoreSystem.cs` 463, `WorldRegionRestore.cs` 442, `WorkshopSpriteSet.cs` 310 et `Main.ResumeTest.cs` 319. Quatre fichiers dépassent 500 lignes ; leur réduction reste à faire. |
-| La sauvegarde ne dit pas quel personnage est le joueur | La reprise le retrouve par son nom, et refuse si deux personnages le portent. Documenté dans ARCH-004, avec la raison de ne pas avoir touché au format. |
-| Une sauvegarde lisible sans joueur arrête le démarrage | Message qui dit de relancer avec `--new-game`. Assumé : reconstruire une partie neuve par-dessus une restauration entamée demanderait de remplacer store et systèmes en cours de démarrage. |
-| `--resume-test` n'écrit plus dans la base du joueur | Corrigé : `SessionCoordinator.CaptureNow` prend une capture sans écrire, et le hook la dépose dans sa propre base, effacée à chaque essai. |
-| Plusieurs emplacements de sauvegarde | Hors périmètre, ARCH-004 §8. |
-| La touche de sauvegarde manuelle et l'état de la dernière sauvegarde dans le HUD | Faits : `F5` sauvegarde à la demande, le statut dit quand la dernière a eu lieu et si elle a réussi. `S` n'a pas été retenue, elle fait déjà descendre le joueur. |
+| Identité du joueur | **Corrigé** : marqueur persistant et identifiant stable ; fallback legacy strict et migration explicitement testée. |
+| Camp | Retrouvé par `DefinitionId`, avec fallback legacy par nom ; une zone absente ou ambiguë reste un refus de démarrage. |
+| Sauvegarde | SQLite v4, slots et checkpoint sont implémentés avec migration `default`, rétention isolée et reprise par slot ; les APIs legacy restent sur `default`. L’hôte passe explicitement `SaveSlotId.Default` au writer, à la liste et à la reprise. La sélection UI, l’historique nommé et le workflow Godot du checkpoint restent ouverts. |
+| Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Proposé`. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté. |
+| Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. L’activation par défaut est écartée ; la politique de simulation lointaine reste à décider. |
+| Capture/restauration | La capture complète et la restauration partielle par région sont testées. Une capture JSON déjà découpée par région, des systèmes filtrés et des budgets asynchrones restent à faire. |
+| Fichiers longs | Plusieurs fichiers restent au-dessus de 300 lignes ; leur réduction est une dette de lisibilité, pas un blocage fonctionnel démontré. |
+| Validation humaine | Windows, assets/licences et arbitrages `Proposée`/`À confirmer`/`Ouverte` restent ouverts. |
 
-## 5. Où en est la feuille de route
+## 5. Ordre des prochains chantiers, sans nouveau contenu
 
-- Phases 0 à 4 et 4 bis : faites.
-- Phase 5 : l'éditeur de contenu est fait (bibliothèque, CLI, panneau en jeu) ; les
-  sauvegardes ont gagné la cadence, la fermeture et la reprise. Le socle multi-échelles,
-  les régions et le bloc `world` sont implémentés ; le socle de restauration partielle
-  par région est implémenté (ARCH-009), avec une preuve branchée dans `--resume-test`
-  et un chargement automatique dans la création d’un monde neuf Godot. Restent les
-  systèmes sociaux avancés, les univers supplémentaires et le chargement dynamique
-  des zones selon la position.
-- Avant la fusion vers `main` : la validation Windows (`build`, `test`, jeu, panneau
-  photographié) et la fusion elle-même, que tu valides.
+1. **Faire valider les contrats minimaux** : ADR-0009 pour les activités, puis la sélection UI/historique des slots et le workflow Godot du checkpoint. Les APIs et la migration v4 existent, mais leur validation de porteur reste ouverte.
+2. **N'ajouter un exécuteur d'activités ou un workflow Godot qu'après validation**, avec tests ciblés puis suite Debug/Release et builds Godot. Aucun contenu JSON n'est ajouté dans cette passe.
+3. **Conserver le streaming en opt-in `--dynamic-world`** et mesurer transitions, mémoire, temps de chargement et politique de gel/simulation avant toute activation par défaut.
+4. **Valider Windows et autoriser séparément la CI** lorsque le porteur le demande.
 
-## 5 bis. L'ordre des chantiers, argumenté
-
-Quatre chantiers restent ouverts. La première preuve du monde vivant est faite :
-`--soak-test` fait tourner 1 000 ticks avec quatre restaurations et des invariants.
-Les courses plus longues resteront utiles pour les dérives de stocks, de familles et
-d'aléatoire. Les chantiers suivants gardent l'ordre proposé, avec ce qui le justifie
-et ce qu'il coûte.
-
-**1. Le modèle du monde, suite.** Les terrains par zone, les gisements à récolter et
-leur repousse sont en place. Les échelles exactes, les régions, le bloc `world` et leur
-branchement sur l'hôte sont maintenant implémentés et testés. Reste à rendre le monde
-plus vaste avec de nouveaux contenus. Le socle de restauration partielle par région est
-fait (ARCH-009) ; la création neuve utilise maintenant la restauration par région,
-et le chargement et le déchargement dynamiques restent séparés.
-
-**2. Les systèmes sociaux avancés.** Ils n'ont de sens qu'une fois qu'il y a des
-ressources à se disputer et des lieux à occuper : familles élargies, alliances,
-conflits, autorité. Les poser avant le monde donnerait des règles sans sol.
-
-**3. Un deuxième univers.** Il éprouve le système de contenus sur autre chose que la
-préhistoire, et il est bien plus convaincant quand le monde (2) et les systèmes (3)
-existent : un univers n'est intéressant que s'il a quelque chose à contenir.
-
-**4. Le chargement dynamique des zones.** Le socle de restauration partielle par région
-est implémenté et testé (ARCH-009) : une région, sa fermeture de dépendances, la réutilisation
-des entités identiques et le rollback sont définis. La preuve hôte et la création neuve
-sont branchées ; restent à découper la capture, à charger/décharger les zones selon la
-position du joueur et à trancher le gel des zones éloignées.
-
-Avant tout cela, un point d'arrêt : la fusion vers `main`, quand la validation Windows
-sera passée. Ce n'est pas un chantier, c'est une porte.
-
-## 6. La chasse aux bugs, première passe
-
-Trois choses trouvées en relisant ce qui vient d'être écrit, toutes corrigées :
-
-1. **Continuations hors du thread du moteur.** Le jeu attend des tâches terminées par
-   des threads du pool (une sauvegarde écrite en arrière-plan, l'ouverture de la
-   session). Sous Godot, sans contexte de synchronisation installé, ces continuations
-   reprennent sur le thread du pool, et le premier appel qui touche la scène est une
-   violation que le moteur signale par « caller thread can't call this function in
-   this node ». Corrigé : `MainThreadContext` (dans `Libert.Core`, testé) est installé
-   avant le premier `await` et pompé à chaque image.
-2. **La fermeture de fenêtre n'attendait pas la sauvegarde.** Godot accepte la
-   demande de fermeture par défaut et quitte : la sauvegarde de fermeture courait
-   contre la fin du processus. Corrigé : `AutoAcceptQuit = false`, la sauvegarde
-   donneuse d'ordre au bout de quelques secondes, donc la fenêtre se ferme toujours.
-3. **Duplication du chemin de lecture.** `SqliteSessionLoader` (SES-015) savait déjà
-   transformer une sauvegarde en capture, avec ses refus. La décision de reprise
-   refaisait ce chemin ; elle passe maintenant par le loader, un seul endroit décide
-   ce qu'une sauvegarde lisible est.
-
-Deuxième passe faite sur les transitions de la session sous charge : neuf attaques
-(pause demandée deux fois dans le même tick, pause dans un tick qui échoue, arrêt
-pendant une sauvegarde en cours, sauvegarde qui échoue pendant qu'un arrêt
-l'attend, arrêt demandé deux fois, sauvegarde après l'arrêt, pause et sauvegarde
-dans le même tick, sauvegarde annulée pendant un arrêt, temps en attente conservé
-à travers une pause). Aucune faille : le moteur tient.
-
-Troisième passe faite sur les frontières du déplacement, et deux défauts trouvés :
-
-4. **Un pas de plusieurs cases après une image lente.** Le déplacement accumulait une
-   fraction et tronquait : sur une image à 0,5 s, l'arrivée calculée était à trois
-   cases, et les cases intermédiaires n'étaient jamais testées. Un joueur traversait
-   l'eau. Corrigé : `Steps.OneStepTowards` ne fait avancer que d'une case par image,
-   la fraction étant dépensée au même rythme.
-5. **Le passage en diagonale entre deux cases bloquées.** Seule la case d'arrivée
-   était testée, alors que la règle dit que le personnage n'occupe jamais aucune
-   part d'une case interdite. Corrigé : `Steps.IsAllowed`, dans `Libert.World` et donc
-   testé, refuse un pas de plus d'une case, un pas sur place, une arrivée bloquée, et
-   une diagonale dont l'une des deux cases frôlées est bloquée.
-
-Le hook `--collision-test` a été relu pour cette règle : il place déjà le joueur en
-case adjacente avant chaque pas, donc il prouve toujours ce qu'il annonce.
-
-Quatrième passe faite sur les hooks de test et la sortie de la salle 3D :
-
-6. **La sortie de la salle 3D écrivait la position réconciliée sans vérifier la
-   collision.** Ça passe aujourd'hui parce que la salle est plus petite que le camp,
-   et c'est exactement pourquoi la vérification devait y être : une salle plus large
-   ferait revenir le joueur dans un mur sans rien dire. Corrigé : `Steps.IsCellFree`,
-   la même règle que le pas sans la question de l'adjacence, et la position 2D est
-   conservée quand la case rendue est occupée.
-
-7. **Les hooks annonçaient leurs preuves sans les vérifier.** Un hook cassé écrivait
-   exactement la même chose qu'un hook qui marche. `HookReport` (dans `Libert.Core`,
-   testé) transforme chaque attente en oui ou non, et `--collision-test` comme
-   `--resume-test` sortent maintenant avec le code 0 ou 1 selon le résultat. Les
-   autres hooks ont été passés au même rapport dans la passe suivante : transition,
-   apparence, économie, événements, éditeur, activité et sprites rendent maintenant un
-   verdict, et un échec fait sortir le processus en 1. Seul `--task-test` écrit encore
-   son verdict dans le journal, parce que sa sonde n'expose pas de résultat.
-
-Cinquième passe faite sur la reprise réelle :
-
-8. **Le climat était créé avant la restauration.** Le store n'était donc pas vide et
-   `entity.restore_invalid_state` bloquait le démarrage réel. La création est désormais
-   réservée à une partie neuve, dans `Main.World.cs`, et la reprise retrouve l'unique
-   climat restauré.
-9. **L'apparence par défaut était réappliquée après une reprise.** L'avatar restauré est
-   maintenant construit depuis les caractéristiques de la sauvegarde. Le hook
-   `--resume-test` compare aussi toutes ces caractéristiques avant et après la reprise.
-
-Sixième passe faite sur la campagne de hooks :
-
-10. **Sept preuves, aucune commande qui les lance ensemble.** `tools/HookCampaign` les
-    enchaîne sans fenêtre, refuse un nom de hook inconnu, montre les dernières lignes de
-    celui qui cède, et rend un seul code de sortie. Il est testé par un faux lanceur :
-    un échec, un dépassement de délai et un nom inconnu ont chacun leur test.
-
-Septième passe de chasse aux bugs, sur les reproductions externes :
-
-- Le focus de l’errance est maintenant fourni dynamiquement par l’hôte : il suit le
-  joueur créé ou restauré au lieu de conserver un identifiant vide à la composition.
-- `SpawnBush` ne laisse plus d’entité fruit vide et estampille chaque vrai nœud avec
-  `DefinitionVersions[fruit]`, pas avec la version du document.
-- L’auto-récolte est refusée (`economy.self_harvest`) sans supprimer le nœud ni créditer
-  un stock inexistant. Un porteur de pierre supprimé est traité comme une pierre au sol,
-  ce qui permet de la ramasser ou de la déposer sans rester bloqué.
-- Les différences de coordonnées sont calculées en `Int128` et le sens d’un pas par
-  comparaisons : les sauts extrèmes sont refusés et `OneStepTowards` ne déborde plus.
-- Les captures refusent les propriétés JSON dupliquées et les champs `randomness`
-  inconnus. Un `LastCompletedTickIndex` à `long.MaxValue` est refusé avant l’initialisation,
-  à l’écriture SQLite et dans le parser, au lieu de produire une exception tardive.
-- Le couplage besoins → santé était testé mais absent de la composition Godot :
-  `ai.health` est maintenant déclaré dans la préhistoire et enregistré par
-  `BuildScheduler`, après sa dépendance `ai.needs`. Les proofs Godot de reprise et de
-  reprise portée confirment le démarrage avec ce système.
-
-Une longue course de 1 000 ticks sur les besoins, la santé et l’errance, avec quatre
-sauvegardes/reprises, compare un monde continu à un monde restauré : trajectoires,
-état et captures restent identiques. Un second scénario de 1 000 ticks couvre la
-repousse (`world.regrowth`) : la quantité reste bornée à sa capacité et les captures
-et restaurations répétées restent identiques. Le hook de reprise compare aussi les
-régions, les scales, les positions monde et `contentVersions`. La solution passe
-**1 200 tests en Debug et en Release** ; les builds Godot Debug et Release sont à zéro
-avertissement et zéro erreur, et la campagne de hooks est verte. La validation Windows
-et la CI distante restent à faire.
+Les systèmes de contenu avancés et les nouveaux univers restent hors de ce chantier tant que les fondations ci-dessus ne sont pas arbitrées et terminées.

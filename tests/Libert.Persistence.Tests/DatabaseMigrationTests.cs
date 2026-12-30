@@ -118,6 +118,53 @@ public sealed class DatabaseMigrationTests
         Assert.Equal(SessionSnapshot.IntegrityStatusLegacy, loaded?.IntegrityStatus);
     }
 
+    // Schema of the databases created by version 3. It must never change.
+    private const string Version3Schema =
+        """
+        CREATE TABLE SessionSnapshots (
+            Sequence INTEGER PRIMARY KEY,
+            SnapshotId TEXT NOT NULL UNIQUE,
+            SessionId TEXT NOT NULL,
+            Kind TEXT NOT NULL,
+            FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
+            SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
+            SavedAtUtc TEXT NOT NULL,
+            PayloadJson TEXT NOT NULL,
+            GameVersion TEXT NOT NULL DEFAULT 'unknown',
+            UniverseContext TEXT,
+            IntegrityStatus TEXT NOT NULL DEFAULT 'legacy'
+        );
+        PRAGMA user_version = 3;
+        """;
+
+    [Fact]
+    public async Task Version3_MigratesToTheDefaultSlotWithoutChangingTheSave()
+    {
+        await using var database = new TestDatabase();
+        database.Query(Version3Schema + """
+            INSERT INTO SessionSnapshots
+                (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc,
+                 PayloadJson, GameVersion, UniverseContext, IntegrityStatus)
+            VALUES
+                ('44444444-4444-4444-4444-444444444444',
+                 '11111111-1111-1111-1111-111111111111',
+                 'Manual', 1, 42, '2026-12-23T00:00:00Z', '{"revision":3}',
+                 'test', 'era.test', 'complete');
+            """);
+
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.Equal(4L, database.Query("PRAGMA user_version;"));
+        var loaded = (await store.LoadAsync(
+            new SnapshotId(Guid.Parse("44444444-4444-4444-4444-444444444444")))).Value;
+        Assert.Equal(SaveSlotId.Default, loaded?.SlotId);
+        Assert.Equal("""{"revision":3}""", loaded?.PayloadJson);
+        Assert.Equal("era.test", loaded?.UniverseContext);
+        Assert.Equal(SessionSnapshot.IntegrityStatusComplete, loaded?.IntegrityStatus);
+        Assert.Equal(SaveSlotId.Default,
+            Assert.Single((await store.ListAsync(FirstSession)).Value).SlotId);
+    }
+
     [Fact]
     public async Task FailedMigration_LeavesTheOldDatabaseAsItWas()
     {
