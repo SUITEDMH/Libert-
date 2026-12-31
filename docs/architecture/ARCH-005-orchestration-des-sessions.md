@@ -134,6 +134,8 @@ Règles :
 - le facteur demandé et le débit réellement obtenu sont deux mesures distinctes ;
 - le moteur ne doit jamais déclarer avoir exécuté un temps simulé dont les ticks n'ont pas été effectivement terminés.
 
+`SessionCoordinator.SetSpeed` retourne un `Result` et refuse `session.coordinator_owned` lorsqu'un appel direct vise une session enregistrée. Les changements sont routés par `WorldCoordinator.SetSpeed(worldId, speed)` ou `SetActiveSpeed(speed)`. Chaque changement accepté alimente `SpeedChangeTrace`, une liste structurée bornée à 400 entrées contenant la session, l'état, l'instant, le dernier tick terminé et les facteurs précédent et courant ; une demande identique au facteur actuel ne crée pas d'entrée.
+
 Le débit effectif peut être inférieur au facteur demandé lorsque la capacité de calcul est insuffisante. Cette dégradation doit être mesurée et signalée à l'hôte, sans falsifier l'instant de simulation. Le débit effectif est le temps simulé divisé par le temps réel transmis par l'hôte, mesuré sur la dernière seconde environ.
 
 ## 6. Tick fixe, accumulateur et rattrapage
@@ -275,7 +277,7 @@ Mesures minimales :
 - systèmes désactivés ou défaillants ;
 - résultat et durée des sauvegardes/restaurations.
 
-Les traces doivent être bornées ou exportables selon une politique qui évite une croissance mémoire illimitée.
+Les traces doivent être bornées ou exportables selon une politique qui évite une croissance mémoire illimitée. `SessionCoordinator.SpeedChangeTrace` fournit ce socle pour les changements de vitesse, avec un snapshot en lecture seule et une limite de 400 entrées ; les refus de propriété ne modifient ni la vitesse ni cette trace.
 
 ## 11. Contrats à réaliser
 

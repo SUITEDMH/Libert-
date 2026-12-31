@@ -147,6 +147,44 @@ public sealed class WorldCoordinatorTests
     }
 
     [Fact]
+    public async Task RegisteredWorld_RoutesSpeedChangesThroughCoordinator()
+    {
+        var coordinator = new WorldCoordinator();
+        var (first, _, _) = NewWorld();
+        var (second, _, _) = NewWorld();
+        Assert.True((await coordinator.RegisterAsync(first)).IsSuccess);
+        Assert.True((await coordinator.RegisterAsync(second)).IsSuccess);
+        Assert.True((await coordinator.ActivateAsync(first.Id)).IsSuccess);
+
+        var direct = first.SetSpeed(SimulationSpeed.Fast);
+
+        Assert.True(direct.IsFailure);
+        Assert.Equal("session.coordinator_owned", direct.Error?.Code);
+        Assert.Equal(SimulationSpeed.Normal, first.Clock.Speed);
+        Assert.Empty(first.SpeedChangeTrace);
+
+        var routed = coordinator.SetSpeed(first.Id, SimulationSpeed.Fast);
+
+        Assert.True(routed.IsSuccess, routed.Error?.Message);
+        Assert.Equal(SimulationSpeed.Fast, first.Clock.Speed);
+        var change = Assert.Single(first.SpeedChangeTrace);
+        Assert.Equal(SimulationSpeed.Normal, change.Previous);
+        Assert.Equal(SimulationSpeed.Fast, change.Current);
+
+        var standbyDirect = second.SetSpeed(SimulationSpeed.Fast);
+        Assert.True(standbyDirect.IsFailure);
+        Assert.Equal("session.coordinator_owned", standbyDirect.Error?.Code);
+        Assert.Equal(SimulationSpeed.Normal, second.Clock.Speed);
+
+        var active = coordinator.SetActiveSpeed(SimulationSpeed.Quarter);
+        Assert.True(active.IsSuccess, active.Error?.Message);
+        Assert.Equal(SimulationSpeed.Quarter, first.Clock.Speed);
+        Assert.Equal(SimulationSpeed.Normal, second.Clock.Speed);
+        Assert.Equal(2, first.SpeedChangeTrace.Count);
+        Assert.Empty(second.SpeedChangeTrace);
+    }
+
+    [Fact]
     public async Task RegisteredWorld_DirectPauseRemainsSafeAndCoordinatorCanSwitch()
     {
         var coordinator = new WorldCoordinator();

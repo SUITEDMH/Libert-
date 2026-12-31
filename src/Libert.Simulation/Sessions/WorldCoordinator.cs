@@ -16,9 +16,10 @@ namespace Libert.Simulation.Sessions;
 /// world: registering or switching worlds never writes a snapshot implicitly.
 /// The host owns the entity store, the Godot scene and the composition of each
 /// scheduler; none of those objects is referenced here. A registered session
-/// cannot be resumed, updated, initialized, stopped or save-stopped directly:
-/// those operations must go through this coordinator. Explicit saves and pauses
-/// remain available because they cannot create a second running world.
+/// cannot be resumed, updated, initialized, stopped, save-stopped or have its
+/// speed changed directly: those operations must go through this coordinator.
+/// Explicit saves and pauses remain available because they cannot create a
+/// second running world.
 /// </remarks>
 public sealed partial class WorldCoordinator
 {
@@ -114,6 +115,24 @@ public sealed partial class WorldCoordinator
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Changes the speed of one registered world through its owner.</summary>
+    public Result SetSpeed(SessionId worldId, SimulationSpeed speed)
+    {
+        var world = GetWorld(worldId);
+        return world.IsSuccess
+            ? world.Value.SetSpeedForCoordinator(this, speed)
+            : Result.Failure(world.Error!);
+    }
+
+    /// <summary>Changes the speed of the selected world without changing the selection.</summary>
+    public Result SetActiveSpeed(SimulationSpeed speed)
+    {
+        var active = ActiveWorld;
+        return active is null
+            ? Result.Failure(NoActive())
+            : active.SetSpeedForCoordinator(this, speed);
     }
 
     /// <summary>Saves one explicit world through that world's own writer.</summary>

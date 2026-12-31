@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, audit des fondations transverses, invariant multi-mondes et validation des schémas SQLite.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+**État de revue : 2026-12-30, fondations transverses, invariant multi-mondes, persistance et routage/traçabilité de `SetSpeed`.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément.
 
 ## 1. Ce qui tourne, module par module
@@ -24,12 +24,12 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 518 tests réussis en Debug et 1 518 en Release**, 0 échec (mesure courante après le contrat d’annulation de l’arrêt du 2026-12-30) :
+**1 520 tests réussis en Debug et 1 520 en Release**, 0 échec (mesure courante après le routage et la traçabilité de `SetSpeed` du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 94 |
-| `Libert.Simulation.Tests` | 296 |
+| `Libert.Simulation.Tests` | 298 |
 | `Libert.Characters.Tests` | 194 |
 | `Libert.Persistence.Tests` | 107 |
 | `Libert.Content.Tests` | 219 |
@@ -39,7 +39,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.Composition.Tests` | 203 |
 | `Libert.Robustness.Tests` | 155 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 518** |
+| **Total** | **1 520** |
 
 ### Godot et hooks
 
@@ -87,6 +87,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 - **Validation du schéma SQLite à l’initialisation** : une base marquée version courante mais avec une colonne obligatoire absente était acceptée, puis ses lectures/écritures échouaient et `RecoverAsync` restait bloqué. Le schéma requis est maintenant validé avant migration/WAL et après migration ; la même règle est partagée avec la validation des backups. Le test rouge `/tmp/libert-schema-missing-column-red.log` devient vert dans `/tmp/libert-schema-missing-column-green-2.log`, avec octets inchangés sur refus et restauration depuis un backup sain. Gates de ce lot : **1 517/1 517** en Debug et Release, persistance **107/107**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**. La récupération automatique reste hors périmètre.
 - **Annulation de l’arrêt du scheduler** : `StopAsync` laissait `OperationCanceledException` s’échapper entre deux systèmes. Le contrat arbitré est désormais de poursuivre le cleanup avec `CancellationToken.None`, puis de retourner `scheduler.stop_cancelled`, sans exception échappée. Le test rouge `/tmp/libert-scheduler-stop-cancel-contract-red.log` devient vert (`/tmp/libert-scheduler-stop-cancel-contract-green.log`) et vérifie les deux arrêts, le token neutre et l’absence de faux échec. Gates de ce lot : **1 518/1 518** en Debug et Release, Simulation **296/296**, Composition **203/203**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**.
+- **Routage et traçabilité de `SetSpeed`** : le test rouge `/tmp/libert-set-speed-ownership-red.log` prouvait qu’un appel direct changeait le facteur d’une session enregistrée (1× → 5×). `SetSpeed` retourne désormais un `Result`, refuse `session.coordinator_owned`, et `WorldCoordinator.SetSpeed`/`SetActiveSpeed` routent les changements. `SpeedChangeTrace` conserve au maximum 400 entrées structurées, sans entrée pour un refus ou un facteur inchangé. Tests verts `/tmp/libert-set-speed-green.log` ; gates **1 520/1 520** en Debug et Release, Simulation **298/298**, Composition **203/203**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**.
 
 ### Fondations transverses — preuves du 2026-12-30
 

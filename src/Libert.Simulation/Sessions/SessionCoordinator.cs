@@ -20,6 +20,8 @@ public sealed partial class SessionCoordinator
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _sync = new();
     private readonly SessionSaveQueue? _saveQueue;
+    private const int MaxSpeedChangeTraceEntries = 400;
+    private readonly List<SessionSpeedChange> _speedChangeTrace = [];
     private readonly TimeSpan? _automaticSaveInterval;
     private readonly SimulationRandomness? _randomness;
 
@@ -43,6 +45,19 @@ public sealed partial class SessionCoordinator
 
     /// <summary>Clock of the session, to be read between two updates.</summary>
     public SimulationClock Clock { get; }
+
+    /// <summary>
+    /// Bounded structured trace of accepted speed changes, oldest first.
+    /// Reading it returns a snapshot and never exposes the mutable list.
+    /// </summary>
+    public IReadOnlyList<SessionSpeedChange> SpeedChangeTrace
+    {
+        get
+        {
+            lock (_sync)
+                return _speedChangeTrace.ToArray();
+        }
+    }
 
     /// <summary>
     /// Index of the last completed tick, or null before the first one. To be read

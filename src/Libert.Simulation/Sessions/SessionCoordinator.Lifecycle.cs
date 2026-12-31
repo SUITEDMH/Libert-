@@ -35,12 +35,37 @@ public sealed partial class SessionCoordinator
             "Only a paused session can be resumed.", cancellationToken, coordinator);
     /// <summary>
     /// Changes the speed applied to the elapsed time received from now on.
-    /// Time already accumulated is not recalculated.
+    /// Time already accumulated is not recalculated. A registered world must
+    /// be changed through its <see cref="WorldCoordinator"/>.
     /// </summary>
-    public void SetSpeed(SimulationSpeed speed)
+    public Result SetSpeed(SimulationSpeed speed)
+        => SetSpeedCore(speed, coordinator: null);
+
+    internal Result SetSpeedForCoordinator(
+        WorldCoordinator coordinator, SimulationSpeed speed)
+        => SetSpeedCore(speed, coordinator);
+
+    private Result SetSpeedCore(SimulationSpeed speed, WorldCoordinator? coordinator)
     {
         lock (_sync)
+        {
+            if (OwnershipError(coordinator) is { } ownershipError)
+                return Result.Failure(ownershipError);
+
+            var previous = Clock.Speed;
+            if (previous == speed)
+                return Result.Success();
+
             Clock.SetSpeed(speed);
+            _speedChangeTrace.Add(new SessionSpeedChange(
+                Id, _state, Clock.CurrentInstant, LastCompletedTickIndex, previous, speed));
+            if (_speedChangeTrace.Count > MaxSpeedChangeTraceEntries)
+            {
+                _speedChangeTrace.RemoveRange(0,
+                    _speedChangeTrace.Count - MaxSpeedChangeTraceEntries);
+            }
+            return Result.Success();
+        }
     }
     private async ValueTask<Result> ChangeStateAsync(
         SessionState expected,
