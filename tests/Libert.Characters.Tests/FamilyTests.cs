@@ -114,6 +114,24 @@ public sealed class FamilyTests
     }
 
     [Fact]
+    public void JoinLeave_LongRunKeepsMembershipFreeOfDrift()
+    {
+        var (store, ayla) = TwoCharacters();
+        var family = Families.Create(store, "Dawn").Value;
+
+        for (var iteration = 0; iteration < 10_000; iteration++)
+        {
+            Assert.True(Families.Join(store, ayla, family).IsSuccess);
+            Assert.Equal(family, Families.Membership(store, ayla).Value.Family);
+            Assert.True(Families.Leave(store, ayla).IsSuccess);
+        }
+
+        Assert.Equal("family.not_member", Families.Membership(store, ayla).Error?.Code);
+        Assert.Empty(Families.Members(store, family).Value);
+        Assert.Equal(2, store.Count);
+    }
+
+    [Fact]
     public void FamilyCodec_RoundTripsAndRefusesInvalidNames()
     {
         var codec = new FamilyCodec();

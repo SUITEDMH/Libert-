@@ -171,6 +171,26 @@ public sealed class SimulationClockTests
     }
 
     [Fact]
+    public void CoreAndSimulation_DoNotReferencePersistenceOrGodot()
+    {
+        var assemblies = new[]
+        {
+            typeof(SimulationInstant).Assembly,
+            typeof(SessionCoordinator).Assembly
+        };
+
+        foreach (var assembly in assemblies)
+        {
+            Assert.DoesNotContain(
+                assembly.GetReferencedAssemblies(),
+                reference => reference.Name is "GodotSharp"
+                    or "Microsoft.Data.Sqlite"
+                    or "Libert.Persistence"
+                    or "Libert.Composition");
+        }
+    }
+
+    [Fact]
     public void Constructor_RejectsNonPositiveFixedStep()
     {
         Assert.Throws<ArgumentOutOfRangeException>(

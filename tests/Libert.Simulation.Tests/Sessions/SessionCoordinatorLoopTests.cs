@@ -36,6 +36,30 @@ public sealed class SessionCoordinatorLoopTests
     }
 
     [Fact]
+    public async Task Update_PausedSessionDoesNotAdvanceAnotherSession()
+    {
+        var pausedSystem = new RecordingSystem("test.paused-world");
+        var activeSystem = new RecordingSystem("test.active-world");
+        var paused = CreateCoordinator(pausedSystem);
+        var active = CreateCoordinator(activeSystem);
+        Assert.True((await paused.InitializeAsync()).IsSuccess);
+        Assert.True((await active.InitializeAsync()).IsSuccess);
+        Assert.True((await paused.PauseAsync()).IsSuccess);
+
+        var update = active.Update(TimeSpan.FromSeconds(2));
+
+        Assert.True(update.IsSuccess, update.Error?.Message);
+        Assert.Equal(2, update.Value.TicksExecuted);
+        Assert.Equal(2, activeSystem.Contexts.Count);
+        Assert.Equal(2 * TimeSpan.TicksPerSecond, active.Clock.CurrentInstant.Ticks);
+        Assert.Equal(SessionState.Paused, paused.State);
+        Assert.Equal(SimulationInstant.Zero, paused.Clock.CurrentInstant);
+        Assert.Empty(pausedSystem.Contexts);
+        Assert.Equal("session.not_running", paused.Update(TimeSpan.FromSeconds(10)).Error?.Code);
+        Assert.Equal(SimulationInstant.Zero, paused.Clock.CurrentInstant);
+    }
+
+    [Fact]
     public async Task Update_RejectsPausedSessionAndDoesNotAccumulatePausedElapsedTime()
     {
         var system = new RecordingSystem("test.session-pause-loop");

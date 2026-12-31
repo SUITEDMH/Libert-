@@ -1,7 +1,7 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, lots checkpoint, slots et sauvegardes nommées Godot.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
-Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows ni CI distante.
+**État de revue : 2026-12-30, audit des fondations transverses et durcissement des échanges.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément.
 
 ## 1. Ce qui tourne, module par module
 
@@ -24,22 +24,22 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 486 tests réussis en Debug et 1 486 en Release**, 0 échec (mesure courante après le durcissement des métadonnées de codec du 2026-12-30) :
+**1 494 tests réussis en Debug et 1 494 en Release**, 0 échec (mesure courante après les preuves de fondations transverses et les correctifs d’échange du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 94 |
-| `Libert.Simulation.Tests` | 278 |
-| `Libert.Characters.Tests` | 193 |
+| `Libert.Simulation.Tests` | 281 |
+| `Libert.Characters.Tests` | 194 |
 | `Libert.Persistence.Tests` | 106 |
 | `Libert.Content.Tests` | 219 |
 | `Libert.World.Tests` | 136 |
-| `Libert.Economy.Tests` | 43 |
+| `Libert.Economy.Tests` | 47 |
 | `Libert.AI.Tests` | 54 |
 | `Libert.Composition.Tests` | 200 |
 | `Libert.Robustness.Tests` | 155 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 486** |
+| **Total** | **1 494** |
 
 ### Godot et hooks
 
@@ -73,19 +73,27 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Le panneau de reprise permet de choisir exactement `default`, `checkpoint` ou un identifiant explicite validé par `SaveSlotId`, sans fallback vers un autre slot. Le hook `--slots-test` utilise `user://test/slots-test.db` et passe **20 vérifications** sur le panneau, la déduplication, les identifiants invalides et les refus adversariaux.
 - F5 ouvre le dialogue de nom et écrit une sauvegarde manuelle nommée dans `default` ; F7 lit l’historique des slots connus/recherchés et renomme exactement une ligne. Le hook `--named-saves-test` passe **21 vérifications** en modes normal et `--dynamic-world`, sur `user://test/named-saves-test.db`, sans ouvrir la base du joueur.
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée. Une exception levée par `codec.Read` pendant `ReadCapturedState` ou `RestoreState`, ou par `codec.Write` lors de la comparaison d’une entité existante dans `RestoreSelected`, est convertie en `entity.restore_invalid_state`, sans écriture partielle.
-- Les métadonnées d’une entrée de codec fournie par une capture décodée peuvent également lever une exception. `RestoreSelected` et `WorldRegionRestore.CreateGraph` convertissent désormais ces échecs en `entity.restore_invalid_state`, avant toute mutation. Deux tests adversariaux passent du rouge (`InvalidOperationException`) au vert ; les gates courants sont **1 486/1 486** en Debug et Release, Godot **0/0**, campagne **13/13** et reprise dynamique **2 vérifications**.
+- Les métadonnées d’une entrée de codec fournie par une capture décodée peuvent également lever une exception. `RestoreSelected` et `WorldRegionRestore.CreateGraph` convertissent désormais ces échecs en `entity.restore_invalid_state`, avant toute mutation. Deux tests adversariaux passent du rouge (`InvalidOperationException`) au vert ; les gates de ce correctif étaient **1 486/1 486** en Debug et Release, Godot **0/0**, campagne **13/13** et reprise dynamique **2 vérifications**.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues, `Name` compris, sont comparées à celles de la liste pour refuser toute mutation de ces champs entre les deux.
 - L’initialisation de restauration refuse déjà `LastCompletedTickIndex == long.MaxValue`, ce qui protège le calcul `index + 1` de `PrepareFromCaptureAsync` ; ce garde ne révèle pas de second défaut confirmé.
 - Le correctif de `SimulationLoop.Update` retourne `simulation_loop.tick_index_overflow` au lieu de lever `OverflowException` lorsque `initialTickIndex == long.MaxValue` avec un tick en attente, sans exécuter le tick, avancer l’index ou consommer le temps en attente. Le test adverse a reproduit l’exception puis passe ; `SimulationLoopTests` compte **23/23**. Ce correctif est publié dans `6cabc6a`.
-- La validation de la chronologie des captures refuse désormais `instant + pending + fraction > long.MaxValue` à la restauration, à l’écriture SQLite et à la lecture JSON. Les tests adversariaux ont reproduit l’acceptation du writer/parseur et l’erreur générique de restauration, puis passent ; les gates courants sont **1 482/1 482** en Debug et Release, Godot **0/0** et campagne **13/13**. Le format du payload et `SnapshotInfo` restent inchangés.
+- La validation de la chronologie des captures refuse désormais `instant + pending + fraction > long.MaxValue` à la restauration, à l’écriture SQLite et à la lecture JSON. Les tests adversariaux ont reproduit l’acceptation du writer/parseur et l’erreur générique de restauration, puis passent ; les gates de ce correctif étaient **1 482/1 482** en Debug et Release, Godot **0/0** et campagne **13/13**. Le format du payload et `SnapshotInfo` restent inchangés.
 - Les captures décodées malformées sont refusées par `RestoreSelected` avec `entity.restore_invalid_state` lorsque la liste d’entités, une entité, des composants ou un codec est nul ; aucune exception ne s’échappe et le store reste inchangé. Preuve rouge/verte dans `/tmp/libert-decoded-structure-red.log` et `/tmp/libert-decoded-structure-green.log`.
 - La planification régionale `WorldRegionRestore.CreateGraph` applique la même validation structurelle aux captures décodées : une liste, une entité, des composants ou un codec nul retourne `entity.restore_invalid_state`, sans exception échappée ni mutation. Preuve rouge/verte dans `/tmp/libert-region-decoded-red.log` et `/tmp/libert-region-decoded-green.log`.
+
+### Fondations transverses — preuves du 2026-12-30
+
+- Huit tests ont été ajoutés : isolation d’une session en pause, 10 000 ticks avec horloge et index exacts, 10 000 échanges alternés, 10 000 join/leave sans dérive, contrôle des dépendances Core/Simulation, et trois reproductions adversariales des échanges.
+- L’audit statique des références de projets ne trouve ni cycle ni dépendance Godot/SQLite/Composition dans Core ou Simulation. Le test `CoreAndSimulation_DoNotReferencePersistenceOrGodot` verrouille les références d’assembly ; il ne remplace pas la revue des contrats publics.
+- `Stocks` refuse maintenant un stock existant malformé (`economy.stock_invalid`) avant lecture, ajout ou retrait. `Trades.Give` prévalide aussi le destinataire et son débordement avant toute écriture ; un repli exact conserve le snapshot du donneur en cas d’échec inattendu.
+- Preuves rouge/verte des trois correctifs d’échange : `/tmp/libert-trade-rollback-red.log` → `/tmp/libert-trade-rollback-green.log`, `/tmp/libert-trade-malformed-red.log` → `/tmp/libert-trade-adversarial-green.log`. Les gates finaux sont consignés dans `/tmp/libert-foundations-final2-*.log`.
+- Les runs GitHub **#80 / 52974782953** (CI) et **#2 / 52974782897** (hooks) sont **Success** sur la branche temporaire `ci/validation-socle-20261230`, commit `39e61f4`. Ils ne valident pas les changements locaux non poussés de cette passe.
 
 ## 3. Ce qui n'est pas prouvé
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
-- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks le 2026-12-30 ; aucun run GitHub n'a encore été validé vert.
+- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks pour cette passe. Les deux runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais aucun run sur le HEAD courant avec les huit tests et les correctifs d’échange n’est revendiqué.
 - **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 
