@@ -165,7 +165,7 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 
 ## 7. Tests (exigés, existants)
 
-La suite complète après les derniers incréments compte **1 483 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
+La suite complète après les derniers incréments compte **1 484 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
 
 - migrations idempotentes, répétées, migration des bases versions 1 à 4, migration v3 → v4 vers `default` et v4 → v5 avec `SaveName` nul sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
 - métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
@@ -184,6 +184,7 @@ La suite complète après les derniers incréments compte **1 483 tests verts en
 - chaîne de session : capture → écriture → restauration → reprise (suites `SessionNeedsTests`, `FamilyRestoreTests`, `PersonalityHistoryRestoreTests`, `SessionCoordinatorTests`, …) ; premiers refus du parseur ; attente du résultat d'écriture ; première erreur conservée ; états `SaveFailed` et file vidée jusqu'à l'arrêt ;
 - chronologie des captures : `instant + temps en attente` est validé ensemble à la restauration, à l’écriture SQLite et à la lecture JSON ; une chronologie au-delà de `long.MaxValue` est refusée avant initialisation ou écriture, sans changer le format du payload ;
 - captures décodées malformées : `RestoreSelected` refuse une liste d’entités, une entité, des composants ou un codec nuls avec `entity.restore_invalid_state`, sans exception échappée ni mutation du store ;
+- planification régionale : `WorldRegionRestore.CreateGraph` applique la même validation structurelle aux captures décodées et retourne `entity.restore_invalid_state` au lieu de lever une `NullReferenceException` ;
 - reprise après **arrêt brutal** : un store jamais fermé ne retient aucune connexion (chaque opération ferme la sienne) — une réouverture fraîche relit la sauvegarde (`ReopenWithoutDisposing_StillLoadsTheSavedSnapshot`, v1.1) ;
 - capture en deux temps (SES-022) : l'encodage bloque en tâche de fond pendant que la simulation continue de tourner, deux sauvegardes s'écrivent dans leur ordre, un composant sans codec est refusé avec le même code `scheduler.capture_state_failed`, et le raw copy reste fidèle à l'état du moment même si le store bouge après (`RawCapture_KeepsTheStateAtCaptureTimeWhenTheStoreMovesOn`, `DeferredEncode_RunsOffTheLockWhileTheGameKeepsPlaying`, `SaveWithAComponentThatHasNoCodec_IsRefusedAndChangesNothing`).
 
@@ -265,7 +266,7 @@ création du monde sont sautées, et la vue est reconstruite à partir du store 
 2. ✅ Migrations transactionnelles et idempotentes ; base plus récente refusée.
 3. ✅ Une sauvegarde est écrite entièrement ou pas du tout, et n'en remplace aucune autre.
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
-5. ✅ Gate Release + Debug verte (**1 483 tests** au 2026-12-30) — à relancer sur Windows au moment de la validation.
+5. ✅ Gate Release + Debug verte (**1 484 tests** au 2026-12-30) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
 7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).

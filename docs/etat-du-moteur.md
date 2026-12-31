@@ -24,7 +24,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 483 tests réussis en Debug et 1 483 en Release**, 0 échec (mesure courante après le correctif des captures décodées malformées du 2026-12-30) :
+**1 484 tests réussis en Debug et 1 484 en Release**, 0 échec (mesure courante après le correctif de la planification régionale du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
@@ -36,10 +36,10 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.World.Tests` | 136 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 198 |
+| `Libert.Composition.Tests` | 199 |
 | `Libert.Robustness.Tests` | 154 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 483** |
+| **Total** | **1 484** |
 
 ### Godot et hooks
 
@@ -79,6 +79,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Le correctif de `SimulationLoop.Update` retourne `simulation_loop.tick_index_overflow` au lieu de lever `OverflowException` lorsque `initialTickIndex == long.MaxValue` avec un tick en attente, sans exécuter le tick, avancer l’index ou consommer le temps en attente. Le test adverse a reproduit l’exception puis passe ; `SimulationLoopTests` compte **23/23**. Ce correctif est publié dans `6cabc6a`.
 - La validation de la chronologie des captures refuse désormais `instant + pending + fraction > long.MaxValue` à la restauration, à l’écriture SQLite et à la lecture JSON. Les tests adversariaux ont reproduit l’acceptation du writer/parseur et l’erreur générique de restauration, puis passent ; les gates courants sont **1 482/1 482** en Debug et Release, Godot **0/0** et campagne **13/13**. Le format du payload et `SnapshotInfo` restent inchangés.
 - Les captures décodées malformées sont refusées par `RestoreSelected` avec `entity.restore_invalid_state` lorsque la liste d’entités, une entité, des composants ou un codec est nul ; aucune exception ne s’échappe et le store reste inchangé. Preuve rouge/verte dans `/tmp/libert-decoded-structure-red.log` et `/tmp/libert-decoded-structure-green.log`.
+- La planification régionale `WorldRegionRestore.CreateGraph` applique la même validation structurelle aux captures décodées : une liste, une entité, des composants ou un codec nul retourne `entity.restore_invalid_state`, sans exception échappée ni mutation. Preuve rouge/verte dans `/tmp/libert-region-decoded-red.log` et `/tmp/libert-region-decoded-green.log`.
 
 ## 3. Ce qui n'est pas prouvé
 

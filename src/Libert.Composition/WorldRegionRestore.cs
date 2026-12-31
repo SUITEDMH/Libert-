@@ -142,13 +142,30 @@ public static class WorldRegionRestore
         CapturedEntityStoreState capture,
         IReadOnlyDictionary<EntityId, List<EntityId>>? incomingFamilyReferences = null)
     {
+        if (capture.Entities is null)
+            return Result<RestoreGraph>.Failure(Error(
+                "entity.restore_invalid_state",
+                "The decoded capture has no entity list."));
+
         var sourceIds = new HashSet<EntityId>();
         foreach (var entity in capture.Entities)
         {
+            if (entity is null || entity.Components is null)
+                return Result<RestoreGraph>.Failure(Error(
+                    "entity.restore_invalid_state",
+                    "The decoded capture contains an invalid entity."));
             if (entity.Info.Id.IsEmpty || !sourceIds.Add(entity.Info.Id))
                 return Result<RestoreGraph>.Failure(Error(
                     "entity.restore_duplicate_id",
                     $"Entity '{entity.Info.Id}' is empty or appears twice in the capture."));
+            foreach (var component in entity.Components)
+            {
+                if (component is null || component.Codec is null
+                    || component.Codec.ComponentType is null)
+                    return Result<RestoreGraph>.Failure(Error(
+                        "entity.restore_invalid_state",
+                        "The decoded capture contains an invalid component."));
+            }
         }
 
         return Result<RestoreGraph>.Success(

@@ -54,6 +54,25 @@ public sealed class WorldRegionRestoreTests
     }
 
     [Fact]
+    public void RestoreRegion_WithMissingDecodedEntityList_ReturnsFailureWithoutMutation()
+    {
+        var codecs = SessionCodecs.Build();
+        var target = new EntityStore();
+        var sentinel = Entity(target, Guid.NewGuid(),
+            new Location(new WorldPosition(50, 50)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+        var before = targetSystem.CaptureState();
+
+        var restored = WorldRegionRestore.RestoreRegion(
+            targetSystem, new CapturedEntityStoreState(null!), EntityId.New());
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", restored.Error?.Code);
+        Assert.Equal(before, targetSystem.CaptureState());
+        Assert.True(target.Contains(sentinel));
+    }
+
+    [Fact]
     public void RestoreRegion_ConflictingExistingEntity_RefusesWithoutChangingTheStore()
     {
         var codecs = SessionCodecs.Build();
