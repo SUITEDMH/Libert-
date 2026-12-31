@@ -221,6 +221,24 @@ public sealed class ContentActivityExecutorTests
         Assert.Equal(before, Capture(store));
     }
 
+    [Fact]
+    public void AssignJob_WhenHistoryCannotAppend_RollsBackTheOccupation()
+    {
+        var catalog = Catalog();
+        var store = new EntityStore();
+        var actor = Character(store);
+        var corruptedHistory = new LifeHistory(default);
+        Assert.True(store.Add(actor, corruptedHistory).IsSuccess);
+
+        var result = ContentActivityExecutor.Execute(store, catalog, Context(
+            catalog, "test.activity.assign", actor, null, 10));
+
+        Assert.Equal(ActivityResultStatus.Failed, result.Status);
+        Assert.Equal("activity.execution_failed", result.Error?.Code);
+        Assert.True(store.Get<Occupation>(actor).IsFailure);
+        Assert.Same(corruptedHistory, store.Get<LifeHistory>(actor).Value);
+    }
+
     private static ContentCatalog Catalog()
     {
         var loaded = ContentCatalog.Load(Document);
