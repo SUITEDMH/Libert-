@@ -328,6 +328,21 @@ public sealed class EntityStoreSystemTests
         Assert.Empty(store.All());
     }
 
+    [Theory]
+    [InlineData("{\"entities\":[],\"entities\":[]}")]
+    [InlineData("{\"entities\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"id\":\"11111111-1111-1111-1111-111111111111\",\"definitionId\":null,\"definitionVersion\":0,\"components\":[]}]}")]
+    [InlineData("{\"entities\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"definitionId\":null,\"definitionVersion\":0,\"components\":[{\"key\":\"test.probe\",\"key\":\"test.probe\",\"value\":{\"value\":1}}]}]}")]
+    public void RestoreState_WithDuplicateJsonProperties_IsRefusedWithoutWriting(string state)
+    {
+        var (system, store, _) = NewSystem();
+
+        var result = system.RestoreState(state);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+        Assert.Empty(store.All());
+    }
+
     private static string StateOf(params JsonNode[] entities)
         => new JsonObject { ["entities"] = new JsonArray(entities) }.ToJsonString();
 
