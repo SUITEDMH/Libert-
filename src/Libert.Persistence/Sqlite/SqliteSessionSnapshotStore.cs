@@ -86,11 +86,33 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
     private readonly string _databasePath;
     private readonly string _connectionString;
     private readonly int _automaticSnapshotsToKeep;
+    private readonly string? _recoveryBackupPath;
+    private volatile Error? _lastRecoveryBackupError;
+
+    /// <summary>The explicit standalone backup used for automatic recovery, when configured.</summary>
+    public string? RecoveryBackupPath => _recoveryBackupPath;
+
+    /// <summary>
+    /// Last automatic recovery or backup-refresh failure. A successful primary
+    /// save is not rolled back when this secondary copy cannot be updated.
+    /// </summary>
+    public Error? LastRecoveryBackupError => _lastRecoveryBackupError;
+
+    /// <summary>True when this store was restored from the explicit backup.</summary>
+    public bool RecoveredFromBackup { get; private set; }
+
+    /// <summary>
+    /// Quarantine containing the previous database and its sidecars after a successful
+    /// recovery, or null when the primary database was absent.
+    /// </summary>
+    public string? LastRecoveryQuarantinePath { get; private set; }
 
     // Protects the fields below as well as the database.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _initialized;
     private bool _initializationFailed;
+    private bool _initializationRefusedNewerVersion;
+    private bool _initializationRecoveryAllowed;
     private bool _closed;
 
     /// <param name="databasePath">Database file, created if it does not exist.</param>
@@ -98,9 +120,14 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
     /// Number of automatic saves kept for each session and slot. Saving a new one deletes the
     /// oldest ones beyond it in that slot. Manual, decisive and checkpoint saves are not concerned.
     /// </param>
+    /// <param name="recoveryBackupPath">
+    /// Optional explicit standalone backup. When supplied, initialization can recover a failed
+    /// database from it and every successful save or rename refreshes it.
+    /// </param>
     public SqliteSessionSnapshotStore(
         string databasePath,
-        int automaticSnapshotsToKeep = DefaultAutomaticSnapshotsToKeep)
+        int automaticSnapshotsToKeep = DefaultAutomaticSnapshotsToKeep,
+        string? recoveryBackupPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(automaticSnapshotsToKeep);
@@ -111,6 +138,26 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
             Directory.CreateDirectory(directory);
 
         _databasePath = fullPath;
+        if (recoveryBackupPath is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(recoveryBackupPath);
+            var recoveryFullPath = Path.GetFullPath(recoveryBackupPath);
+            if (SamePath(recoveryFullPath, fullPath)
+                || SamePath(recoveryFullPath, fullPath + "-wal")
+                || SamePath(recoveryFullPath, fullPath + "-shm")
+                || SamePath(recoveryFullPath, fullPath + "-journal"))
+            {
+                throw new ArgumentException(
+                    "The recovery backup must be a different standalone file.",
+                    nameof(recoveryBackupPath));
+            }
+            if (Directory.Exists(recoveryFullPath))
+                throw new ArgumentException(
+                    "The recovery backup path must not be a directory.",
+                    nameof(recoveryBackupPath));
+            _recoveryBackupPath = recoveryFullPath;
+        }
+
         _automaticSnapshotsToKeep = automaticSnapshotsToKeep;
         _connectionString = new SqliteConnectionStringBuilder
         {
@@ -125,21 +172,37 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
         }.ToString();
     }
 
-    /// <summary>Opens the database and brings its schema up to date.</summary>
+    /// <summary>
+    /// Opens the database and brings its schema up to date. When an explicit
+    /// recovery backup is configured, corruption can be restored from a validated
+    /// copy; a newer database or a locked database is never replaced.
+    /// </summary>
     public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
-        => RunAsync(Initialize, Result.Failure,
-            "persistence.database_initialize_failed", cancellationToken);
+        => RunAsyncOperation(
+            () => InitializeWithRecoveryAsync(cancellationToken),
+            Result.Failure,
+            "persistence.database_initialize_failed",
+            cancellationToken);
 
     /// <summary>
     /// Adds a save. When the call is cancelled or fails, nothing has been written.
+    /// With a recovery backup configured, a committed save is followed by a
+    /// validated backup refresh; a secondary failure is exposed by
+    /// <see cref="LastRecoveryBackupError"/> without changing the primary result.
     /// </summary>
     public ValueTask<Result> SaveAsync(
         SessionSnapshot snapshot,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        return RunAsync(() => Save(snapshot, cancellationToken), Result.Failure,
-            "persistence.snapshot_save_failed", cancellationToken);
+        return RunAsyncOperation(async () =>
+        {
+            var saved = await Task.Run(
+                () => Save(snapshot, cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (saved.IsSuccess && _recoveryBackupPath is not null)
+                await RefreshRecoveryBackupAsync(CancellationToken.None).ConfigureAwait(false);
+            return saved;
+        }, Result.Failure, "persistence.snapshot_save_failed", cancellationToken);
     }
 
     /// <summary>
@@ -151,8 +214,15 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
         SaveSlotId slotId,
         string name,
         CancellationToken cancellationToken = default)
-        => RunAsync(() => Rename(snapshotId, slotId, name, cancellationToken), Result.Failure,
-            "persistence.snapshot_rename_failed", cancellationToken);
+        => RunAsyncOperation(async () =>
+        {
+            var renamed = await Task.Run(
+                () => Rename(snapshotId, slotId, name, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            if (renamed.IsSuccess && _recoveryBackupPath is not null)
+                await RefreshRecoveryBackupAsync(CancellationToken.None).ConfigureAwait(false);
+            return renamed;
+        }, Result.Failure, "persistence.snapshot_rename_failed", cancellationToken);
 
     /// <summary>
     /// Writes a consistent online backup to a new database file. An existing
@@ -289,22 +359,184 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
         }
     }
 
+    private async ValueTask<TResult> RunAsyncOperation<TResult>(
+        Func<ValueTask<TResult>> operation,
+        Func<Error, TResult> fail,
+        string failureCode,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_closed)
+                return fail(Failure("persistence.store_closed", "The snapshot store is closed."));
+
+            return await operation().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsStorageException(exception))
+        {
+            return fail(Error.FromException(failureCode,
+                "The snapshot database operation failed", ErrorSeverity.Error, exception));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async ValueTask<Result> InitializeWithRecoveryAsync(
+        CancellationToken cancellationToken)
+    {
+        _initializationRefusedNewerVersion = false;
+        _initializationRecoveryAllowed = false;
+        Result initialized;
+        Exception? initializationException = null;
+
+        // A missing primary must not be mistaken for a fresh game when the caller
+        // explicitly supplied a recovery source. If that source is absent too, a
+        // completely absent database keeps the normal fresh-database behavior.
+        var recoverMissingPrimary = _recoveryBackupPath is not null
+            && !File.Exists(_databasePath)
+            && (File.Exists(_recoveryBackupPath) || HasPrimaryDatabaseArtifacts());
+        var recoverInvalidHeader = _recoveryBackupPath is not null
+            && File.Exists(_databasePath)
+            && HasInvalidSQLiteHeader(_databasePath);
+        if (recoverMissingPrimary || recoverInvalidHeader)
+        {
+            _initializationFailed = true;
+            initialized = Result.Failure(Failure(
+                "persistence.database_initialize_failed",
+                recoverInvalidHeader
+                    ? "The primary snapshot database has an invalid SQLite header and must be restored from the explicit backup."
+                    : "The primary snapshot database is missing and must be restored from the explicit backup."));
+        }
+        else
+        {
+            try
+            {
+                initialized = await Task.Run(Initialize, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsStorageException(exception))
+            {
+                initializationException = exception;
+                initialized = Result.Failure(Error.FromException(
+                    "persistence.database_initialize_failed",
+                    "The snapshot database could not be initialized",
+                    ErrorSeverity.Error,
+                    exception));
+            }
+        }
+
+        var attemptRecovery = !initialized.IsSuccess
+            && ShouldAttemptAutomaticRecovery(initialized, initializationException);
+        _initializationRecoveryAllowed = attemptRecovery;
+        if (initialized.IsSuccess || _recoveryBackupPath is null || !attemptRecovery)
+        {
+            return initialized;
+        }
+
+        var recovered = await RecoverCoreAsync(_recoveryBackupPath, cancellationToken)
+            .ConfigureAwait(false);
+        if (recovered.IsSuccess)
+            return Result.Success();
+
+        var recoveryError = recovered.Error ?? new Error(
+            "persistence.recovery_failed",
+            "The explicit backup could not be restored.",
+            ErrorSeverity.Error);
+        _lastRecoveryBackupError = recoveryError;
+        return Result.Failure(Error.Combine(
+            "persistence.automatic_recovery_failed",
+            "The database could not be opened and automatic recovery from the explicit backup failed.",
+            ErrorSeverity.Error,
+            new[]
+            {
+                initialized.Error ?? Failure(
+                    "persistence.database_initialize_failed",
+                    "The primary snapshot database could not be initialized."),
+                recoveryError
+            }));
+    }
+
+    private static bool ShouldAttemptAutomaticRecovery(
+        Result initialized,
+        Exception? initializationException)
+    {
+        // A newer schema is a version refusal, not corruption. Never replace it.
+        if (initialized.Error?.Code == "persistence.database_version_newer")
+            return false;
+        if (initializationException is { } exception)
+            return IsAutomaticRecoveryCandidate(exception);
+
+        // Initialize currently returns this code only for an exceptional storage
+        // failure. Keep the check explicit so a future refusal cannot silently
+        // trigger a destructive fallback.
+        return initialized.Error?.Code == "persistence.database_initialize_failed";
+    }
+
+    private bool HasPrimaryDatabaseArtifacts()
+        => File.Exists(_databasePath)
+            || File.Exists(_databasePath + "-wal")
+            || File.Exists(_databasePath + "-shm")
+            || File.Exists(_databasePath + "-journal");
+
+    /// <summary>
+    /// Detects a definitively invalid header without opening SQLite. A zero-length
+    /// file is left to the normal new-database path. Read failures are left to the
+    /// normal initialization error path so permissions are never bypassed.
+    /// </summary>
+    private static bool HasInvalidSQLiteHeader(string databasePath)
+    {
+        try
+        {
+            using var stream = new FileStream(
+                databasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (stream.Length == 0)
+                return false;
+
+            Span<byte> header = stackalloc byte[16];
+            try
+            {
+                stream.ReadExactly(header);
+            }
+            catch (EndOfStreamException)
+            {
+                return true;
+            }
+
+            return !header.SequenceEqual("SQLite format 3\0"u8);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private Result Initialize()
     {
         if (_initialized)
         {
             _initializationFailed = false;
+            _initializationRefusedNewerVersion = false;
             return Result.Success();
         }
 
         _initializationFailed = true;
+        _initializationRefusedNewerVersion = false;
         using var connection = OpenConnection();
         var version = ReadDatabaseVersion(connection);
 
         // A database that is too recent must stay exactly as it is.
         if (version > CurrentDatabaseVersion)
+        {
+            _initializationRefusedNewerVersion = true;
             return Result.Failure(Failure("persistence.database_version_newer",
                 $"Database version {version} is newer than supported version {CurrentDatabaseVersion}."));
+        }
 
         VerifyIntegrity(connection);
         if (version > 0)

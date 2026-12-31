@@ -4,17 +4,17 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30 : 1 520 tests verts en Debug et en
-Release (après le routage et la traçabilité de `SetSpeed`),
-builds Godot Debug/Release à 0/0 et campagne de hooks verte (14/14). Ces résultats ne
+Référence .NET locale courante au 2026-12-30 : 1 530 tests verts en Debug et en
+Release (après la récupération automatique SQLite opt-in),
+builds Godot Debug/Release à 0/0 et campagne de hooks verte (15/15). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 520 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 520 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 530 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 530 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -97,17 +97,36 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
 - [ ] elle lance la collision, la transition, l'activité, l'apparence, l'économie, les événements,
-      l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées, la longue course
-      et le multi-mondes, un par un, en mode sans fenêtre
+      l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées, la longue course,
+      le multi-mondes et le changement de monde joueur, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 14 hook(s), tous verts`
+      `campagne : 15 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
 
 Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
-## 4 ter bis. Calibration du streaming sur la machine cible
+## 4 ter bis. Récupération SQLite avec backup explicite
+
+Ces étapes utilisent une **copie isolée** de la sauvegarde, jamais la base du joueur
+pendant une écriture. Produire le backup avec `BackupAsync` ou avec la base fermée ;
+ne pas copier directement `session.db` pendant une sauvegarde.
+
+- [ ] Lancer Godot avec `--recovery-backup "C:\chemin\backup-sain.db"` (ou la forme
+      `--recovery-backup=C:\chemin\backup-sain.db`) sur une copie corrompue et vérifier
+      dans `libert-host.log` la restauration depuis ce chemin et la quarantaine
+      `.session.db.corrupt-*` ; la base corrompue n'a pas été effacée.
+- [ ] Vérifier qu'une sauvegarde ou un renommage ultérieur rafraîchit le backup explicite
+      et qu'il reste ouvrable comme une base SQLite standalone.
+- [ ] Sur une autre copie, fournir un backup absent ou invalide : le jeu continue sans
+      sauvegarde, le journal affiche `persistence.automatic_recovery_failed` et le statut conserve
+      `indisponible (persistence.automatic_recovery_failed)` et `la partie continue sans sauvegarde` ; aucune sauvegarde plus ancienne n'est choisie
+      silencieusement.
+- [ ] Vérifier qu'un échec du backup secondaire ne change pas le résultat de la sauvegarde
+      principale commitée et que l'avertissement reste visible dans le journal/le statut.
+
+## 4 ter ter. Calibration du streaming sur la machine cible
 
 - [ ] exécuter trois fois `dotnet run --project benchmarks/Libert.Benchmarks -c Release` et conserver les médianes de transition, de projection initiale et les allocations ;
 - [ ] lancer `godot --headless --path godot -- --view-benchmark --dynamic-world --no-saves` et rapporter les médianes 2D/3D avec et sans LOD ;
@@ -118,7 +137,7 @@ Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
 L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, sans Windows. La validation
 distante doit rester sur une branche de travail ou une Pull Request, jamais sur `main`
-sans décision séparée. La campagne locale de **14 hooks** reste la référence de cette
+sans décision séparée. La campagne locale de **15 hooks** reste la référence de cette
 revue. Les runs temporaires **#80 / 52974782953** et **#2 / 52974782897** sont verts
 sur `39e61f4`; aucun run sur le HEAD courant du routage et de la traçabilité de `SetSpeed` n’est encore
 revendiqué vert.

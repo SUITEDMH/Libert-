@@ -326,6 +326,7 @@ public partial class Main : Control
         // Continuations come first: a save that finished on a pool thread waits
         // here to touch the scene.
         PumpMainThreadContext();
+        PollPersistenceWarnings();
 
         if (_session is null || _status is null || _store is null)
             return;

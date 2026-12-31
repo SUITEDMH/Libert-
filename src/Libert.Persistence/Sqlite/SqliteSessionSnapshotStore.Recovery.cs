@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Libert.Core.Results;
 using Libert.Persistence.Snapshots;
 using Microsoft.Data.Sqlite;
@@ -51,12 +52,27 @@ public sealed partial class SqliteSessionSnapshotStore
             return RecoveryFailure(
                 "persistence.recovery_already_initialized",
                 "Recover a new store after initialization fails; an active store cannot be replaced.");
+        if (_initializationRefusedNewerVersion)
+            return RecoveryFailure(
+                "persistence.database_version_newer",
+                "A database newer than this store cannot be replaced by recovery.");
+        if (File.Exists(_databasePath)
+            && _initializationFailed
+            && !_initializationRecoveryAllowed)
+        {
+            return RecoveryFailure(
+                "persistence.recovery_initialization_required",
+                "Recovery is only allowed after a corruption-related initialization failure or for a missing database.");
+        }
 
         var fullBackup = Path.GetFullPath(backupPath);
         var pathComparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         if (string.Equals(fullBackup, _databasePath, pathComparison)
+            || string.Equals(fullBackup, _databasePath + "-wal", pathComparison)
+            || string.Equals(fullBackup, _databasePath + "-shm", pathComparison)
+            || string.Equals(fullBackup, _databasePath + "-journal", pathComparison)
             || Directory.Exists(fullBackup)
             || Directory.Exists(_databasePath))
         {
@@ -157,6 +173,12 @@ public sealed partial class SqliteSessionSnapshotStore
             recoveredMoved = true;
             _initialized = true;
             _initializationFailed = false;
+            RecoveredFromBackup = true;
+            LastRecoveryQuarantinePath = movedFiles.Count > 0
+                && Directory.Exists(quarantineDirectory)
+                ? quarantineDirectory
+                : null;
+            _lastRecoveryBackupError = null;
             return Result.Success();
         }
         catch (OperationCanceledException)
@@ -183,6 +205,114 @@ public sealed partial class SqliteSessionSnapshotStore
             TryDeleteBackupFiles(stagingPath);
             TryDeleteBackupFiles(recoveredPath);
             TryDeleteEmptyDirectory(quarantineDirectory);
+        }
+    }
+
+    private async ValueTask RefreshRecoveryBackupAsync(CancellationToken cancellationToken)
+    {
+        if (_recoveryBackupPath is null)
+            return;
+
+        try
+        {
+            await ReplaceRecoveryBackupAsync(_recoveryBackupPath, cancellationToken)
+                .ConfigureAwait(false);
+            _lastRecoveryBackupError = null;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // This is a secondary copy. Once the primary transaction has committed,
+            // no backup error may turn that committed save into a failed save.
+            _lastRecoveryBackupError = Error.FromException(
+                "persistence.recovery_backup_failed",
+                "The primary write succeeded but the recovery backup could not be updated",
+                ErrorSeverity.Warning,
+                exception);
+        }
+    }
+
+    private async ValueTask ReplaceRecoveryBackupAsync(
+        string backupPath,
+        CancellationToken cancellationToken)
+    {
+        var fullBackup = Path.GetFullPath(backupPath);
+        EnsureRecoveryBackupDestination(fullBackup);
+        var directory = Path.GetDirectoryName(fullBackup) ?? Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(directory);
+        var fileName = Path.GetFileName(fullBackup);
+        var stagingPath = Path.Combine(
+            directory, $".{fileName}.restore-{Guid.NewGuid():N}.tmp");
+        var standalonePath = Path.Combine(
+            directory, $".{fileName}.backup-{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            await Task.Run(
+                    () => CopyDatabaseForRecovery(_databasePath, stagingPath),
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            await using (var candidate = new SqliteSessionSnapshotStore(stagingPath))
+            {
+                var initialized = await candidate.InitializeAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                if (initialized.IsFailure)
+                    throw new InvalidOperationException(
+                        $"The recovery backup candidate is not readable: {initialized.Error?.Message}");
+
+                var validation = await ValidateRecoverySnapshotsAsync(
+                    candidate, stagingPath, cancellationToken).ConfigureAwait(false);
+                if (validation.IsFailure)
+                    throw new InvalidOperationException(
+                        $"The recovery backup candidate is not valid: {validation.Error?.Message}");
+
+                var copied = await candidate.BackupAsync(standalonePath, cancellationToken)
+                    .ConfigureAwait(false);
+                if (copied.IsFailure)
+                    throw new InvalidOperationException(
+                        $"The standalone recovery backup could not be produced: {copied.Error?.Message}");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            // The destination must still be a standalone file. In particular, a
+            // stale WAL must never be allowed to modify the replacement.
+            EnsureRecoveryBackupDestination(fullBackup);
+            if (File.Exists(fullBackup))
+                File.Replace(standalonePath, fullBackup, null);
+            else
+                File.Move(standalonePath, fullBackup);
+        }
+        finally
+        {
+            TryDeleteBackupFiles(stagingPath);
+            TryDeleteBackupFiles(standalonePath);
+        }
+    }
+
+    private void EnsureRecoveryBackupDestination(string fullBackup)
+    {
+        if (SamePath(fullBackup, _databasePath)
+            || SamePath(fullBackup, _databasePath + "-wal")
+            || SamePath(fullBackup, _databasePath + "-shm")
+            || SamePath(fullBackup, _databasePath + "-journal"))
+        {
+            throw new InvalidOperationException(
+                "The recovery backup must be different from the primary database and its sidecars.");
+        }
+        if (Directory.Exists(fullBackup))
+            throw new IOException("The recovery backup path is a directory.");
+
+        foreach (var suffix in new[] { "-wal", "-shm", "-journal" })
+        {
+            if (File.Exists(fullBackup + suffix))
+            {
+                throw new IOException(
+                    "The recovery backup must be standalone; its SQLite sidecar files must be removed first.");
+            }
         }
     }
 
@@ -349,6 +479,20 @@ public sealed partial class SqliteSessionSnapshotStore
             // The original remains in quarantine if the filesystem refuses the move.
         }
     }
+
+    private static bool IsStorageException(Exception exception)
+        => exception is SqliteException or JsonException or IOException
+            or UnauthorizedAccessException or ArgumentException or InvalidOperationException
+            or NotSupportedException or FormatException or OverflowException;
+
+    private static bool IsAutomaticRecoveryCandidate(Exception exception)
+        => exception is FormatException
+            || exception is SqliteException sqlite
+                && (sqlite.SqliteErrorCode == 11 || sqlite.SqliteErrorCode == 26);
+
+    private static bool SamePath(string left, string right)
+        => string.Equals(left, right,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private static void TryDeleteEmptyDirectory(string? path)
     {

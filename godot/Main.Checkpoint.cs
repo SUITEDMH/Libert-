@@ -81,6 +81,7 @@ public partial class Main
         }
         finally
         {
+            PollPersistenceWarnings();
             _checkpointPending = false;
         }
     }

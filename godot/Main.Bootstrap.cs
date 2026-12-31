@@ -74,6 +74,35 @@ public partial class Main
         for (var index = 0; index < arguments.Length; index++)
         {
             var argument = arguments[index];
+            if (argument == "--recovery-backup"
+                || argument.StartsWith("--recovery-backup=", StringComparison.Ordinal))
+            {
+                if (_recoveryBackupArgument is not null)
+                    throw new InvalidOperationException(
+                        "L'option --recovery-backup ne peut pas être répétée.");
+
+                string backupPath;
+                if (argument == "--recovery-backup")
+                {
+                    if (index + 1 >= arguments.Length
+                        || arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
+                        throw new InvalidOperationException(
+                            "L'option --recovery-backup attend un chemin de backup explicite.");
+                    backupPath = arguments[++index];
+                }
+                else
+                {
+                    backupPath = argument["--recovery-backup=".Length..];
+                }
+
+                if (string.IsNullOrWhiteSpace(backupPath))
+                    throw new InvalidOperationException(
+                        "L'option --recovery-backup attend un chemin non vide.");
+                _recoveryBackupArgument = backupPath;
+                Log($"sauvegardes : backup de récupération explicite '{backupPath}'");
+                continue;
+            }
+
             if (argument == "--era" || argument.StartsWith("--era=", StringComparison.Ordinal))
             {
                 if (_requestedEra is not null)
@@ -224,6 +253,10 @@ public partial class Main
             }
         }
 
+        if (_recoveryBackupArgument is not null
+            && (_slotsTest || _checkpointTest || _namedSavesTest || _worldSwitchTest))
+            throw new InvalidOperationException(
+                "--recovery-backup ne peut pas être combiné avec un hook utilisant une base isolée.");
         if (_checkpointTest && (_resumeTest || _soakTest || _namedSavesTest))
             throw new InvalidOperationException(
                 "--checkpoint-test ne peut pas être combiné avec --resume-test, --soak-test ou --named-saves-test.");

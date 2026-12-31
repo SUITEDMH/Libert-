@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, fondations transverses, invariant multi-mondes, parcours joueur multi-mondes, persistance et routage/traçabilité de `SetSpeed`.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+**État de revue : 2026-12-30, fondations transverses, invariant multi-mondes, parcours joueur multi-mondes, persistance, récupération SQLite opt-in et routage/traçabilité de `SetSpeed`.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément.
 
 ## 1. Ce qui tourne, module par module
@@ -24,14 +24,14 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 520 tests réussis en Debug et 1 520 en Release**, 0 échec (mesure courante après le routage et la traçabilité de `SetSpeed` du 2026-12-30) :
+**1 530 tests réussis en Debug et 1 530 en Release**, 0 échec (mesure courante après la récupération automatique SQLite opt-in du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 94 |
 | `Libert.Simulation.Tests` | 298 |
 | `Libert.Characters.Tests` | 194 |
-| `Libert.Persistence.Tests` | 107 |
+| `Libert.Persistence.Tests` | 117 |
 | `Libert.Content.Tests` | 219 |
 | `Libert.World.Tests` | 140 |
 | `Libert.Economy.Tests` | 48 |
@@ -39,7 +39,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.Composition.Tests` | 203 |
 | `Libert.Robustness.Tests` | 155 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 520** |
+| **Total** | **1 530** |
 
 ### Godot et hooks
 
@@ -68,6 +68,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - La lecture SQLite vérifie les classes de stockage avec `typeof(...)` : huit lignes altérées sont refusées dans une `Result`, sans conversion implicite ; `UniverseContext NULL` et les migrations legacy restent valides.
 - Les listes de snapshots refusent un `SessionId` vide avec `persistence.invalid_session_id`, comme les autres lectures par session ; `null` continue de désigner toutes les sessions.
 - `BackupAsync` produit une copie SQLite en ligne réouvrable et indépendante, refuse une destination existante ou la base source, et ne laisse pas de destination partielle en cas d’échec.
+- La récupération automatique SQLite est opt-in avec `--recovery-backup` : une copie cohérente validée est rafraîchie après chaque sauvegarde ou renommage, la quarantaine est conservée et aucun fallback silencieux vers une sauvegarde plus ancienne n’est possible. Sans backup valide, Godot continue sans sauvegarde avec avertissement ; les dix tests `AutomaticRecoveryTests` sont verts.
 - `EntityStoreSystem.EncodeSelectedState` encode un fragment validé et `DynamicRegionStreamer.CaptureActiveState` produit la projection du focus sans modifier le store actif. `CaptureState` conserve l’archive complète, y compris les entités gelées.
 - Les budgets atomiques optionnels conservent la projection précédente lors d’un report. Les tests asynchrones couvrent le report d’une préparation terminée, son retry sans doublon de worker et son remplacement explicite par un focus plus récent, sans commit partiel.
 - `DynamicRegionStreamer` expose `GetResourceNodeProjectionState(s)` et `ResourceNodeProjectionState` (`Missing`, `Active`, `Archived`, `PendingLoad`, `PendingUnload`) dans ARCH-010. Ces états sont des previews en lecture seule, sans composant ni codec persisté. Quatre scénarios ciblés couvrent la transition asynchrone bloquée, les préparations obsolètes, la récolte à zéro, la repousse active, l’archive figée et le focus explicite.
@@ -76,7 +77,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - F5 ouvre le dialogue de nom et écrit une sauvegarde manuelle nommée dans le slot du monde actif : `default` pour les workflows legacy/diagnostics, `world-{SessionId:D}` pour le parcours joueur. F7 lit l’historique des slots connus/recherchés, inclut les slots actifs et renomme exactement une ligne. Le hook `--named-saves-test` passe **21 vérifications** en modes normal et `--dynamic-world`, sur `user://test/named-saves-test.db`, sans ouvrir la base du joueur.
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée. Une exception levée par `codec.Read` pendant `ReadCapturedState` ou `RestoreState`, ou par `codec.Write` lors de la comparaison d’une entité existante dans `RestoreSelected`, est convertie en `entity.restore_invalid_state`, sans écriture partielle.
 - Les métadonnées d’une entrée de codec fournie par une capture décodée peuvent également lever une exception. `RestoreSelected` et `WorldRegionRestore.CreateGraph` convertissent désormais ces échecs en `entity.restore_invalid_state`, avant toute mutation. Deux tests adversariaux passent du rouge (`InvalidOperationException`) au vert ; les gates de ce correctif étaient **1 486/1 486** en Debug et Release, Godot **0/0**, campagne **13/13** et reprise dynamique **2 vérifications**.
-- L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
+- L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption est désormais livrée en opt-in avec backup explicite, validation sur copie et quarantaine ; sans backup valide, l’hôte continue sans sauvegarde avec avertissement.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues, `Name` compris, sont comparées à celles de la liste pour refuser toute mutation de ces champs entre les deux.
 - L’initialisation de restauration refuse déjà `LastCompletedTickIndex == long.MaxValue`, ce qui protège le calcul `index + 1` de `PrepareFromCaptureAsync` ; ce garde ne révèle pas de second défaut confirmé.
 - Le correctif de `SimulationLoop.Update` retourne `simulation_loop.tick_index_overflow` au lieu de lever `OverflowException` lorsque `initialTickIndex == long.MaxValue` avec un tick en attente, sans exécuter le tick, avancer l’index ou consommer le temps en attente. Le test adverse a reproduit l’exception puis passe ; `SimulationLoopTests` compte **23/23**. Ce correctif est publié dans `6cabc6a`.
@@ -86,7 +87,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 - **Invariant du coordinateur multi-mondes durci** : une session enregistrée appartient à un seul `WorldCoordinator`. Les reprises, updates, initialisations, arrêts et `SaveAndStopAsync` directs retournent `session.coordinator_owned` ; un second coordinateur refuse le rattachement avec `world.already_registered`. Les sauvegardes explicites et la pause restent disponibles, car elles ne peuvent pas créer un second monde exécutant. Quatre tests de non-régression couvrent ces contournements et le changement de monde après pause. Preuves : `/tmp/libert-coordinator-ownership-red.log` et `/tmp/libert-coordinator-final-*.log` ; gates de ce lot **1 516/1 516** en Debug et Release, Godot **0/0**, campagne **14/14**, multi-mondes **24/24** en normal et dynamique, reprise dynamique **2/2**.
 
-- **Validation du schéma SQLite à l’initialisation** : une base marquée version courante mais avec une colonne obligatoire absente était acceptée, puis ses lectures/écritures échouaient et `RecoverAsync` restait bloqué. Le schéma requis est maintenant validé avant migration/WAL et après migration ; la même règle est partagée avec la validation des backups. Le test rouge `/tmp/libert-schema-missing-column-red.log` devient vert dans `/tmp/libert-schema-missing-column-green-2.log`, avec octets inchangés sur refus et restauration depuis un backup sain. Gates de ce lot : **1 517/1 517** en Debug et Release, persistance **107/107**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**. La récupération automatique reste hors périmètre.
+- **Validation du schéma SQLite à l’initialisation** : une base marquée version courante mais avec une colonne obligatoire absente était acceptée, puis ses lectures/écritures échouaient et `RecoverAsync` restait bloqué. Le schéma requis est maintenant validé avant migration/WAL et après migration ; la même règle est partagée avec la validation des backups. Le test rouge `/tmp/libert-schema-missing-column-red.log` devient vert dans `/tmp/libert-schema-missing-column-green-2.log`, avec octets inchangés sur refus et restauration depuis un backup sain. Gates de ce lot : **1 517/1 517** en Debug et Release, persistance **107/107**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**. À ce lot historique, la récupération automatique était hors périmètre ; le relais courant la livre désormais en opt-in.
 - **Annulation de l’arrêt du scheduler** : `StopAsync` laissait `OperationCanceledException` s’échapper entre deux systèmes. Le contrat arbitré est désormais de poursuivre le cleanup avec `CancellationToken.None`, puis de retourner `scheduler.stop_cancelled`, sans exception échappée. Le test rouge `/tmp/libert-scheduler-stop-cancel-contract-red.log` devient vert (`/tmp/libert-scheduler-stop-cancel-contract-green.log`) et vérifie les deux arrêts, le token neutre et l’absence de faux échec. Gates de ce lot : **1 518/1 518** en Debug et Release, Simulation **296/296**, Composition **203/203**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**.
 - **Routage et traçabilité de `SetSpeed`** : le test rouge `/tmp/libert-set-speed-ownership-red.log` prouvait qu’un appel direct changeait le facteur d’une session enregistrée (1× → 5×). `SetSpeed` retourne désormais un `Result`, refuse `session.coordinator_owned`, et `WorldCoordinator.SetSpeed`/`SetActiveSpeed` routent les changements. `SpeedChangeTrace` conserve au maximum 400 entrées structurées, sans entrée pour un refus ou un facteur inchangé. Tests verts `/tmp/libert-set-speed-green.log` ; gates **1 520/1 520** en Debug et Release, Simulation **298/298**, Composition **203/203**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**.
 
