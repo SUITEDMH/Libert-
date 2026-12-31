@@ -13,13 +13,23 @@ namespace Libert.Simulation.Sessions;
 // both clean up after themselves if anything fails.
 public sealed partial class SessionCoordinator
 {
-    public async ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
+    public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
+        => InitializeCoreAsync(coordinator: null, cancellationToken);
+
+    internal ValueTask<Result> InitializeForCoordinatorAsync(
+        WorldCoordinator coordinator, CancellationToken cancellationToken = default)
+        => InitializeCoreAsync(coordinator, cancellationToken);
+
+    private async ValueTask<Result> InitializeCoreAsync(
+        WorldCoordinator? coordinator, CancellationToken cancellationToken)
     {
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             lock (_sync)
             {
+                if (OwnershipError(coordinator) is { } ownershipError)
+                    return Result.Failure(ownershipError);
                 if (_state != SessionState.Created)
                     return InvalidState("Only a newly created session can be initialized.");
 
@@ -75,9 +85,21 @@ public sealed partial class SessionCoordinator
     /// explicitly if it needs a standby session. When any check fails, the systems are
     /// released, the session faults, and the capture is left untouched.
     /// </summary>
-    public async ValueTask<Result> InitializeRestoredAsync(
+    public ValueTask<Result> InitializeRestoredAsync(
         SessionCapture capture,
         CancellationToken cancellationToken = default)
+        => InitializeRestoredCoreAsync(capture, coordinator: null, cancellationToken);
+
+    internal ValueTask<Result> InitializeRestoredForCoordinatorAsync(
+        WorldCoordinator coordinator,
+        SessionCapture capture,
+        CancellationToken cancellationToken = default)
+        => InitializeRestoredCoreAsync(capture, coordinator, cancellationToken);
+
+    private async ValueTask<Result> InitializeRestoredCoreAsync(
+        SessionCapture capture,
+        WorldCoordinator? coordinator,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(capture);
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -85,6 +107,8 @@ public sealed partial class SessionCoordinator
         {
             lock (_sync)
             {
+                if (OwnershipError(coordinator) is { } ownershipError)
+                    return Result.Failure(ownershipError);
                 if (_state != SessionState.Created)
                     return InvalidState("Only a newly created session can be initialized.");
 

@@ -4,17 +4,17 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30 : 1 494 tests verts en Debug et en
-Release (après l’audit des fondations et les correctifs d’échange),
-builds Godot Debug/Release à 0/0 et campagne de hooks verte (13/13). Ces résultats ne
+Référence .NET locale courante au 2026-12-30 : 1 516 tests verts en Debug et en
+Release (après le durcissement de l’invariant multi-mondes),
+builds Godot Debug/Release à 0/0 et campagne de hooks verte (14/14). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 494 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 494 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 516 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 516 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -88,6 +88,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--slots-test` | choix exact, déduplication, identifiants invalides et refus sans fallback sur une base isolée | code 0 ou 1 |
 | `--named-saves-test` | F5 nommé, historique, renommage exact, payload stable et refus des noms ou slots invalides sur une base isolée | code 0 ou 1 |
 | `--soak-test` | 1 000 ticks, état complet identique à chaque tick et quatre sauvegardes/restaurations répétées | code 0 ou 1 |
+| `--multi-world-test` | un seul monde avancé, horloges en veille conservées et writers isolés, en modes normal et dynamique | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
@@ -96,9 +97,10 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
 - [ ] elle lance la collision, la transition, l'activité, l'apparence, l'économie, les événements,
-      l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées et la longue course, un par un, en mode sans fenêtre
+      l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées, la longue course
+      et le multi-mondes, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 13 hook(s), tous verts`
+      `campagne : 14 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
@@ -116,10 +118,10 @@ Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
 L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, sans Windows. La validation
 distante doit rester sur une branche de travail ou une Pull Request, jamais sur `main`
-sans décision séparée. La campagne locale de **13 hooks** reste la référence de cette
+sans décision séparée. La campagne locale de **14 hooks** reste la référence de cette
 revue. Les runs temporaires **#80 / 52974782953** et **#2 / 52974782897** sont verts
-sur `39e61f4`; aucun run sur le commit de fondations `1f4a476` avec les huit tests et les correctifs
-d’échange n’est encore revendiqué vert.
+sur `39e61f4`; aucun run sur le HEAD courant du durcissement multi-mondes n’est encore
+revendiqué vert.
 
 ## 5. La preuve automatique de la reprise
 

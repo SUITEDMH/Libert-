@@ -127,6 +127,8 @@ public sealed partial class SessionCoordinator
             Task<Result> save;
             lock (_sync)
             {
+                if (OwnershipError(coordinator: null) is { } ownershipError)
+                    return Result.Failure(ownershipError);
                 if (_state == SessionState.Running && _saveQueue is not null)
                     TransitionUnsafe(SessionState.Paused);
 
@@ -134,7 +136,9 @@ public sealed partial class SessionCoordinator
             }
 
             var result = await save.ConfigureAwait(false);
-            return result.IsSuccess ? await StopOwningGateAsync().ConfigureAwait(false) : result;
+            return result.IsSuccess
+                ? await StopOwningGateAsync(coordinator: null).ConfigureAwait(false)
+                : result;
         }
         finally
         {

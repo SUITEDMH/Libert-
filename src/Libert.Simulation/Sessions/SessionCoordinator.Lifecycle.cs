@@ -18,10 +18,21 @@ public sealed partial class SessionCoordinator
     /// </summary>
     public ValueTask<Result> PauseAsync(CancellationToken cancellationToken = default)
         => ChangeStateAsync(SessionState.Running, SessionState.Paused,
-            "Only a running session can be paused.", cancellationToken);
+            "Only a running session can be paused.", cancellationToken, coordinator: null);
+
+    internal ValueTask<Result> PauseForCoordinatorAsync(
+        WorldCoordinator coordinator, CancellationToken cancellationToken = default)
+        => ChangeStateAsync(SessionState.Running, SessionState.Paused,
+            "Only a running session can be paused.", cancellationToken, coordinator);
+
     public ValueTask<Result> ResumeAsync(CancellationToken cancellationToken = default)
         => ChangeStateAsync(SessionState.Paused, SessionState.Running,
-            "Only a paused session can be resumed.", cancellationToken);
+            "Only a paused session can be resumed.", cancellationToken, coordinator: null);
+
+    internal ValueTask<Result> ResumeForCoordinatorAsync(
+        WorldCoordinator coordinator, CancellationToken cancellationToken = default)
+        => ChangeStateAsync(SessionState.Paused, SessionState.Running,
+            "Only a paused session can be resumed.", cancellationToken, coordinator);
     /// <summary>
     /// Changes the speed applied to the elapsed time received from now on.
     /// Time already accumulated is not recalculated.
@@ -35,7 +46,8 @@ public sealed partial class SessionCoordinator
         SessionState expected,
         SessionState next,
         string refusal,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        WorldCoordinator? coordinator)
     {
         // The gate may be held by a request that waits for the current tick,
         // so a system of that tick must not wait for the gate.
@@ -56,6 +68,12 @@ public sealed partial class SessionCoordinator
         {
             lock (_sync)
             {
+                // Pausing never creates a second running world. Keep the
+                // standalone/system pause contract even for a registered world;
+                // resume and every other lifecycle operation remain mediated.
+                if ((coordinator is not null || next != SessionState.Paused)
+                    && OwnershipError(coordinator) is { } ownershipError)
+                    return Result.Failure(ownershipError);
                 if (_state != expected)
                     return InvalidState(refusal);
 
@@ -69,7 +87,15 @@ public sealed partial class SessionCoordinator
     /// already asked are finished first. The host asks for a stop between two updates;
     /// a system cannot, because the rest of its tick would be lost.
     /// </summary>
-    public async ValueTask<Result> StopAsync(CancellationToken cancellationToken = default)
+    public ValueTask<Result> StopAsync(CancellationToken cancellationToken = default)
+        => StopCoreAsync(coordinator: null, cancellationToken);
+
+    internal ValueTask<Result> StopForCoordinatorAsync(
+        WorldCoordinator coordinator, CancellationToken cancellationToken = default)
+        => StopCoreAsync(coordinator, cancellationToken);
+
+    private async ValueTask<Result> StopCoreAsync(
+        WorldCoordinator? coordinator, CancellationToken cancellationToken)
     {
         if (IsCalledDuringTick)
             return Result.Failure(TickInProgress());
@@ -77,17 +103,20 @@ public sealed partial class SessionCoordinator
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await StopOwningGateAsync().ConfigureAwait(false);
+            return await StopOwningGateAsync(coordinator).ConfigureAwait(false);
         }
         finally
         {
             _lifecycleGate.Release();
         }
     }
-    private async ValueTask<Result> StopOwningGateAsync()
+
+    private async ValueTask<Result> StopOwningGateAsync(WorldCoordinator? coordinator)
     {
         lock (_sync)
         {
+            if (OwnershipError(coordinator) is { } ownershipError)
+                return Result.Failure(ownershipError);
             if (_state is not (SessionState.Running or SessionState.Paused or SessionState.Faulted))
                 return InvalidState("Only a running, paused, or faulted session can be stopped.");
 

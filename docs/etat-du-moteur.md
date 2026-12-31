@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, audit des fondations transverses et durcissement des échanges.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+**État de revue : 2026-12-30, audit des fondations transverses, durcissement des échanges et de l’invariant multi-mondes.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément.
 
 ## 1. Ce qui tourne, module par module
@@ -24,31 +24,32 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 494 tests réussis en Debug et 1 494 en Release**, 0 échec (mesure courante après les preuves de fondations transverses et les correctifs d’échange du 2026-12-30) :
+**1 516 tests réussis en Debug et 1 516 en Release**, 0 échec (mesure courante après le durcissement de l’invariant du coordinateur multi-mondes du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 94 |
-| `Libert.Simulation.Tests` | 281 |
+| `Libert.Simulation.Tests` | 295 |
 | `Libert.Characters.Tests` | 194 |
 | `Libert.Persistence.Tests` | 106 |
 | `Libert.Content.Tests` | 219 |
-| `Libert.World.Tests` | 136 |
-| `Libert.Economy.Tests` | 47 |
+| `Libert.World.Tests` | 140 |
+| `Libert.Economy.Tests` | 48 |
 | `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 200 |
+| `Libert.Composition.Tests` | 203 |
 | `Libert.Robustness.Tests` | 155 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 494** |
+| **Total** | **1 516** |
 
 ### Godot et hooks
 
 - Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
-- Campagne `HookCampaign` : **13/13 hooks verts**, collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées et longue course.
+- Campagne `HookCampaign` : **14/14 hooks verts**, collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course et multi-mondes.
 - Hook social : **10/10 vérifications**.
 - Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
 - Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
 - Reprise avec `--dynamic-world` : **RÉUSSI, 2 vérifications** ; le streaming conserve l'archive complète et restaure la projection.
+- Hook multi-mondes : **24/24 vérifications** en modes normal et `--dynamic-world`, avec un seul monde avancé et les horloges en veille conservées.
 - Les hooks `--transition-test` et `--view-benchmark` sont verts ; les passes Xvfb et headless du benchmark de vue sortent **0**.
 - Les hooks de test utilisent des bases isolées ou `--no-saves` ; ils n'écrivent pas dans la sauvegarde du joueur.
 
@@ -82,6 +83,8 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Les captures décodées malformées sont refusées par `RestoreSelected` avec `entity.restore_invalid_state` lorsque la liste d’entités, une entité, des composants ou un codec est nul ; aucune exception ne s’échappe et le store reste inchangé. Preuve rouge/verte dans `/tmp/libert-decoded-structure-red.log` et `/tmp/libert-decoded-structure-green.log`.
 - La planification régionale `WorldRegionRestore.CreateGraph` applique la même validation structurelle aux captures décodées : une liste, une entité, des composants ou un codec nul retourne `entity.restore_invalid_state`, sans exception échappée ni mutation. Preuve rouge/verte dans `/tmp/libert-region-decoded-red.log` et `/tmp/libert-region-decoded-green.log`.
 
+- **Invariant du coordinateur multi-mondes durci** : une session enregistrée appartient à un seul `WorldCoordinator`. Les reprises, updates, initialisations, arrêts et `SaveAndStopAsync` directs retournent `session.coordinator_owned` ; un second coordinateur refuse le rattachement avec `world.already_registered`. Les sauvegardes explicites et la pause restent disponibles, car elles ne peuvent pas créer un second monde exécutant. Quatre tests de non-régression couvrent ces contournements et le changement de monde après pause. Preuves : `/tmp/libert-coordinator-ownership-red.log` et `/tmp/libert-coordinator-final-*.log` ; gates courants **1 516/1 516** en Debug et Release, Godot **0/0**, campagne **14/14**, multi-mondes **24/24** en normal et dynamique, reprise dynamique **2/2**.
+
 ### Fondations transverses — preuves du 2026-12-30
 
 - Huit tests ont été ajoutés : isolation d’une session en pause, 10 000 ticks avec horloge et index exacts, 10 000 échanges alternés, 10 000 join/leave sans dérive, contrôle des dépendances Core/Simulation, et trois reproductions adversariales des échanges.
@@ -93,7 +96,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 ## 3. Ce qui n'est pas prouvé
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
-- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks pour cette passe. Les deux runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais aucun run sur le commit de fondations `1f4a476` avec les huit tests et les correctifs d’échange n’est revendiqué.
+- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks pour cette passe. Les deux runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais aucun run sur le HEAD courant du durcissement multi-mondes n’est revendiqué ; les workflows ne se déclenchent pas sur cette branche de travail au push.
 - **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 
@@ -107,6 +110,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Accepté` après validation du porteur. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté sans validation distincte. |
 | Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. Les budgets atomiques optionnels et le LOD de présentation sont implémentés avec mesures ; la calibration des seuils hard sur machine cible reste ouverte. Le gel des zones lointaines est arbitré et conservé, sans rattrapage. |
 | Capture/restauration | La capture complète et la restauration partielle par région sont testées. L’API de projection en lecture seule des `ResourceNode` est livrée dans ARCH-010 ; la calibration des budgets de transition sur machine cible reste un chantier distinct. Le gel des zones lointaines est arbitré et conservé. Le chargement asynchrone des scènes Godot n’est pas décidé. |
+| Multi-mondes | L’invariant d’un seul monde exécutant par `WorldCoordinator` est prouvé, y compris contre les appels directs de cycle de vie et le double rattachement. Le parcours joueur de changement de monde reste un chantier distinct. |
 | Métadonnées de reprise | `Name` est comparé entre la liste et la relecture. La limite de `GameVersion`, `UniverseContext` et `IntegrityStatus` est documentée et conservée (arbitrage du 2026-12-30), sans extension du contrat `SnapshotInfo`. |
 | Fichiers longs | Plusieurs fichiers restent au-dessus de 300 lignes ; leur réduction est une dette de lisibilité, pas un blocage fonctionnel démontré. |
 | Validation humaine | Windows, assets/licences et arbitrages `Proposée`/`À confirmer`/`Ouverte` restent ouverts. |

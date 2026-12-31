@@ -109,7 +109,45 @@ public sealed class WorldCoordinatorTests
     }
 
     [Fact]
-    public async Task ActivateAsync_RefusesUnknownAndRunningStandbyWithoutPausingCurrent()
+    public async Task ActivateAsync_RefusesUnknownWorldWithoutPausingCurrent()
+    {
+        var coordinator = new WorldCoordinator();
+        var (first, _, _) = NewWorld();
+        Assert.True((await coordinator.RegisterAsync(first)).IsSuccess);
+        Assert.True((await coordinator.ActivateAsync(first.Id)).IsSuccess);
+
+        var unknown = await coordinator.ActivateAsync(SessionId.New());
+
+        Assert.True(unknown.IsFailure);
+        Assert.Equal("world.unknown", unknown.Error?.Code);
+        Assert.Equal(first.Id, coordinator.ActiveWorldId);
+        Assert.Equal(SessionState.Running, first.State);
+    }
+
+    [Fact]
+    public async Task RegisteredWorld_RefusesDirectResumeAndUpdate()
+    {
+        var coordinator = new WorldCoordinator();
+        var (first, _, _) = NewWorld();
+        var (second, secondSystem, _) = NewWorld();
+        Assert.True((await coordinator.RegisterAsync(first)).IsSuccess);
+        Assert.True((await coordinator.RegisterAsync(second)).IsSuccess);
+        Assert.True((await coordinator.ActivateAsync(first.Id)).IsSuccess);
+
+        var resumed = await second.ResumeAsync();
+        var updated = second.Update(TimeSpan.FromSeconds(1));
+
+        Assert.True(resumed.IsFailure);
+        Assert.Equal("session.coordinator_owned", resumed.Error?.Code);
+        Assert.True(updated.IsFailure);
+        Assert.Equal("session.coordinator_owned", updated.Error?.Code);
+        Assert.Equal(SessionState.Paused, second.State);
+        Assert.Empty(secondSystem.Contexts);
+        Assert.Equal(SessionState.Running, first.State);
+    }
+
+    [Fact]
+    public async Task RegisteredWorld_DirectPauseRemainsSafeAndCoordinatorCanSwitch()
     {
         var coordinator = new WorldCoordinator();
         var (first, _, _) = NewWorld();
@@ -117,18 +155,54 @@ public sealed class WorldCoordinatorTests
         Assert.True((await coordinator.RegisterAsync(first)).IsSuccess);
         Assert.True((await coordinator.RegisterAsync(second)).IsSuccess);
         Assert.True((await coordinator.ActivateAsync(first.Id)).IsSuccess);
-        Assert.True((await second.ResumeAsync()).IsSuccess);
 
-        var unknown = await coordinator.ActivateAsync(SessionId.New());
-        var running = await coordinator.ActivateAsync(second.Id);
+        var paused = await first.PauseAsync();
 
-        Assert.True(unknown.IsFailure);
-        Assert.Equal("world.unknown", unknown.Error?.Code);
-        Assert.True(running.IsFailure);
-        Assert.Equal("world.standby_running", running.Error?.Code);
+        Assert.True(paused.IsSuccess, paused.Error?.Message);
+        Assert.Equal(SessionState.Paused, first.State);
         Assert.Equal(first.Id, coordinator.ActiveWorldId);
-        Assert.Equal(SessionState.Running, first.State);
-        Assert.True((await second.PauseAsync()).IsSuccess);
+        Assert.True((await coordinator.ActivateAsync(second.Id)).IsSuccess);
+        Assert.Equal(SessionState.Paused, first.State);
+        Assert.Equal(SessionState.Running, second.State);
+        Assert.Equal(second.Id, coordinator.ActiveWorldId);
+    }
+
+    [Fact]
+    public async Task RegisteredWorld_CannotBeRegisteredInTwoCoordinators()
+    {
+        var firstCoordinator = new WorldCoordinator();
+        var secondCoordinator = new WorldCoordinator();
+        var (session, _, _) = NewWorld();
+        Assert.True((await firstCoordinator.RegisterAsync(session)).IsSuccess);
+
+        var duplicate = await secondCoordinator.RegisterAsync(session);
+
+        Assert.True(duplicate.IsFailure);
+        Assert.Equal("world.already_registered", duplicate.Error?.Code);
+        Assert.Equal(session.Id, Assert.Single(firstCoordinator.WorldIds));
+        Assert.Empty(secondCoordinator.WorldIds);
+        Assert.True((await firstCoordinator.StopAsync(session.Id)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task RegisteredWorld_RefusesDirectStop()
+    {
+        var coordinator = new WorldCoordinator();
+        var (session, _, writer) = NewWorld();
+        Assert.True((await coordinator.RegisterAsync(session)).IsSuccess);
+        Assert.True((await coordinator.ActivateAsync(session.Id)).IsSuccess);
+
+        var stopped = await session.StopAsync();
+        var savedAndStopped = await session.SaveAndStopAsync();
+
+        Assert.True(stopped.IsFailure);
+        Assert.Equal("session.coordinator_owned", stopped.Error?.Code);
+        Assert.True(savedAndStopped.IsFailure);
+        Assert.Equal("session.coordinator_owned", savedAndStopped.Error?.Code);
+        Assert.Empty(writer.Received);
+        Assert.Equal(SessionState.Running, session.State);
+        Assert.Equal(session.Id, coordinator.ActiveWorldId);
+        Assert.True((await coordinator.StopAsync(session.Id)).IsSuccess);
     }
 
     [Fact]

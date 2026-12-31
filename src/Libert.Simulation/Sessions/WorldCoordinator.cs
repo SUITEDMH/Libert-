@@ -15,7 +15,10 @@ namespace Libert.Simulation.Sessions;
 /// pauses the current one first. Saving is always explicit and addressed to one
 /// world: registering or switching worlds never writes a snapshot implicitly.
 /// The host owns the entity store, the Godot scene and the composition of each
-/// scheduler; none of those objects is referenced here.
+/// scheduler; none of those objects is referenced here. A registered session
+/// cannot be resumed, updated, initialized, stopped or save-stopped directly:
+/// those operations must go through this coordinator. Explicit saves and pauses
+/// remain available because they cannot create a second running world.
 /// </remarks>
 public sealed partial class WorldCoordinator
 {
@@ -99,7 +102,7 @@ public sealed partial class WorldCoordinator
             {
                 return active is null
                     ? Result<SimulationLoopUpdateResult>.Failure(NoActive())
-                    : active.Update(elapsed);
+                    : active.UpdateForCoordinator(this, elapsed);
             }
             finally
             {

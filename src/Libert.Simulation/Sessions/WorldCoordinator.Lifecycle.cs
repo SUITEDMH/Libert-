@@ -26,6 +26,8 @@ public sealed partial class WorldCoordinator
             return Result.Failure(TickInProgress());
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var attached = false;
+        var registered = false;
         try
         {
             lock (_sync)
@@ -33,6 +35,13 @@ public sealed partial class WorldCoordinator
                 if (_worlds.ContainsKey(world.Id))
                     return Result.Failure(Duplicate(world.Id));
             }
+
+            // Ownership is claimed before initialization so no direct caller can
+            // resume or update this world while registration is in progress.
+            var attachment = world.AttachToWorldCoordinator(this);
+            if (attachment.IsFailure)
+                return attachment;
+            attached = true;
 
             if (capture is not null && world.State != SessionState.Created)
                 return Result.Failure(InvalidState(
@@ -47,8 +56,8 @@ public sealed partial class WorldCoordinator
             if (world.State == SessionState.Created)
             {
                 var initialized = capture is null
-                    ? await world.InitializeAsync(cancellationToken).ConfigureAwait(false)
-                    : await world.InitializeRestoredAsync(capture, cancellationToken)
+                    ? await world.InitializeForCoordinatorAsync(this, cancellationToken).ConfigureAwait(false)
+                    : await world.InitializeRestoredForCoordinatorAsync(this, capture, cancellationToken)
                         .ConfigureAwait(false);
                 if (initialized.IsFailure)
                     return initialized;
@@ -57,10 +66,10 @@ public sealed partial class WorldCoordinator
                 // registered instance paused, even when the caller cancels just
                 // after initialization: an unregistered running world would
                 // violate the one-active-world invariant.
-                var paused = await world.PauseAsync(CancellationToken.None).ConfigureAwait(false);
+                var paused = await world.PauseForCoordinatorAsync(this, CancellationToken.None).ConfigureAwait(false);
                 if (paused.IsFailure)
                 {
-                    var stopped = await world.StopAsync(CancellationToken.None).ConfigureAwait(false);
+                    var stopped = await world.StopForCoordinatorAsync(this, CancellationToken.None).ConfigureAwait(false);
                     return stopped.IsSuccess
                         ? paused
                         : Result.Failure(Error.Combine(
@@ -74,11 +83,14 @@ public sealed partial class WorldCoordinator
             {
                 if (!_worlds.TryAdd(world.Id, world))
                     return Result.Failure(Duplicate(world.Id));
+                registered = true;
             }
             return Result.Success();
         }
         finally
         {
+            if (attached && !registered)
+                world.DetachFromWorldCoordinator(this);
             _gate.Release();
         }
     }
@@ -126,7 +138,7 @@ public sealed partial class WorldCoordinator
             {
                 if (current.State == SessionState.Running)
                 {
-                    var paused = await current.PauseAsync(cancellationToken).ConfigureAwait(false);
+                    var paused = await current.PauseForCoordinatorAsync(this, cancellationToken).ConfigureAwait(false);
                     if (paused.IsFailure)
                         return paused;
                     pausedCurrent = true;
@@ -139,13 +151,13 @@ public sealed partial class WorldCoordinator
             }
 
             var activated = target.State == SessionState.Created
-                ? await target.InitializeAsync(cancellationToken).ConfigureAwait(false)
-                : await target.ResumeAsync(cancellationToken).ConfigureAwait(false);
+                ? await target.InitializeForCoordinatorAsync(this, cancellationToken).ConfigureAwait(false)
+                : await target.ResumeForCoordinatorAsync(this, cancellationToken).ConfigureAwait(false);
             if (activated.IsFailure)
             {
                 if (pausedCurrent)
                 {
-                    var rolledBack = await current!.ResumeAsync(CancellationToken.None)
+                    var rolledBack = await current!.ResumeForCoordinatorAsync(this, CancellationToken.None)
                         .ConfigureAwait(false);
                     if (rolledBack.IsFailure)
                     {
@@ -184,7 +196,7 @@ public sealed partial class WorldCoordinator
                     : null;
             return active is null
                 ? Result.Failure(NoActive())
-                : await active.PauseAsync(cancellationToken).ConfigureAwait(false);
+                : await active.PauseForCoordinatorAsync(this, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -214,7 +226,7 @@ public sealed partial class WorldCoordinator
                     return Result.Failure(Unknown(worldId));
             }
 
-            var stopped = await world.StopAsync(cancellationToken).ConfigureAwait(false);
+            var stopped = await world.StopForCoordinatorAsync(this, cancellationToken).ConfigureAwait(false);
             if (stopped.IsSuccess)
             {
                 lock (_sync)
@@ -223,6 +235,7 @@ public sealed partial class WorldCoordinator
                     if (_activeWorldId == worldId)
                         _activeWorldId = null;
                 }
+                world.DetachFromWorldCoordinator(this);
             }
             return stopped;
         }

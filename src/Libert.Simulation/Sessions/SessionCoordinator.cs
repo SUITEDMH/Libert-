@@ -23,6 +23,10 @@ public sealed partial class SessionCoordinator
     private readonly TimeSpan? _automaticSaveInterval;
     private readonly SimulationRandomness? _randomness;
 
+    // A registered world is owned by exactly one WorldCoordinator. The reference
+    // is volatile so a direct caller can be refused without waiting for a tick.
+    private volatile WorldCoordinator? _worldCoordinator;
+
     // Saves asked by the systems of the current tick, to start once it has ended.
     private readonly List<Action> _savesAfterTick = [];
 
@@ -114,6 +118,50 @@ public sealed partial class SessionCoordinator
 
     private Result InvalidState(string message)
         => Result.Failure(new Error("session.invalid_state", message, ErrorSeverity.Warning));
+
+    /// <summary>Claims the lifecycle of a world before it is registered.</summary>
+    internal Result AttachToWorldCoordinator(WorldCoordinator coordinator)
+    {
+        ArgumentNullException.ThrowIfNull(coordinator);
+        lock (_sync)
+        {
+            if (_worldCoordinator is not null)
+                return Result.Failure(new Error(
+                    "world.already_registered",
+                    $"World session '{Id}' is already registered with a world coordinator.",
+                    ErrorSeverity.Error));
+
+            _worldCoordinator = coordinator;
+            return Result.Success();
+        }
+    }
+
+    /// <summary>Releases ownership only when the stopping coordinator still owns it.</summary>
+    internal void DetachFromWorldCoordinator(WorldCoordinator coordinator)
+    {
+        lock (_sync)
+        {
+            if (ReferenceEquals(_worldCoordinator, coordinator))
+                _worldCoordinator = null;
+        }
+    }
+
+    // The caller supplies the coordinator for host-mediated operations, or null
+    // for the standalone public API. The check is repeated under _sync by each
+    // operation so registration cannot race with a direct lifecycle request.
+    private Error? OwnershipError(WorldCoordinator? coordinator)
+    {
+        var owner = _worldCoordinator;
+        if (coordinator is null)
+            return owner is null ? null : CoordinatorOwned();
+
+        return ReferenceEquals(owner, coordinator) ? null : CoordinatorOwned();
+    }
+
+    private static Error CoordinatorOwned()
+        => new("session.coordinator_owned",
+            "The lifecycle of a registered world is owned by its world coordinator.",
+            ErrorSeverity.Error);
 
     private void TransitionUnsafe(SessionState next)
         => _state = SessionLifecycle.Transition(_state, next);
