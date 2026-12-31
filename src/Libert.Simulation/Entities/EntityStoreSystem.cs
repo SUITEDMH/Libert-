@@ -554,56 +554,70 @@ public sealed class EntityStoreSystem
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(entityIds);
 
-        if (state.Entities is null)
-            return Failure("entity.restore_invalid_state",
-                "The decoded capture has no entity list.");
-
-        var byId = new Dictionary<EntityId, CapturedEntityState>();
-        foreach (var entity in state.Entities)
+        List<CapturedEntityState> selected = [];
+        try
         {
-            if (entity is null || entity.Components is null)
+            if (state.Entities is null)
                 return Failure("entity.restore_invalid_state",
-                    "The decoded capture contains an invalid entity.");
-            if (!byId.TryAdd(entity.Info.Id, entity))
-                return Failure("entity.restore_duplicate_id",
-                    $"Entity '{entity.Info.Id}' appears twice in the capture.");
-            foreach (var component in entity.Components)
+                    "The decoded capture has no entity list.");
+
+            var byId = new Dictionary<EntityId, CapturedEntityState>();
+            foreach (var entity in state.Entities)
             {
-                if (component is null || component.Codec is null
-                    || component.Codec.ComponentType is null)
+                if (entity is null || entity.Components is null)
                     return Failure("entity.restore_invalid_state",
-                        "The decoded capture contains an invalid component.");
+                        "The decoded capture contains an invalid entity.");
+                if (!byId.TryAdd(entity.Info.Id, entity))
+                    return Failure("entity.restore_duplicate_id",
+                        $"Entity '{entity.Info.Id}' appears twice in the capture.");
+                foreach (var component in entity.Components)
+                {
+                    if (component is null || component.Codec is null
+                        || component.Codec.ComponentType is null)
+                        return Failure("entity.restore_invalid_state",
+                            "The decoded capture contains an invalid component.");
+                }
             }
-        }
 
-        var selectedIds = new HashSet<EntityId>();
-        foreach (var id in entityIds)
-        {
-            if (!selectedIds.Add(id))
-                continue;
-            if (!byId.ContainsKey(id))
-                return Failure("entity.restore_invalid_state",
-                    $"Entity '{id}' is missing from the capture.");
-        }
-
-        // Keep capture order, rather than the order of the caller's set.
-        var selected = state.Entities
-            .Where(entity => selectedIds.Contains(entity.Info.Id))
-            .ToList();
-
-        foreach (var entity in selected)
-        {
-            foreach (var component in entity.Components)
+            var selectedIds = new HashSet<EntityId>();
+            foreach (var id in entityIds)
             {
-                if (!_codecs.TryGet(component.Codec.ComponentType, out var targetCodec)
-                    || targetCodec.Key != component.Codec.Key)
-                    return Failure("entity.restore_unknown_component",
-                        $"No compatible codec is registered for component '{component.Codec.Key}'.");
+                if (!selectedIds.Add(id))
+                    continue;
+                if (!byId.ContainsKey(id))
+                    return Failure("entity.restore_invalid_state",
+                        $"Entity '{id}' is missing from the capture.");
             }
 
-            if (Store.Contains(entity.Info.Id)
-                && ValidateExisting(entity) is { } existingError)
-                return Result.Failure(existingError);
+            // Keep capture order, rather than the order of the caller's set.
+            selected = state.Entities
+                .Where(entity => selectedIds.Contains(entity.Info.Id))
+                .ToList();
+
+            foreach (var entity in selected)
+            {
+                foreach (var component in entity.Components)
+                {
+                    if (!_codecs.TryGet(component.Codec.ComponentType, out var targetCodec)
+                        || targetCodec.Key != component.Codec.Key)
+                        return Failure("entity.restore_unknown_component",
+                            $"No compatible codec is registered for component '{component.Codec.Key}'.");
+                }
+
+                if (Store.Contains(entity.Info.Id)
+                    && ValidateExisting(entity) is { } existingError)
+                    return Result.Failure(existingError);
+            }
+        }
+        catch (Exception exception)
+        {
+            // Codec metadata and caller-provided collections are untrusted at
+            // this boundary. Validate before Apply so a refusal cannot mutate
+            // the target store.
+            return Result.Failure(Error.FromException(
+                "entity.restore_invalid_state",
+                "The decoded capture could not be validated",
+                ErrorSeverity.Error, exception));
         }
 
         return Apply(selected, allowExistingIdentical: true);

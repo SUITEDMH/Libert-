@@ -10,12 +10,12 @@
 
 Les résultats ci-dessous sont des exécutions locales, pas une validation humaine Windows ni un run CI distant.
 
-- `dotnet test Libert.sln` : **1 484/1 484 tests en Debug**, 0 échec (mesure courante après le correctif de la planification régionale du 2026-12-30).
-- `dotnet test Libert.sln --configuration Release` : **1 484/1 484 tests en Release**, 0 échec (mesure courante de ce correctif).
+- `dotnet test Libert.sln` : **1 486/1 486 tests en Debug**, 0 échec (mesure courante après le durcissement des métadonnées de codec du 2026-12-30).
+- `dotnet test Libert.sln --configuration Release` : **1 486/1 486 tests en Release**, 0 échec (mesure courante de ce correctif).
 - Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
 - Campagne `HookCampaign` : **13/13 hooks verts** : collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées et longue course.
 - Hooks complémentaires : social **10/10**, reprise portée **RÉUSSI (2 vérifications)**, activité **5/5**, reprise avec `--dynamic-world` **RÉUSSI (2 vérifications)**, sauvegardes nommées **21/21** en modes normal et dynamique.
-- Les workflows GitHub restent suspendus sur demande de l’utilisateur ; ils n’ont pas été relancés ni branchés sur une PR.
+- L’utilisateur a autorisé la CI distante et les benchmarks le 2026-12-30 ; les trois passes locales .NET et Godot sont consignées dans ARCH-007. Aucun run distant n’est encore revendiqué vert.
 
 ## Sources consultées
 
@@ -60,7 +60,7 @@ Un document de référence décrit une exigence, pas une preuve d’implémentat
 | `SYS-STREAM` | P4 | **Partiel avancé** : streamer, archive complète, budgets atomiques optionnels, LOD/culling de présentation, benchmarks et projection en lecture seule des `ResourceNode` existent ; le chargement est actif manuellement avec `--dynamic-world`. | L’activation par défaut est écartée. La calibration des seuils hard sur machine cible reste ouverte ; le gel des zones lointaines est arbitré et conservé. Le chargement asynchrone des scènes Godot n’est pas décidé. | Benchmarks de transition et `--view-benchmark`, puis calibration sur la machine de référence. |
 | `SYS-SAVE` | P0/P1 | **Partiel avancé** : SQLite v5, slots, `Checkpoint`, noms facultatifs, migration `default`, rétention isolée, versions de contenus, reprise par slot, identité du joueur persistante, workflows Godot F5/F6/F7 et sélection de reprise par slot. | Validation humaine Windows du parcours joueur reste ouverte. Les APIs legacy restent sur `default`. | Sauvegarde/rechargement sans perte, checkpoint distinct non destructif, renommage exact sans changement de reprise et validation humaine du parcours restant. |
 | `SYS-TOOLS` | P0/P3 | **Partiel** : bibliothèque, CLI et panneau d’édition de contenu existent. | Import/export, documentation et traçabilité individuelle des activités/métiers restent à compléter. | Ajout d’un métier ou événement sans écrire de C#. |
-| `SYS-QUALITY` | P0 | **Socle présent** : 1 484 tests Debug/Release, builds Godot 0/0 et campagne 13/13 après le correctif de la planification régionale du 2026-12-30. | Aucun workflow distant validé ; workflows suspendus. Benchmarks, licences et validation Windows restent à compléter. | CI validée seulement avec nouvelle autorisation, puis benchmarks reproductibles. |
+| `SYS-QUALITY` | P0 | **Socle présent** : 1 486 tests Debug/Release, builds Godot 0/0, campagne 13/13 et trois passes de benchmarks locales après le durcissement des métadonnées de codec du 2026-12-30. | Run CI distant à confirmer ; licences et validation Windows restent à compléter. La calibration des seuils hard sur machine cible demeure distincte. | CI validée avec l’autorisation donnée, benchmarks reproductibles, puis validation Windows. |
 | `SYS-OPS` | P4 | **Partiel** : checklist Windows et validations Linux existent. | Validation Windows, packaging et crash reports ne sont pas faits. | Build Windows reproductible et essai sur configuration réelle. |
 
 ## Constats transverses importants
@@ -70,7 +70,7 @@ Un document de référence décrit une exigence, pas une preuve d’implémentat
 3. **Identité du joueur** : les nouvelles sauvegardes portent `character.player` sur l’entité. La reprise utilise cet identifiant stable, même si un PNJ porte le même nom. Une sauvegarde legacy sans marqueur n’est acceptée que si le nom legacy est unique ; elle est migrée au prochain enregistrement. Un nom absent ou ambigu est refusé.
 4. **Streaming** : le code dynamique présent dans `DynamicRegionStreamer` et ses tests n’est plus une dette d’absence. Il est opt-in dans Godot (`--dynamic-world`), avec activation manuelle documentée dans ARCH-009 ; l’activation par défaut est écartée. Les budgets atomiques optionnels et le LOD de présentation sont décrits dans ADR-0010, distinct de ADR-0008. L’API de projection des `ResourceNode` est documentée dans ARCH-010 ; les niveaux de simulation restent à décider.
 5. **Sauvegarde** : le socle SQLite v5, les slots, le checkpoint, les noms facultatifs, F5/F7 et la sélection de reprise par slot sont implémentés avec migrations et tests de non-destruction. La validation humaine du parcours joueur reste à faire.
-6. **CI et plateformes** : les tests locaux sont verts, mais aucun run distant n’est confirmé vert. Les workflows restent suspendus ; la validation Windows reste manuelle.
+6. **CI et plateformes** : les tests locaux sont verts ; la CI et les benchmarks ont été autorisés le 2026-12-30, mais aucun run distant n’est confirmé vert. La validation Windows reste manuelle.
 
 ## Increments de cette revue
 
@@ -95,8 +95,9 @@ Un document de référence décrit une exigence, pas une preuve d’implémentat
 | Chronologie des captures | La validation combinée `instant + pending + fraction` refuse une chronologie au-delà de `long.MaxValue` à la restauration, à l’écriture SQLite et à la lecture JSON ; les captures invalides ne sont ni initialisées ni écrites, et le format du payload reste inchangé. | Rouges/verts : `/tmp/libert-restore-timeline-red-2.log`, `/tmp/libert-restore-timeline-green.log`, `/tmp/libert-capture-writer-timeline-red.log`, `/tmp/libert-capture-writer-timeline-green.log`, `/tmp/libert-capture-parser-timeline-red.log`, `/tmp/libert-capture-timeline-targeted-green.log` ; suites Debug/Release **1 482/1 482**, builds Godot **0/0**, campagne **13/13**. Windows et CI distante non validés. |
 | Captures décodées malformées | `RestoreSelected` valide la structure avant le pré-traitement et retourne `entity.restore_invalid_state` pour une liste, une entité, des composants ou un codec nuls, sans exception échappée ni mutation. | Test `AMalformedDecodedCapture_IsReturnedAsAResultInsteadOfEscaping` : rouge `/tmp/libert-decoded-structure-red.log`, vert `/tmp/libert-decoded-structure-green.log`, rollback `/tmp/libert-decoded-structure-regression-green.log` ; suites Debug/Release **1 483/1 483**, builds Godot **0/0**, campagne **13/13**. Windows et CI distante non validés. |
 | Planification régionale | `WorldRegionRestore.CreateGraph` refuse une capture décodée malformée avec `entity.restore_invalid_state`, au lieu de lever une `NullReferenceException`, sans modifier le store cible ni la sélection géographique. | Test `RestoreRegion_WithMissingDecodedEntityList_ReturnsFailureWithoutMutation` : rouge `/tmp/libert-region-decoded-red.log`, vert `/tmp/libert-region-decoded-green.log`, `WorldRegionRestoreTests` **14/14** ; suites Debug/Release **1 484/1 484**, builds Godot **0/0**, campagne **13/13**. Windows et CI distante non validés. |
+| Métadonnées de codec adversariales | Une entrée `IComponentCodecEntry` dont `ComponentType` lève une exception pouvait faire échapper `InvalidOperationException` à `RestoreSelected` et `WorldRegionRestore.CreateGraph`. Les validations sont maintenant contenues dans `entity.restore_invalid_state`, avant toute mutation. | Rouges `/tmp/libert-codec-metadata-red.log` et `/tmp/libert-region-codec-metadata-red.log` ; verts `/tmp/libert-codec-metadata-green.log` et `/tmp/libert-region-codec-metadata-green.log` (1/1 chacun) ; suites Debug/Release **1 486/1 486**, builds Godot **0/0**, campagne **13/13**, reprise dynamique **2 vérifications**. Correctif local validé ; push et run CI à confirmer. |
 
-Les increments antérieurs de cette revue étaient locaux. Les changements sont suivis par Git ; aucun workflow GitHub n’a été activé.
+Les increments antérieurs de cette revue étaient locaux. Les changements sont suivis par Git ; aucun workflow GitHub n’a été activé à ce stade.
 
 ## Arbitrages requis avant les prochains lots
 
@@ -105,7 +106,7 @@ Ces points ne sont pas des décisions validées par supposition :
 - **Activités** : faire valider les signatures de l’ADR-0009 et ses limites, puis seulement brancher une activité pilotée par les documents.
 - **Sauvegardes** : la v5, la migration `default`, les noms facultatifs, le checkpoint, F5/F6/F7 et la sélection de slots sont implémentés et testés headless ; faire valider le parcours joueur sur Windows. `ARCH-004` reste `Proposé`.
 - **Streaming** : conserver `--dynamic-world` en opt-in et ne pas l’activer par défaut ; la calibration des budgets hard sur machine cible reste une mesure distincte, et le gel des zones lointaines est arbitré et conservé. Le LOD de présentation ne modifie pas la sélection de simulation.
-- **Plateformes/CI** : validation Windows humaine et nouvelle autorisation avant tout workflow distant.
+- **Plateformes/CI** : validation Windows humaine ; CI et benchmarks ont été autorisés le 2026-12-30, avec un run distant encore à confirmer.
 
 ## Vérification obligatoire après chaque increment
 

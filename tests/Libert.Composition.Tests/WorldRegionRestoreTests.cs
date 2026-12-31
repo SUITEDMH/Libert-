@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Results;
 using Libert.Core.Time;
 using Libert.Simulation.Entities;
 using Libert.World;
@@ -377,6 +378,31 @@ public sealed class WorldRegionRestoreTests
         }
     }
 
+    [Fact]
+    public void RestoreRegion_WithThrowingCodecMetadata_ReturnsFailureWithoutMutation()
+    {
+        var codecs = SessionCodecs.Build();
+        var target = new EntityStore();
+        var sentinel = Entity(target, Guid.NewGuid(),
+            new Location(new WorldPosition(50, 50)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+        var before = targetSystem.CaptureState();
+        var capture = new CapturedEntityStoreState([
+            new CapturedEntityState(new EntityInfo(EntityId.New(), null, 0), [
+                new CapturedComponentState(new ThrowingMetadataCodec(),
+                    new Location(new WorldPosition(5, 5)))
+            ])
+        ]);
+
+        var restored = WorldRegionRestore.RestoreRegion(
+            targetSystem, capture, EntityId.New());
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", restored.Error?.Code);
+        Assert.Equal(before, targetSystem.CaptureState());
+        Assert.True(target.Contains(sentinel));
+    }
+
     private static string RegionCaptureWithComponent(
         bool onRegion,
         string key,
@@ -406,6 +432,20 @@ public sealed class WorldRegionRestoreTests
             ["key"] = key,
             ["value"] = new JsonObject()
         });
+    }
+
+    private sealed class ThrowingMetadataCodec : IComponentCodecEntry
+    {
+        public ContentId Key => ContentId.Parse("world.location");
+
+        public Type ComponentType
+            => throw new InvalidOperationException("Adversarial metadata failure.");
+
+        public string Write(object component)
+            => throw new InvalidOperationException("Adversarial metadata failure.");
+
+        public Result<object> Read(string json)
+            => throw new InvalidOperationException("Adversarial metadata failure.");
     }
 
     private static EntityId Zone(

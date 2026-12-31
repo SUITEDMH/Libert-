@@ -4,8 +4,8 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30 : 1 484 tests verts en Debug et en
-Release (après le correctif de la planification régionale),
+Référence .NET locale courante au 2026-12-30 : 1 486 tests verts en Debug et en
+Release (après le durcissement des métadonnées de codec),
 builds Godot Debug/Release à 0/0 et campagne de hooks verte (13/13). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
@@ -13,8 +13,8 @@ cochent pas les étapes Windows ci-dessous.
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 484 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 484 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 486 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 486 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -112,12 +112,12 @@ Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 - [ ] lancer en fenêtré `godot --path godot -- --view-benchmark --dynamic-world --no-saves` pour mesurer `FramePostDraw`, puis rapporter le matériel et le renderer ;
 - [ ] ne pas cocher de seuil `MaxEntities`/`MaxDuration` sans une décision séparée : les mesures locales ne valident pas la machine cible et `--dynamic-world` reste opt-in.
 
-## 4 quater. La campagne dans la CI (suspendue)
+## 4 quater. La campagne dans la CI (autorisée, run à confirmer)
 
-Les workflows GitHub sont suspendus sur demande de l'utilisateur. Ne pas les relancer,
-les brancher sur des Pull Requests ou les présenter comme validés sans nouvelle
-autorisation explicite. La campagne locale de **13 hooks** reste la référence de cette
-revue ; aucun run distant n'est revendiqué.
+L'utilisateur a autorisé la CI distante et les benchmarks le 2026-12-30. La validation
+distante doit rester sur une branche de travail ou une Pull Request, jamais sur `main`
+sans décision séparée. La campagne locale de **13 hooks** reste la référence de cette
+revue ; aucun run distant n'est encore revendiqué vert.
 
 ## 5. La preuve automatique de la reprise
 

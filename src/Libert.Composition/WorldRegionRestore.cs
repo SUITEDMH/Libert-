@@ -142,34 +142,46 @@ public static class WorldRegionRestore
         CapturedEntityStoreState capture,
         IReadOnlyDictionary<EntityId, List<EntityId>>? incomingFamilyReferences = null)
     {
-        if (capture.Entities is null)
-            return Result<RestoreGraph>.Failure(Error(
-                "entity.restore_invalid_state",
-                "The decoded capture has no entity list."));
-
-        var sourceIds = new HashSet<EntityId>();
-        foreach (var entity in capture.Entities)
+        try
         {
-            if (entity is null || entity.Components is null)
+            if (capture.Entities is null)
                 return Result<RestoreGraph>.Failure(Error(
                     "entity.restore_invalid_state",
-                    "The decoded capture contains an invalid entity."));
-            if (entity.Info.Id.IsEmpty || !sourceIds.Add(entity.Info.Id))
-                return Result<RestoreGraph>.Failure(Error(
-                    "entity.restore_duplicate_id",
-                    $"Entity '{entity.Info.Id}' is empty or appears twice in the capture."));
-            foreach (var component in entity.Components)
+                    "The decoded capture has no entity list."));
+
+            var sourceIds = new HashSet<EntityId>();
+            foreach (var entity in capture.Entities)
             {
-                if (component is null || component.Codec is null
-                    || component.Codec.ComponentType is null)
+                if (entity is null || entity.Components is null)
                     return Result<RestoreGraph>.Failure(Error(
                         "entity.restore_invalid_state",
-                        "The decoded capture contains an invalid component."));
+                        "The decoded capture contains an invalid entity."));
+                if (entity.Info.Id.IsEmpty || !sourceIds.Add(entity.Info.Id))
+                    return Result<RestoreGraph>.Failure(Error(
+                        "entity.restore_duplicate_id",
+                        $"Entity '{entity.Info.Id}' is empty or appears twice in the capture."));
+                foreach (var component in entity.Components)
+                {
+                    if (component is null || component.Codec is null
+                        || component.Codec.ComponentType is null)
+                        return Result<RestoreGraph>.Failure(Error(
+                            "entity.restore_invalid_state",
+                            "The decoded capture contains an invalid component."));
+                }
             }
-        }
 
-        return Result<RestoreGraph>.Success(
-            new RestoreGraph(target, capture, incomingFamilyReferences));
+            return Result<RestoreGraph>.Success(
+                new RestoreGraph(target, capture, incomingFamilyReferences));
+        }
+        catch (Exception exception)
+        {
+            // A decoded capture can carry an untrusted codec entry. Keep its
+            // metadata failures inside the restore Result boundary.
+            return Result<RestoreGraph>.Failure(Libert.Core.Results.Error.FromException(
+                "entity.restore_invalid_state",
+                "The decoded capture could not be validated",
+                ErrorSeverity.Error, exception));
+        }
     }
 
     private static Result<HashSet<EntityId>> BuildRequired(

@@ -24,7 +24,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 484 tests réussis en Debug et 1 484 en Release**, 0 échec (mesure courante après le correctif de la planification régionale du 2026-12-30) :
+**1 486 tests réussis en Debug et 1 486 en Release**, 0 échec (mesure courante après le durcissement des métadonnées de codec du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
@@ -36,10 +36,10 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.World.Tests` | 136 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 199 |
-| `Libert.Robustness.Tests` | 154 |
+| `Libert.Composition.Tests` | 200 |
+| `Libert.Robustness.Tests` | 155 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 484** |
+| **Total** | **1 486** |
 
 ### Godot et hooks
 
@@ -73,6 +73,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Le panneau de reprise permet de choisir exactement `default`, `checkpoint` ou un identifiant explicite validé par `SaveSlotId`, sans fallback vers un autre slot. Le hook `--slots-test` utilise `user://test/slots-test.db` et passe **20 vérifications** sur le panneau, la déduplication, les identifiants invalides et les refus adversariaux.
 - F5 ouvre le dialogue de nom et écrit une sauvegarde manuelle nommée dans `default` ; F7 lit l’historique des slots connus/recherchés et renomme exactement une ligne. Le hook `--named-saves-test` passe **21 vérifications** en modes normal et `--dynamic-world`, sur `user://test/named-saves-test.db`, sans ouvrir la base du joueur.
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée. Une exception levée par `codec.Read` pendant `ReadCapturedState` ou `RestoreState`, ou par `codec.Write` lors de la comparaison d’une entité existante dans `RestoreSelected`, est convertie en `entity.restore_invalid_state`, sans écriture partielle.
+- Les métadonnées d’une entrée de codec fournie par une capture décodée peuvent également lever une exception. `RestoreSelected` et `WorldRegionRestore.CreateGraph` convertissent désormais ces échecs en `entity.restore_invalid_state`, avant toute mutation. Deux tests adversariaux passent du rouge (`InvalidOperationException`) au vert ; les gates courants sont **1 486/1 486** en Debug et Release, Godot **0/0**, campagne **13/13** et reprise dynamique **2 vérifications**.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues, `Name` compris, sont comparées à celles de la liste pour refuser toute mutation de ces champs entre les deux.
 - L’initialisation de restauration refuse déjà `LastCompletedTickIndex == long.MaxValue`, ce qui protège le calcul `index + 1` de `PrepareFromCaptureAsync` ; ce garde ne révèle pas de second défaut confirmé.
@@ -84,7 +85,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 ## 3. Ce qui n'est pas prouvé
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
-- **CI distante** : aucun workflow GitHub n'a été validé vert ; ils sont suspendus sur demande de l'utilisateur.
+- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks le 2026-12-30 ; aucun run GitHub n'a encore été validé vert.
 - **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 
@@ -107,6 +108,6 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 1. **Finaliser les validations de porteur restantes** : ADR-0009 est `Accepté` pour les contrats minimaux. Les workflows Godot du checkpoint, des slots et des sauvegardes nommées sont livrés et testés headless ; la validation humaine du parcours joueur reste ouverte.
 2. **N'ajouter un exécuteur d'activités ou un nouveau workflow Godot qu'après validation**, avec tests ciblés puis suite Debug/Release et builds Godot. Les workflows F5, F6, F7 et de slots sont déjà livrés ; aucun contenu JSON n'est ajouté dans cette passe.
 3. **Conserver le streaming en opt-in `--dynamic-world`** et mesurer transitions, mémoire et temps de chargement avant toute activation par défaut ; le gel arbitré des zones lointaines reste inchangé.
-4. **Valider Windows et autoriser séparément la CI** lorsque le porteur le demande.
+4. **Valider Windows sur la configuration réelle** ; la CI distante et les benchmarks sont autorisés, sans modifier `main` ni les seuils de streaming.
 
 Les systèmes de contenu avancés et les nouveaux univers restent hors de ce chantier tant que les fondations ci-dessus ne sont pas arbitrées et terminées.

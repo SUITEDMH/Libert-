@@ -143,6 +143,22 @@ public sealed class EntityCaptureSelectionAdversarialTests
     }
 
     [Fact]
+    public void ACodecMetadataFailure_IsReturnedAsAResultInsteadOfEscaping()
+    {
+        var store = new EntityStore();
+        var system = new EntityStoreSystem(store, Codecs());
+        var capture = Capture(
+            new EntityInfo(Id, null, 0),
+            new CapturedComponentState(new ThrowingMetadataCodec(), new Needs(50, 70)));
+
+        var restored = system.RestoreSelected(capture, [Id]);
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", restored.Error?.Code);
+        Assert.Empty(store.All());
+    }
+
+    [Fact]
     public void ASelectiveRead_SkipsCodecsOutsideTheSelection()
     {
         var codecs = new ComponentCodecRegistry();
@@ -310,6 +326,20 @@ public sealed class EntityCaptureSelectionAdversarialTests
     {
         Assert.True(codecs.TryGetByKey(ContentId.Parse("ai.needs"), out var codec));
         return new CapturedComponentState(codec, new Needs(50, 70));
+    }
+
+    private sealed class ThrowingMetadataCodec : IComponentCodecEntry
+    {
+        public ContentId Key => ContentId.Parse("ai.needs");
+
+        public Type ComponentType
+            => throw new InvalidOperationException("Adversarial metadata failure.");
+
+        public string Write(object component)
+            => throw new InvalidOperationException("Adversarial metadata failure.");
+
+        public Result<object> Read(string json)
+            => throw new InvalidOperationException("Adversarial metadata failure.");
     }
 
     private sealed class ThrowingReadNeedsCodec : IComponentCodec<Needs>
