@@ -28,5 +28,7 @@ public sealed class SimulationStepContextTests
             new SimulationStepContext(SessionId.New(), -1, SimulationInstant.Zero, SimulationDuration.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new SimulationStepContext(SessionId.New(), 0, SimulationInstant.Zero, new SimulationDuration(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SimulationStepContext(SessionId.New(), 0, new SimulationInstant(-1), SimulationDuration.Zero));
     }
 }

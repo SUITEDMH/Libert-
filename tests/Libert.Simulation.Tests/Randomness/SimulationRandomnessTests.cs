@@ -147,6 +147,30 @@ public sealed class SimulationRandomnessTests
     }
 
     [Fact]
+    public void RestoreState_WithAnUninitializedStreamList_IsRefused()
+    {
+        var target = new SimulationRandomness();
+
+        var result = target.RestoreState(new RandomnessCapture(42, default));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("randomness.restore_invalid_capture", result.Error?.Code);
+        Assert.True(target.RestoreState(new SimulationRandomness(42).CaptureState().Value).IsSuccess);
+    }
+
+    [Fact]
+    public void RestoreState_WithANullStream_IsRefused()
+    {
+        var target = new SimulationRandomness();
+
+        var result = target.RestoreState(new RandomnessCapture(42, [null!]));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("randomness.restore_invalid_capture", result.Error?.Code);
+        Assert.True(target.RestoreState(new SimulationRandomness(42).CaptureState().Value).IsSuccess);
+    }
+
+    [Fact]
     public void RestoreState_Twice_IsRefused()
     {
         var capture = new SimulationRandomness(42).CaptureState();

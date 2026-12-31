@@ -28,9 +28,20 @@ public sealed record PendingSystemStateCapture(
     public static Result<ImmutableArray<SystemStateCapture>> MaterializeAll(
         IReadOnlyList<PendingSystemStateCapture> pending)
     {
+        ArgumentNullException.ThrowIfNull(pending);
+        if (pending is ImmutableArray<PendingSystemStateCapture> { IsDefault: true })
+            return Result<ImmutableArray<SystemStateCapture>>.Failure(
+                new Error("scheduler.capture_state_invalid",
+                    "The pending capture list is not initialized.", ErrorSeverity.Error));
+
         var builder = ImmutableArray.CreateBuilder<SystemStateCapture>(pending.Count);
         foreach (var entry in pending)
         {
+            if (entry is null || entry.Header is null)
+                return Result<ImmutableArray<SystemStateCapture>>.Failure(
+                    new Error("scheduler.capture_state_invalid",
+                        "The pending capture list contains an invalid entry.", ErrorSeverity.Error));
+
             SystemStateCapture materialized;
             try
             {

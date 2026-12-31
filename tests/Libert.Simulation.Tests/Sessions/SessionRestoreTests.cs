@@ -2,6 +2,7 @@ using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Snapshots;
 using Libert.Core.Time;
+using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
 using Libert.Simulation.Sessions;
 using Libert.Simulation.Systems;
@@ -207,6 +208,32 @@ public sealed class SessionRestoreTests
         Assert.Equal(Seconds(3), restored.Clock.CurrentInstant);
     }
 
+    [Fact]
+    public async Task Restore_WithMalformedCaptureCollections_IsRefusedBeforeInitialization()
+    {
+        for (var variant = 0; variant < 4; variant++)
+        {
+            var capture = CaptureWith();
+            capture = variant switch
+            {
+                0 => capture with { Systems = default },
+                1 => capture with { Systems = [null!] },
+                2 => capture with { Randomness = new RandomnessCapture(42, default) },
+                _ => capture with { Randomness = new RandomnessCapture(42, [null!]) }
+            };
+            var system = new FakeSystem("test.first", isCritical: true);
+            var (restored, _) = CreateSession(capture.SessionId, system,
+                variant >= 2 ? new SimulationRandomness() : null);
+
+            var result = await restored.InitializeRestoredAsync(capture);
+
+            Assert.True(result.IsFailure, $"variant {variant}");
+            Assert.Equal("session.invalid_capture", result.Error?.Code);
+            Assert.Equal(SessionState.Created, restored.State);
+            Assert.Equal(0, system.InitializeCount);
+        }
+    }
+
     private static SessionCapture CaptureWith(
         SessionState state = SessionState.Running,
         SimulationDuration? step = null,
@@ -235,14 +262,15 @@ public sealed class SessionRestoreTests
     }
 
     private static (SessionCoordinator Session, ISimulationSystem System) CreateSession(
-        SessionId id, ISimulationSystem system)
+        SessionId id, ISimulationSystem system, SimulationRandomness? randomness = null)
     {
         var scheduler = new SimulationScheduler();
         Assert.True(scheduler.Register(system).IsSuccess);
         var session = new SessionCoordinator(id, scheduler,
             timeSource: new FrozenTimeSource(),
             loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
-            saveOptions: new SessionSaveOptions(new FakeCaptureWriter(), null));
+            saveOptions: new SessionSaveOptions(new FakeCaptureWriter(), null),
+            randomness: randomness);
         return (session, system);
     }
 

@@ -114,6 +114,20 @@ public sealed class SchedulerTimingTests
         Assert.Equal(2, system.Contexts.Count);
     }
 
+    [Fact]
+    public async Task DefaultContext_IsRefusedWithoutChangingTheSchedule()
+    {
+        var system = new FakeSystem("test.default-context");
+        var scheduler = await StartAsync(system);
+
+        Assert.Throws<ArgumentException>(() => scheduler.Execute(default));
+
+        var capture = scheduler.CaptureSystemStates();
+        Assert.True(capture.IsSuccess);
+        Assert.Null(Assert.Single(capture.Value).HandledUntil);
+        Assert.Empty(system.Contexts);
+    }
+
     private static SimulationDuration Seconds(double seconds)
         => new((long)(seconds * Second));
 

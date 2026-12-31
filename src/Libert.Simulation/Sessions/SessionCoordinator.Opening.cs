@@ -126,6 +126,10 @@ public sealed partial class SessionCoordinator
                         "The capture was taken with a different simulation step.",
                         ErrorSeverity.Error));
 
+                if (HasMalformedCaptureCollections(capture))
+                    return Result.Failure(new Error("session.invalid_capture",
+                        "The captured collections are invalid.", ErrorSeverity.Error));
+
                 if ((capture.Randomness is null) != (_randomness is null))
                     return Result.Failure(new Error("session.randomness_mismatch",
                         "The capture and the session do not agree on randomness.",
@@ -188,6 +192,29 @@ public sealed partial class SessionCoordinator
             _lifecycleGate.Release();
         }
     }
+
+    private static bool HasMalformedCaptureCollections(SessionCapture capture)
+    {
+        if (capture.Systems.IsDefault)
+            return true;
+        foreach (var system in capture.Systems)
+        {
+            if (system is null)
+                return true;
+        }
+
+        if (capture.Randomness is not { } randomness)
+            return false;
+        if (randomness.Streams.IsDefault)
+            return true;
+        foreach (var stream in randomness.Streams)
+        {
+            if (stream is null)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>Initializes the systems, then gives them everything the capture held.</summary>
     private async ValueTask<Result> PrepareFromCaptureAsync(
         SessionCapture capture,

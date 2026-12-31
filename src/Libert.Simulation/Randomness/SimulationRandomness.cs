@@ -117,10 +117,17 @@ public sealed class SimulationRandomness
             return Result.Failure(new Error("randomness.already_restored",
                 "The randomness can only be restored once.", ErrorSeverity.Error));
 
+        if (capture.Streams.IsDefault)
+            return Result.Failure(new Error("randomness.restore_invalid_capture",
+                "The captured stream list is not initialized.", ErrorSeverity.Error));
+
         var seen = new HashSet<ContentId>();
         foreach (var entry in capture.Streams)
         {
-            if (entry.StreamId.Value is null || entry.StreamId.Value.Length == 0
+            if (entry is null)
+                return Result.Failure(new Error("randomness.restore_invalid_capture",
+                    "The captured stream list contains a null entry.", ErrorSeverity.Error));
+            if (!ContentId.TryParse(entry.StreamId.Value, out _)
                 || !seen.Add(entry.StreamId))
                 return Result.Failure(new Error("randomness.restore_invalid_capture",
                     $"The captured stream '{entry.StreamId}' is invalid or duplicated.",

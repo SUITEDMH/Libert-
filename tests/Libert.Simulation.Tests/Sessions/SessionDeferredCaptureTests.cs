@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
@@ -70,6 +71,20 @@ public sealed class SessionDeferredCaptureTests
         Assert.Equal("scheduler.capture_state_failed", coordinator.LastSave.Failure?.Code);
         Assert.Equal(SessionState.Running, coordinator.State);
         Assert.Null(coordinator.FailureReason);
+    }
+
+    [Fact]
+    public void MaterializeAll_RefusesMalformedPendingCollections()
+    {
+        var nullEntry = PendingSystemStateCapture.MaterializeAll(
+            new PendingSystemStateCapture[] { null! });
+        var defaultList = PendingSystemStateCapture.MaterializeAll(
+            default(ImmutableArray<PendingSystemStateCapture>));
+
+        Assert.True(nullEntry.IsFailure);
+        Assert.Equal("scheduler.capture_state_invalid", nullEntry.Error?.Code);
+        Assert.True(defaultList.IsFailure);
+        Assert.Equal("scheduler.capture_state_invalid", defaultList.Error?.Code);
     }
 
     private sealed record OrphanComponent(int Value) : IEntityComponent;

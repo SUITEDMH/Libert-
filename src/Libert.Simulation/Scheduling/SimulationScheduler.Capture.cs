@@ -129,21 +129,35 @@ public sealed partial class SimulationScheduler
         if (_restored)
             return Result.Failure(new Error("scheduler.already_restored",
                 "System states can only be restored once.", ErrorSeverity.Error));
+        if (_executionStarted)
+            return Result.Failure(new Error("scheduler.invalid_state",
+                "System states can only be restored before the scheduler executes a tick.",
+                ErrorSeverity.Error));
         if (lastTickEnd.Ticks < 0)
             return Result.Failure(new Error("scheduler.restore_invalid_capture",
                 "The captured tick end cannot be negative.", ErrorSeverity.Error));
+        ArgumentNullException.ThrowIfNull(captured);
+        if (captured is ImmutableArray<SystemStateCapture> { IsDefault: true })
+            return Result.Failure(new Error("scheduler.restore_invalid_capture",
+                "The captured system list is not initialized.", ErrorSeverity.Error));
 
         var capturedById = new Dictionary<ContentId, SystemStateCapture>();
         foreach (var entry in captured)
         {
+            if (entry is null)
+                return Result.Failure(new Error("scheduler.restore_invalid_capture",
+                    "The captured system list contains a null entry.", ErrorSeverity.Error));
             if (!capturedById.TryAdd(entry.SystemId, entry))
                 return Result.Failure(new Error("scheduler.restore_duplicate_system",
                     $"System '{entry.SystemId}' appears twice in the capture.",
                     ErrorSeverity.Error));
-            if (entry.ContractVersion <= 0
+            if (!ContentId.TryParse(entry.SystemId.Value, out _)
+                || entry.ContractVersion <= 0
                 || (entry.State is not null && string.IsNullOrWhiteSpace(entry.State))
                 || entry.NextDue is { Ticks: < 0 }
-                || entry.HandledUntil is { Ticks: < 0 })
+                || entry.HandledUntil is { Ticks: < 0 }
+                || (entry.HandledUntil is { } handled
+                    && handled.Ticks > lastTickEnd.Ticks))
                 return Result.Failure(new Error("scheduler.restore_invalid_capture",
                     $"The captured state of '{entry.SystemId}' is invalid.",
                     ErrorSeverity.Error));

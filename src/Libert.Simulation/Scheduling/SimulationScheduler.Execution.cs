@@ -13,11 +13,23 @@ public sealed partial class SimulationScheduler
     {
         if (!_initialized || _stopRequested)
             throw new InvalidOperationException("The scheduler must be initialized and not stopped.");
+        if (context.SessionId.IsEmpty)
+            throw new ArgumentException("A non-empty session ID is required.", nameof(context));
+        if (context.TickIndex < 0)
+            throw new ArgumentOutOfRangeException(nameof(context),
+                "The simulation tick index cannot be negative.");
+        if (context.Instant.Ticks < 0)
+            throw new ArgumentOutOfRangeException(nameof(context),
+                "The simulation instant cannot be negative.");
+        if (context.Delta.IsNegative)
+            throw new ArgumentOutOfRangeException(nameof(context),
+                "The simulation delta cannot be negative.");
         if (context.Instant.Ticks < _lastTickEnd.Ticks)
             throw new ArgumentOutOfRangeException(nameof(context),
                 "A tick cannot start before the end of the previous one.");
 
         _lastTickEnd = context.Instant + context.Delta;
+        _executionStarted = true;
         var records = new List<SystemExecutionRecord>(_started.Count);
         foreach (var system in _started)
         {
