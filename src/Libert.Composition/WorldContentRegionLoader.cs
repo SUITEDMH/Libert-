@@ -32,7 +32,10 @@ public static class WorldContentRegionLoader
 
         var codecs = SessionCodecs.Build();
         var targetSystem = new EntityStoreSystem(targetStore, codecs);
-        var before = targetSystem.CaptureState();
+        var beforeResult = CaptureJson(targetSystem);
+        if (beforeResult.IsFailure)
+            return Result<MaterializedWorld>.Failure(beforeResult.Error!);
+        var before = beforeResult.Value;
 
         // Work on a detached copy until every region has passed validation.
         // The real target is touched only by the final RestoreSelected call.
@@ -50,7 +53,10 @@ public static class WorldContentRegionLoader
         if (materialized.IsFailure)
             return Result<MaterializedWorld>.Failure(materialized.Error!);
 
-        var sourceCapture = new EntityStoreSystem(source, codecs).CaptureState();
+        var sourceCaptureResult = CaptureJson(new EntityStoreSystem(source, codecs));
+        if (sourceCaptureResult.IsFailure)
+            return Result<MaterializedWorld>.Failure(sourceCaptureResult.Error!);
+        var sourceCapture = sourceCaptureResult.Value;
         if (sourceCapture is null)
             return Failure("entity.restore_invalid_state",
                 "A fresh world with regions produced an empty source capture.");
@@ -63,7 +69,10 @@ public static class WorldContentRegionLoader
                 return Result<MaterializedWorld>.Failure(restored.Error!);
         }
 
-        var candidateJson = stagingSystem.CaptureState();
+        var candidateResult = CaptureJson(stagingSystem);
+        if (candidateResult.IsFailure)
+            return Result<MaterializedWorld>.Failure(candidateResult.Error!);
+        var candidateJson = candidateResult.Value;
         if (candidateJson is null)
             return Failure("entity.restore_invalid_state",
                 "The staged world capture is empty.");
@@ -83,6 +92,23 @@ public static class WorldContentRegionLoader
             return Result<MaterializedWorld>.Failure(applied.Error!);
 
         return materialized;
+    }
+
+    private static Result<string?> CaptureJson(EntityStoreSystem system)
+    {
+        var captured = system.CaptureDecodedState();
+        if (captured.IsFailure)
+            return Result<string?>.Failure(captured.Error!);
+        if (captured.Value.Entities.Count == 0)
+            return Result<string?>.Success(null);
+
+        var ids = captured.Value.Entities
+            .Select(entity => entity.Info.Id)
+            .ToArray();
+        var encoded = system.EncodeSelectedState(captured.Value, ids);
+        return encoded.IsFailure
+            ? Result<string?>.Failure(encoded.Error!)
+            : Result<string?>.Success(encoded.Value);
     }
 
     private static bool NeedsOriginalFactory(EntityStore store)

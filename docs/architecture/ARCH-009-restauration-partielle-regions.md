@@ -164,6 +164,9 @@ du bloc `world`. Ce loader matérialise une capture source temporaire, restaure 
 région sur une copie de préparation, puis fusionne les entités manquantes dans le store
 réel avec un seul `RestoreSelected`. Si le store contient déjà des entités de monde ou
 des définitions, l’ancien factory conserve ses contrôles de réutilisation et de conflit.
+Les copies internes du loader utilisent `CaptureDecodedState` puis `EncodeSelectedState` :
+un composant du store cible sans codec retourne `entity.capture_unknown_component`,
+au lieu de laisser une exception de `CaptureState` s’échapper, et la cible reste intacte.
 La reprise SQLite complète ne passe pas par ce chemin.
 
 La reprise complète reste inchangée et aucune écriture n’est faite dans la base du

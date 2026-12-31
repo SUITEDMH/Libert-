@@ -9,6 +9,8 @@ namespace Libert.Composition.Tests;
 
 public sealed class WorldContentRegionLoaderTests
 {
+    private sealed record UnregisteredComponent : IEntityComponent;
+
     [Fact]
     public void MaterializeFresh_RestoresRegionsAndKeepsUnrelatedLocatedEntity()
     {
@@ -50,6 +52,32 @@ public sealed class WorldContentRegionLoaderTests
             target.GetEntity(id).Value.DefinitionId == Id("test.zone.a")));
         Assert.Single(target.All().Where(id =>
             target.GetEntity(id).Value.DefinitionId == Id("test.region.b")));
+    }
+
+    [Fact]
+    public void MaterializeFresh_WithAnUnregisteredTargetComponent_ReturnsFailureWithoutMutation()
+    {
+        var world = World(
+            Zone("test.zone.a", new ZoneBounds(0, 0, 10, 10), "test.scale.base"));
+        world = world with
+        {
+            Regions =
+            [
+                Region("test.region.a", new ZoneBounds(0, 0, 10, 10), "test.zone.a")
+            ]
+        };
+        var target = new EntityStore();
+        var sentinel = target.Create().Value;
+        Assert.True(target.Add(sentinel, new UnregisteredComponent()).IsSuccess);
+
+        var result = WorldContentRegionLoader.MaterializeFresh(target, world);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.capture_unknown_component", result.Error?.Code);
+        Assert.Equal([sentinel], target.All().ToArray());
+        Assert.True(target.Get<UnregisteredComponent>(sentinel).IsSuccess);
+        Assert.Empty(target.With<Zone>());
+        Assert.Empty(target.With<WorldRegion>());
     }
 
     [Fact]

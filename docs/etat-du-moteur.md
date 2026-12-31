@@ -24,7 +24,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 477 tests réussis en Debug et 1 477 en Release**, 0 échec (mesure courante du lot sauvegardes nommées du 2026-12-30) :
+**1 478 tests réussis en Debug et 1 478 en Release**, 0 échec (mesure courante après le correctif du loader régional du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
@@ -36,10 +36,10 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.World.Tests` | 136 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 195 |
+| `Libert.Composition.Tests` | 196 |
 | `Libert.Robustness.Tests` | 153 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 477** |
+| **Total** | **1 478** |
 
 ### Godot et hooks
 

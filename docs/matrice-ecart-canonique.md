@@ -10,8 +10,8 @@
 
 Les résultats ci-dessous sont des exécutions locales, pas une validation humaine Windows ni un run CI distant.
 
-- `dotnet test Libert.sln` : **1 477/1 477 tests en Debug**, 0 échec (mesure courante du lot sauvegardes nommées du 2026-12-30).
-- `dotnet test Libert.sln --configuration Release` : **1 477/1 477 tests en Release**, 0 échec (mesure courante de ce lot).
+- `dotnet test Libert.sln` : **1 478/1 478 tests en Debug**, 0 échec (mesure courante après le correctif du loader régional du 2026-12-30).
+- `dotnet test Libert.sln --configuration Release` : **1 478/1 478 tests en Release**, 0 échec (mesure courante de ce correctif).
 - Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
 - Campagne `HookCampaign` : **13/13 hooks verts** : collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées et longue course.
 - Hooks complémentaires : social **10/10**, reprise portée **RÉUSSI (2 vérifications)**, activité **5/5**, reprise avec `--dynamic-world` **RÉUSSI (2 vérifications)**, sauvegardes nommées **21/21** en modes normal et dynamique.
@@ -60,7 +60,7 @@ Un document de référence décrit une exigence, pas une preuve d’implémentat
 | `SYS-STREAM` | P4 | **Partiel avancé** : streamer, archive complète, budgets atomiques optionnels, LOD/culling de présentation, benchmarks et projection en lecture seule des `ResourceNode` existent ; le chargement est actif manuellement avec `--dynamic-world`. | L’activation par défaut est écartée. La calibration des seuils hard sur machine cible reste ouverte ; le gel des zones lointaines est arbitré et conservé. Le chargement asynchrone des scènes Godot n’est pas décidé. | Benchmarks de transition et `--view-benchmark`, puis calibration sur la machine de référence. |
 | `SYS-SAVE` | P0/P1 | **Partiel avancé** : SQLite v5, slots, `Checkpoint`, noms facultatifs, migration `default`, rétention isolée, versions de contenus, reprise par slot, identité du joueur persistante, workflows Godot F5/F6/F7 et sélection de reprise par slot. | Validation humaine Windows du parcours joueur reste ouverte. Les APIs legacy restent sur `default`. | Sauvegarde/rechargement sans perte, checkpoint distinct non destructif, renommage exact sans changement de reprise et validation humaine du parcours restant. |
 | `SYS-TOOLS` | P0/P3 | **Partiel** : bibliothèque, CLI et panneau d’édition de contenu existent. | Import/export, documentation et traçabilité individuelle des activités/métiers restent à compléter. | Ajout d’un métier ou événement sans écrire de C#. |
-| `SYS-QUALITY` | P0 | **Socle présent** : 1 477 tests Debug/Release, builds Godot 0/0 et campagne 13/13 sur le lot du 2026-12-30. | Aucun workflow distant validé ; workflows suspendus. Benchmarks, licences et validation Windows restent à compléter. | CI validée seulement avec nouvelle autorisation, puis benchmarks reproductibles. |
+| `SYS-QUALITY` | P0 | **Socle présent** : 1 478 tests Debug/Release, builds Godot 0/0 et campagne 13/13 après le correctif du loader régional du 2026-12-30. | Aucun workflow distant validé ; workflows suspendus. Benchmarks, licences et validation Windows restent à compléter. | CI validée seulement avec nouvelle autorisation, puis benchmarks reproductibles. |
 | `SYS-OPS` | P4 | **Partiel** : checklist Windows et validations Linux existent. | Validation Windows, packaging et crash reports ne sont pas faits. | Build Windows reproductible et essai sur configuration réelle. |
 
 ## Constats transverses importants
