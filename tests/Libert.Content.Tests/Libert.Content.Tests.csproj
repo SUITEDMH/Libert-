@@ -17,5 +17,6 @@
     <ProjectReference Include="../../src/Libert.Characters/Libert.Characters.csproj" />
     <ProjectReference Include="../../src/Libert.Content/Libert.Content.csproj" />
     <ProjectReference Include="../../src/Libert.World/Libert.World.csproj" />
+    <ProjectReference Include="../../tools/ContentEditor.Cli/ContentEditor.Cli.csproj" />
   </ItemGroup>
 </Project>

@@ -74,11 +74,7 @@ public partial class ContentEditorPanel
             if (!string.IsNullOrEmpty(category) && kind != category)
                 continue;
 
-            var label = entry["parameters"] is JsonObject parameters
-                && parameters["label"] is JsonObject labelObject
-                    ? labelObject["value"]?.GetValue<string>()
-                    : null;
-            var name = ContentVocabulary.EntryName(id, label);
+            var name = DisplayName(id, entry);
 
             if (!string.IsNullOrEmpty(wanted) && !Matches(name, id, kind, wanted))
                 continue;
@@ -118,6 +114,7 @@ public partial class ContentEditorPanel
         {
             _entryTitle.Text = "Aucun élément ne correspond";
             _entryId.Text = string.Empty;
+            _metadata.Text = string.Empty;
             _swatch.Visible = false;
             ClearChildren(_rows);
             _currentRows.Clear();

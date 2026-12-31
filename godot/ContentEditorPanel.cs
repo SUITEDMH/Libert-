@@ -40,6 +40,7 @@ public partial class ContentEditorPanel : PanelContainer
     private readonly Button _repair = new();
     private readonly Label _entryTitle = new();
     private readonly Label _usedBy = new();
+    private readonly Label _metadata = new();
     private readonly Label _entryId = new();
     private readonly ColorRect _swatch = new();
     private readonly VBoxContainer _rows = new();
@@ -214,6 +215,11 @@ public partial class ContentEditorPanel : PanelContainer
         _usedBy.AddThemeColorOverride("font_color", Quiet);
         _entryView.AddChild(_usedBy);
 
+        _metadata.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _metadata.AddThemeFontSizeOverride("font_size", 11);
+        _metadata.AddThemeColorOverride("font_color", Quiet);
+        _entryView.AddChild(_metadata);
+
         _swatch.CustomMinimumSize = new Vector2(0, 22);
         _swatch.Visible = false;
         _entryView.AddChild(_swatch);
@@ -245,6 +251,9 @@ public partial class ContentEditorPanel : PanelContainer
     /// <summary>Entries currently listed, for the test hooks' logs.</summary>
     public int EntryCount => _contents?.Count ?? 0;
 
+    /// <summary>Declared provenance and labels of the selected entry.</summary>
+    public string MetadataText => _metadata.Text;
+
     /// <summary>
     /// Applies every staged change through the editor, which re-runs all the rules,
     /// then saves. The result carries the exact refusal when the file must not change.
@@ -275,12 +284,13 @@ public partial class ContentEditorPanel : PanelContainer
                 : null
             : null;
 
-        _entryTitle.Text = ContentVocabulary.EntryName(_selectedId, label);
+        _entryTitle.Text = DisplayName(_selectedId ?? string.Empty, entry);
         _usedBy.Text = UsedByLine(_selectedId);
         _entryId.Text = $"{ContentVocabulary.CategoryName(category)}"
             + (string.IsNullOrWhiteSpace(_selectedId)
                 ? string.Empty
                 : $" · {_selectedId}");
+        _metadata.Text = MetadataLine(_selectedId);
 
         ClearChildren(_rows);
         _currentRows.Clear();
@@ -356,6 +366,48 @@ public partial class ContentEditorPanel : PanelContainer
         SelectEntry(_visible[(int)index].Index);
     }
 
+    /// <summary>Uses declared localization when the catalog has it, with a repair-safe fallback.</summary>
+    private string DisplayName(string id, JsonObject entry)
+    {
+        if (_catalog is not null && ContentId.TryParse(id, out var contentId))
+        {
+            var fetched = _catalog.Get(contentId);
+            if (fetched.IsSuccess)
+                return ContentLocalization.Name(fetched.Value, ContentLocalization.CurrentLocale);
+        }
+
+        var label = entry["parameters"] is JsonObject parameters
+            && parameters["label"] is JsonObject labelObject
+                ? labelObject["value"]?.GetValue<string>()
+                : null;
+        return ContentVocabulary.EntryName(id, label);
+    }
+
+    /// <summary>Shows declared metadata without claiming human validation.</summary>
+    private string MetadataLine(string? entryId)
+    {
+        if (_catalog is null)
+            return _editor?.IsRepair == true
+                ? "Métadonnées : illisibles pendant la réparation."
+                : "Métadonnées : indisponibles.";
+        if (entryId is null || !ContentId.TryParse(entryId, out var id))
+            return string.Empty;
+
+        var fetched = _catalog.Get(id);
+        if (fetched.IsFailure)
+            return "Métadonnées : entrée introuvable.";
+        var metadata = fetched.Value.Metadata;
+        if (metadata is null)
+            return "Métadonnées : non déclarées ; provenance et localisation non validées.";
+
+        var labels = string.Join(", ", metadata.Labels
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => $"{pair.Key}: {pair.Value}"));
+        return $"Métadonnées : v{metadata.Version} · statut déclaré: {metadata.Status.ToString().ToLowerInvariant()} · "
+            + $"{metadata.Provenance.Kind} ({metadata.Provenance.Source})"
+            + (labels.Length == 0 ? " · aucune localisation" : $" · {labels}");
+    }
+
     /// <summary>
     /// Who points at the entry on screen. Shown before a removal, because the
     /// catalog refuses to delete a content something still points at and the
@@ -371,9 +423,8 @@ public partial class ContentEditorPanel : PanelContainer
         if (users.IsEmpty)
             return "Personne ne l'utilise : il peut être supprimé sans rien casser.";
 
-        var names = users.Select(entry => ContentVocabulary.EntryName(
-            entry.Id.ToString(),
-            entry.Parameters.TryGetValue("label", out var label) ? label.Text : null));
+        var names = users.Select(entry => ContentLocalization.Name(
+            entry, ContentLocalization.CurrentLocale));
         return "Utilisé par : " + string.Join(", ", names);
     }
 

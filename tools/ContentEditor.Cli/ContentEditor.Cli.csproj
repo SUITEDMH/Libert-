@@ -8,6 +8,9 @@
     <AssemblyName>Libert.ContentEditor.Cli</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Libert.Content.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Libert.Content/Libert.Content.csproj" />
   </ItemGroup>
 </Project>

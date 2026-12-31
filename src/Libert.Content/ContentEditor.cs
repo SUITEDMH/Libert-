@@ -133,9 +133,9 @@ public sealed class ContentEditor
     public Result Validate()
     {
         var validation = ContentCatalog.Load(Serialize());
-        return validation.IsSuccess
-            ? Result.Success()
-            : Result.Failure(validation.Error!);
+        if (validation.IsFailure)
+            return Result.Failure(validation.Error!);
+        return ContentSemanticValidator.Validate(validation.Value);
     }
 
     /// <summary>Validates, then writes the file. A refusal changes
