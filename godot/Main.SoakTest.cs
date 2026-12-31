@@ -87,6 +87,8 @@ public partial class Main
             var initialObjectives = objectiveIds.ToDictionary(
                 id => id,
                 id => continuous.Store.Get<NpcObjectiveRuntimeState>(id).Value);
+            AssertNpcProximityPolicy();
+            _hooks.Check(true, "les niveaux de proximité respectent les bornes 4/8/12");
 
             var initialTick = initial.LastCompletedTickIndex ?? -1;
             for (var tick = 1; tick <= SoakTestTicks; tick++)
@@ -274,9 +276,33 @@ public partial class Main
                 $"capture différente {moment} au tick {tick}");
     }
 
-    private static void AssertSoakInvariants(SoakWorld world, long expectedTick)
+    private static void AssertNpcProximityPolicy()
+    {
+        var focus = new WorldPosition(0, 0);
+        var cases = new (long Distance, NpcSimulationLevel Expected)[]
+        {
+            (0, NpcSimulationLevel.Detailed),
+            (4, NpcSimulationLevel.Detailed),
+            (5, NpcSimulationLevel.Intermediate),
+            (8, NpcSimulationLevel.Intermediate),
+            (9, NpcSimulationLevel.Aggregated),
+            (12, NpcSimulationLevel.Aggregated)
+        };
+        foreach (var test in cases)
+        {
+            var actual = SelectNpcSimulationLevel(
+                focus, new WorldPosition(test.Distance, 0), radiusCells: 12);
+            if (actual != test.Expected)
+                throw new InvalidOperationException(
+                    $"niveau de proximité incorrect à distance {test.Distance} : "
+                    + $"{actual} au lieu de {test.Expected}");
+        }
+    }
+
+    private void AssertSoakInvariants(SoakWorld world, long expectedTick)
     {
         var store = world.Store;
+        var focusPoint = Interest.FocusPoint(store, _habitant);
         if (store.All().Distinct().Count() != store.Count)
             throw new InvalidOperationException("des identifiants d'entités sont dupliqués");
 
@@ -298,6 +324,21 @@ public partial class Main
             if (valid.IsFailure)
                 throw new InvalidOperationException(
                     $"besoins PNJ invalides sur l'entité '{id}' : {valid.Error?.Code}");
+            var location = store.Get<Location>(id);
+            var position = location.IsSuccess
+                ? location.Value.Position
+                : (WorldPosition?)null;
+            var projected = position is not null && focusPoint is not null
+                && Interest.IsNear(
+                    focusPoint.Value, position.Value, NpcObjectiveRadiusCells);
+            var expected = projected
+                ? SelectNpcSimulationLevel(
+                    focusPoint!.Value, position!.Value, NpcObjectiveRadiusCells)
+                : runtime.Value.Level;
+            if (runtime.Value.Level != expected)
+                throw new InvalidOperationException(
+                    $"niveau/cadence incohérents sur l'entité '{id}' : "
+                    + $"{runtime.Value.Level} au lieu de {expected}");
         }
         foreach (var id in store.With<Needs>())
         {

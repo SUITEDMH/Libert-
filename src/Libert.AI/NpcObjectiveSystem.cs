@@ -20,13 +20,15 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
     private readonly NpcHabitCatalog _catalog;
     private readonly EntityId? _focus;
     private readonly Func<EntityId?>? _focusProvider;
+    private readonly Func<WorldPosition, WorldPosition, long, NpcSimulationLevel>? _levelProvider;
     private readonly long _radiusCells;
 
     public NpcObjectiveSystem(
         EntityStore store, INpcNeedsCommandOwner needsOwner,
         NpcHabitCatalog? catalog = null,
         EntityId? focus = null, long radiusCells = long.MaxValue,
-        Func<EntityId?>? focusProvider = null)
+        Func<EntityId?>? focusProvider = null,
+        Func<WorldPosition, WorldPosition, long, NpcSimulationLevel>? levelProvider = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(needsOwner);
@@ -40,6 +42,7 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
         _catalog = catalog ?? NpcHabitCatalog.Default;
         _focus = focus;
         _focusProvider = focusProvider;
+        _levelProvider = levelProvider;
         _radiusCells = radiusCells;
     }
 
@@ -100,6 +103,15 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
                 return SystemExecutionResult.Failed(valid.Error!);
 
             var level = runtime.Level;
+            if (_levelProvider is not null && focusPoint is not null && position is not null)
+            {
+                level = _levelProvider(focusPoint.Value, position.Value, _radiusCells);
+                if (!Enum.IsDefined(typeof(NpcSimulationLevel), level))
+                    return SystemExecutionResult.Failed(new Error(
+                        "ai.npc_simulation_level_invalid",
+                        "The NPC simulation level provider returned an invalid level.",
+                        ErrorSeverity.Error));
+            }
             var batch = NpcSimulationCadence.For(level);
             var converted = NpcSimulationTimeAdapter.Convert(
                 context.Delta, runtime.EngineRemainder);
@@ -153,6 +165,7 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
 
             var updated = runtime with
             {
+                Level = level,
                 Objective = shadow.Objective,
                 PendingTicks = pending,
                 EngineRemainder = converted.Value.Remainder

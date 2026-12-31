@@ -153,19 +153,204 @@ public sealed class NpcObjectiveSystemTests
         Assert.Equal(version, store.StateVersion);
     }
 
+    [Fact]
+    public void LevelProvider_UsesSelectedCadenceAndPersistsLevel()
+    {
+        var (store, id, system, _) = Build(
+            Needs.Fresh, NpcSimulationLevel.Detailed,
+            levelProvider: (_, _, _) => NpcSimulationLevel.Aggregated,
+            withFocus: true);
+        var (expectedStore, expectedId, expectedSystem, _) = Build(
+            Needs.Fresh, NpcSimulationLevel.Aggregated);
+
+        var actualResult = Execute(system, TimeSpan.FromSeconds(1));
+        var expectedResult = Execute(expectedSystem, TimeSpan.FromSeconds(1));
+
+        Assert.Equal(SystemExecutionStatus.Completed, actualResult.Status);
+        Assert.Equal(SystemExecutionStatus.Completed, expectedResult.Status);
+        Assert.Equal(expectedStore.Get<Needs>(expectedId).Value, store.Get<Needs>(id).Value);
+        var actual = store.Get<NpcObjectiveRuntimeState>(id).Value;
+        var expected = expectedStore.Get<NpcObjectiveRuntimeState>(expectedId).Value;
+        Assert.Equal(NpcSimulationLevel.Aggregated, actual.Level);
+        Assert.Equal(expected.Objective, actual.Objective);
+        Assert.Equal(expected.PendingTicks, actual.PendingTicks);
+        Assert.Equal(expected.EngineRemainder, actual.EngineRemainder);
+    }
+
+    [Fact]
+    public void LevelProvider_InvalidLevel_IsRefusedWithoutMutation()
+    {
+        var (store, id, system, _) = Build(
+            Needs.Fresh, NpcSimulationLevel.Intermediate,
+            radiusCells: 12,
+            levelProvider: (_, _, _) => (NpcSimulationLevel)255,
+            withFocus: true);
+        var initial = store.Get<NpcObjectiveRuntimeState>(id).Value;
+        var initialNeeds = store.Get<Needs>(id).Value;
+
+        var result = Execute(system, TimeSpan.FromSeconds(1));
+
+        Assert.Equal(SystemExecutionStatus.Failed, result.Status);
+        Assert.Equal("ai.npc_simulation_level_invalid", result.Error?.Code);
+        Assert.Equal(initial, store.Get<NpcObjectiveRuntimeState>(id).Value);
+        Assert.Equal(initialNeeds, store.Get<Needs>(id).Value);
+    }
+
+    [Fact]
+    public void LevelProvider_MissingFocus_PreservesLevelAndDoesNotCallProvider()
+    {
+        var called = false;
+        var (store, id, system, _) = Build(
+            Needs.Fresh, NpcSimulationLevel.Intermediate,
+            levelProvider: (_, _, _) =>
+            {
+                called = true;
+                return NpcSimulationLevel.Detailed;
+            });
+
+        var result = Execute(system, TimeSpan.FromSeconds(1));
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.False(called);
+        Assert.Equal(NpcSimulationLevel.Intermediate,
+            store.Get<NpcObjectiveRuntimeState>(id).Value.Level);
+    }
+
+    [Fact]
+    public void LevelProvider_UnreadableFocus_PreservesRestoredLevel()
+    {
+        var store = new EntityStore();
+        var focus = store.Create().Value;
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, Needs.Fresh).IsSuccess);
+        Assert.True(store.Set(id, new Location(new WorldPosition(100, 100))).IsSuccess);
+        var initial = NpcObjectiveRuntimeState.Create(NpcSimulationLevel.Intermediate);
+        Assert.True(store.Set(id, initial).IsSuccess);
+        var called = false;
+        var system = new NpcObjectiveSystem(
+            store, new NeedsSystem(store), focus: focus, radiusCells: 0,
+            levelProvider: (_, _, _) =>
+            {
+                called = true;
+                return NpcSimulationLevel.Detailed;
+            });
+
+        var result = Execute(system, TimeSpan.FromSeconds(1));
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.False(called);
+        Assert.Equal(NpcSimulationLevel.Intermediate,
+            store.Get<NpcObjectiveRuntimeState>(id).Value.Level);
+        Assert.NotNull(store.Get<NpcObjectiveRuntimeState>(id).Value.Objective);
+    }
+
+    [Fact]
+    public void LevelProvider_MissingNpcPosition_PreservesRestoredLevel()
+    {
+        var store = new EntityStore();
+        var focus = store.Create().Value;
+        Assert.True(store.Set(focus, new Location(new WorldPosition(0, 0))).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, Needs.Fresh).IsSuccess);
+        var initial = NpcObjectiveRuntimeState.Create(NpcSimulationLevel.Aggregated);
+        Assert.True(store.Set(id, initial).IsSuccess);
+        var called = false;
+        var system = new NpcObjectiveSystem(
+            store, new NeedsSystem(store), focus: focus, radiusCells: 0,
+            levelProvider: (_, _, _) =>
+            {
+                called = true;
+                return NpcSimulationLevel.Detailed;
+            });
+
+        var result = Execute(system, TimeSpan.FromSeconds(1));
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.False(called);
+        var runtime = store.Get<NpcObjectiveRuntimeState>(id).Value;
+        Assert.Equal(NpcSimulationLevel.Aggregated, runtime.Level);
+        Assert.NotNull(runtime.Objective);
+    }
+
+    [Fact]
+    public void LevelProvider_OutsideProjection_DoesNotCallProviderOrConsumeDelta()
+    {
+        var store = new EntityStore();
+        var focus = store.Create().Value;
+        Assert.True(store.Set(focus, new Location(new WorldPosition(0, 0))).IsSuccess);
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, Needs.Fresh).IsSuccess);
+        Assert.True(store.Set(id, new Location(new WorldPosition(13, 0))).IsSuccess);
+        var initial = new NpcObjectiveRuntimeState(
+            Objective: null, NpcSimulationLevel.Intermediate,
+            PendingTicks: 3, EngineRemainder: 123);
+        Assert.True(store.Set(id, initial).IsSuccess);
+        var called = false;
+        var system = new NpcObjectiveSystem(
+            store, new NeedsSystem(store), focus: focus, radiusCells: 12,
+            levelProvider: (_, _, _) =>
+            {
+                called = true;
+                return NpcSimulationLevel.Detailed;
+            });
+
+        var result = Execute(system, TimeSpan.FromSeconds(1));
+
+        Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+        Assert.False(called);
+        Assert.Equal(initial, store.Get<NpcObjectiveRuntimeState>(id).Value);
+        Assert.Equal(Needs.Fresh, store.Get<Needs>(id).Value);
+    }
+
+    [Fact]
+    public void LevelProvider_ChangePreservesPendingTimeAndExactRemainder()
+    {
+        var selected = NpcSimulationLevel.Detailed;
+        var (store, id, system, _) = Build(
+            Needs.Fresh, NpcSimulationLevel.Detailed, radiusCells: 12,
+            levelProvider: (_, _, _) => selected, withFocus: true);
+        var step = TimeSpan.FromTicks(166_667);
+
+        Assert.Equal(SystemExecutionStatus.Completed, Execute(system, step).Status);
+        selected = NpcSimulationLevel.Aggregated;
+        Assert.Equal(SystemExecutionStatus.Completed, Execute(system, step).Status);
+
+        var aggregated = store.Get<NpcObjectiveRuntimeState>(id).Value;
+        Assert.Equal(NpcSimulationLevel.Aggregated, aggregated.Level);
+        Assert.Equal(1, aggregated.PendingTicks);
+        Assert.Equal(40, aggregated.EngineRemainder);
+
+        selected = NpcSimulationLevel.Detailed;
+        Assert.Equal(SystemExecutionStatus.Completed, Execute(system, step).Status);
+
+        var detailed = store.Get<NpcObjectiveRuntimeState>(id).Value;
+        Assert.Equal(NpcSimulationLevel.Detailed, detailed.Level);
+        Assert.Equal(0, detailed.PendingTicks);
+        Assert.Equal(60, detailed.EngineRemainder);
+        Assert.Equal(57, detailed.Objective!.Value.RemainingTicks);
+    }
+
     private static (EntityStore Store, EntityId Id, NpcObjectiveSystem System,
         RecordingNeedsOwner Owner) Build(
             Needs needs, NpcSimulationLevel level,
-            EntityId? focus = null, long radiusCells = long.MaxValue)
+            EntityId? focus = null, long radiusCells = long.MaxValue,
+            Func<WorldPosition, WorldPosition, long, NpcSimulationLevel>? levelProvider = null,
+            bool withFocus = false)
     {
         var store = new EntityStore();
+        if (withFocus)
+        {
+            focus = store.Create().Value;
+            Assert.True(store.Set(focus.Value, new Location(new WorldPosition(0, 0))).IsSuccess);
+        }
         var id = store.Create().Value;
         Assert.True(store.Set(id, needs).IsSuccess);
         Assert.True(store.Set(id, new Location(new WorldPosition(0, 0))).IsSuccess);
         Assert.True(store.Set(id, NpcObjectiveRuntimeState.Create(level)).IsSuccess);
         var owner = new RecordingNeedsOwner(store);
         var system = new NpcObjectiveSystem(
-            store, owner, focus: focus, radiusCells: radiusCells);
+            store, owner, focus: focus, radiusCells: radiusCells,
+            levelProvider: levelProvider);
         return (store, id, system, owner);
     }
 

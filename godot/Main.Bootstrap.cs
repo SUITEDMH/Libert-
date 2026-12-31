@@ -389,7 +389,8 @@ public partial class Main
             var objectiveRegistration = scheduler.Register(new NpcObjectiveSystem(
                 store, needsSystem,
                 focusProvider: inhabitant,
-                radiusCells: _simulationRadius));
+                radiusCells: NpcObjectiveRadiusCells,
+                levelProvider: SelectNpcSimulationLevel));
             if (!objectiveRegistration.IsSuccess)
                 throw new InvalidOperationException(
                     "Enregistrement du système ai.npc_objectives impossible : "
@@ -442,6 +443,28 @@ public partial class Main
             ? "partie reprise"
             : $"partie reprise - slot '{_resumeSlot.Value}'";
     }
+
+    /// <summary>The objective projection never exceeds the validated 12-cell
+    /// freeze boundary, and never expands a smaller era radius.</summary>
+    private long NpcObjectiveRadiusCells => Math.Min(_simulationRadius, 12L);
+
+    /// <summary>Selects the objective cadence inside the existing projection.
+    /// For the host radius of 12 cells the bands are exactly 4, 8 and 12.
+    /// The existing radius remains the freeze boundary for every era; no
+    /// streaming or presentation LOD is changed.</summary>
+    private static NpcSimulationLevel SelectNpcSimulationLevel(
+        WorldPosition focus, WorldPosition position, long radiusCells)
+    {
+        var radius = Math.Max(0L, radiusCells);
+        var detailedRadius = Math.Min(4L, radius);
+        var intermediateRadius = Math.Min(8L, radius);
+        if (Interest.IsNear(focus, position, detailedRadius))
+            return NpcSimulationLevel.Detailed;
+        if (Interest.IsNear(focus, position, intermediateRadius))
+            return NpcSimulationLevel.Intermediate;
+        return NpcSimulationLevel.Aggregated;
+    }
+
     /// <summary>The player character: created and given needs, before it is placed.</summary>
     private void CreateInhabitant()
     {
@@ -492,7 +515,8 @@ public partial class Main
 
         Log($"familles sociales : {materialized.Value.Families.Count}, "
             + $"personnages : {materialized.Value.Characters.Count}");
-        Log($"objectifs PNJ : {materialized.Value.Characters.Count} en mode détaillé");
+        Log($"objectifs PNJ : {materialized.Value.Characters.Count}, "
+            + "niveaux 1/4/60 par proximité");
     }
 
     /// <summary>The zones of the map: plain, camp, water, and the four borders.</summary>
