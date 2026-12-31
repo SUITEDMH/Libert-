@@ -118,6 +118,107 @@ public sealed class DatabaseMigrationTests
         Assert.Equal(SessionSnapshot.IntegrityStatusLegacy, loaded?.IntegrityStatus);
     }
 
+    // Schema of the databases created by version 3. It must never change.
+    private const string Version3Schema =
+        """
+        CREATE TABLE SessionSnapshots (
+            Sequence INTEGER PRIMARY KEY,
+            SnapshotId TEXT NOT NULL UNIQUE,
+            SessionId TEXT NOT NULL,
+            Kind TEXT NOT NULL,
+            FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
+            SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
+            SavedAtUtc TEXT NOT NULL,
+            PayloadJson TEXT NOT NULL,
+            GameVersion TEXT NOT NULL DEFAULT 'unknown',
+            UniverseContext TEXT,
+            IntegrityStatus TEXT NOT NULL DEFAULT 'legacy'
+        );
+        PRAGMA user_version = 3;
+        """;
+
+    [Fact]
+    public async Task Version3_MigratesToTheDefaultSlotWithoutChangingTheSave()
+    {
+        await using var database = new TestDatabase();
+        database.Query(Version3Schema + """
+            INSERT INTO SessionSnapshots
+                (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc,
+                 PayloadJson, GameVersion, UniverseContext, IntegrityStatus)
+            VALUES
+                ('44444444-4444-4444-4444-444444444444',
+                 '11111111-1111-1111-1111-111111111111',
+                 'Manual', 1, 42, '2026-12-23T00:00:00Z', '{"revision":3}',
+                 'test', 'era.test', 'complete');
+            """);
+
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.Equal((long)SqliteSessionSnapshotStore.CurrentDatabaseVersion,
+            database.Query("PRAGMA user_version;"));
+        var loaded = (await store.LoadAsync(
+            new SnapshotId(Guid.Parse("44444444-4444-4444-4444-444444444444")))).Value;
+        Assert.Equal(SaveSlotId.Default, loaded?.SlotId);
+        Assert.Equal("""{"revision":3}""", loaded?.PayloadJson);
+        Assert.Equal("era.test", loaded?.UniverseContext);
+        Assert.Equal(SessionSnapshot.IntegrityStatusComplete, loaded?.IntegrityStatus);
+        Assert.Null(loaded?.Name);
+        Assert.Equal(SaveSlotId.Default,
+            Assert.Single((await store.ListAsync(FirstSession)).Value).SlotId);
+        Assert.Null(Assert.Single((await store.ListAsync(FirstSession)).Value).Name);
+    }
+
+    // Schema of the databases created by version 4. It must never change.
+    private const string Version4Schema =
+        """
+        CREATE TABLE SessionSnapshots (
+            Sequence INTEGER PRIMARY KEY,
+            SnapshotId TEXT NOT NULL UNIQUE,
+            SessionId TEXT NOT NULL,
+            Kind TEXT NOT NULL,
+            FormatVersion INTEGER NOT NULL CHECK (FormatVersion > 0),
+            SimulationTicks INTEGER NOT NULL CHECK (SimulationTicks >= 0),
+            SavedAtUtc TEXT NOT NULL,
+            PayloadJson TEXT NOT NULL,
+            GameVersion TEXT NOT NULL DEFAULT 'unknown',
+            UniverseContext TEXT,
+            IntegrityStatus TEXT NOT NULL DEFAULT 'legacy',
+            SlotId TEXT NOT NULL DEFAULT 'default'
+        );
+        PRAGMA user_version = 4;
+        """;
+
+    [Fact]
+    public async Task Version4_AddsANullNameWithoutChangingTheSlotOrPayload()
+    {
+        await using var database = new TestDatabase();
+        var slot = SaveSlotId.Parse("slot-b");
+        database.Query(Version4Schema + """
+            INSERT INTO SessionSnapshots
+                (SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks, SavedAtUtc,
+                 PayloadJson, GameVersion, UniverseContext, IntegrityStatus, SlotId)
+            VALUES
+                ('55555555-5555-5555-5555-555555555555',
+                 '11111111-1111-1111-1111-111111111111',
+                 'Manual', 1, 42, '2026-12-24T00:00:00Z', '{"revision":4}',
+                 'test', 'era.test', 'complete', 'slot-b');
+            """);
+
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.Equal((long)SqliteSessionSnapshotStore.CurrentDatabaseVersion,
+            database.Query("PRAGMA user_version;"));
+        var loaded = (await store.LoadAsync(
+            new SnapshotId(Guid.Parse("55555555-5555-5555-5555-555555555555")), slot)).Value;
+        Assert.Equal(slot, loaded?.SlotId);
+        Assert.Null(loaded?.Name);
+        Assert.Equal("""{"revision":4}""", loaded?.PayloadJson);
+        Assert.Null((await store.LoadAsync(
+            new SnapshotId(Guid.Parse("55555555-5555-5555-5555-555555555555")),
+            SaveSlotId.Default)).Value);
+        Assert.Null(Assert.Single((await store.ListAsync(slot)).Value).Name);
+    }
+
     [Fact]
     public async Task FailedMigration_LeavesTheOldDatabaseAsItWas()
     {
@@ -139,6 +240,32 @@ public sealed class DatabaseMigrationTests
         var retried = await store.InitializeAsync();
         Assert.True(retried.IsSuccess, retried.Error?.Message);
         Assert.Equal(2, (await store.ListAsync()).Value.Count);
+    }
+
+    [Fact]
+    public async Task CurrentSchemaWithMissingRequiredColumn_IsRefusedBeforeInitialization()
+    {
+        await using var database = new TestDatabase();
+        await using var backup = new TestDatabase();
+        var saved = TestDatabase.CreateSnapshot();
+        await using (var initialStore = await database.OpenStoreAsync())
+        {
+            Assert.True((await initialStore.SaveAsync(saved)).IsSuccess);
+            Assert.True((await initialStore.BackupAsync(backup.Path)).IsSuccess);
+        }
+        database.Query("ALTER TABLE SessionSnapshots DROP COLUMN SaveName;");
+        var before = await File.ReadAllBytesAsync(database.Path);
+
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+        var result = await store.InitializeAsync();
+
+        Assert.Equal("persistence.database_initialize_failed", result.Error?.Code);
+        Assert.Equal(before, await File.ReadAllBytesAsync(database.Path));
+        Assert.Equal(5L, database.Query("PRAGMA user_version;"));
+
+        var recovery = await store.RecoverAsync(backup.Path);
+        Assert.True(recovery.IsSuccess, recovery.Error?.Message);
+        Assert.Equal(saved.Id, (await store.LoadAsync(saved.Id)).Value?.Id);
     }
 
     [Fact]

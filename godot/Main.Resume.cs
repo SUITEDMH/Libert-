@@ -33,17 +33,33 @@ public partial class Main
     /// Finds the player, the camp and every drawn entity of the restored store, and
     /// draws what the view needs. Runs instead of the creation steps.
     /// </summary>
-    private void AdoptRestoredWorld()
+    private void AdoptRestoredWorld() => AdoptWorldViews(resumed: true);
+
+    private void AdoptWorldViews(bool resumed)
     {
         var store = RequireStore();
 
-        var player = CharacterLookup.Named(store, PlayerName);
+        var player = CharacterLookup.PlayerOrLegacyName(
+            store, PlayerName, out var usedLegacyName);
         if (player.IsFailure)
             throw new InvalidOperationException(
-                $"Reprise impossible : aucun personnage nommé '{PlayerName}' dans la"
-                + $" sauvegarde ({player.Error?.Code}). Relancez avec --new-game pour"
-                + " commencer une partie neuve.");
+                $"Reprise impossible : identité du joueur introuvable ou ambiguë"
+                + $" ({player.Error?.Code}). Relancez avec --new-game pour commencer"
+                + " une partie neuve.");
         _habitant = player.Value;
+
+        if (usedLegacyName)
+        {
+            // A legacy save has no player marker. The unique-name fallback is
+            // explicit and is persisted now, so the next save no longer depends
+            // on a display name. A missing or ambiguous name never gets here.
+            var marked = store.Add(_habitant, new PlayerCharacter());
+            if (marked.IsFailure)
+                throw new InvalidOperationException(
+                    $"Reprise impossible : migration de l'identité du joueur refusée"
+                    + $" ({marked.Error?.Code}).");
+            Log($"reprise : identité du joueur migrée depuis le nom legacy '{PlayerName}'");
+        }
 
         var camp = FindCampZone(store);
         if (camp == default)
@@ -66,11 +82,13 @@ public partial class Main
                 + $" ({climates.Length} trouvés). Relancez avec --new-game.");
         _climate = climates[0];
 
-        DrawRestoredNpcs(store);
+        DrawSocialNpcs(store);
         DrawRestoredStone(store);
         DrawRestoredBushes(store);
 
-        Log($"reprise : {_npcs.Count} PNJ et la pierre retrouvés dans le store restauré");
+        Log(resumed
+            ? $"reprise : {_npcs.Count} PNJ et la pierre retrouvés dans le store restauré"
+            : $"monde : {_npcs.Count} PNJ et la pierre relus dans le store actif");
     }
 
     private EntityId FindCampZone(EntityStore store)
@@ -89,9 +107,9 @@ public partial class Main
         return legacy.IsSuccess ? legacy.Value : default;
     }
 
-    private void DrawRestoredNpcs(EntityStore store)
+    private void DrawSocialNpcs(EntityStore store)
     {
-        foreach (var id in store.With<Walker>())
+        foreach (var id in store.With<CharacterIdentity>())
         {
             if (id == _habitant)
                 continue;

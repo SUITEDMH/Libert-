@@ -37,6 +37,7 @@ public sealed partial class SimulationScheduler
     private SimulationInstant _lastTickEnd;
     private bool _initializationStarted;
     private bool _initialized;
+    private bool _executionStarted;
     private bool _restored;
     private bool _stopRequested;
 

@@ -19,14 +19,33 @@ public partial class RoomView : Node3D
     private const float CubeHalfExtent = 0.6f;
     private const float StoneHalfExtent = 0.3f;
     private const float NpcHalfExtent = 0.5f;
+    private const float NpcSimpleHeight = 0.02f;
     private static readonly Vector3 CameraOffset = new(0f, 22f, 16f);
 
     private readonly ZoneBounds _bounds;
     private readonly WorldPosition _start;
-    private readonly List<MeshInstance3D> _npcMeshes = [];
+    private readonly List<NpcVisual> _npcMeshes = [];
     private MeshInstance3D? _cube;
     private MeshInstance3D? _stone;
     private Camera3D? _camera;
+    private StandardMaterial3D? _npcMaterial;
+    private BoxMesh? _npcDetailedMesh;
+    private PlaneMesh? _npcSimpleMesh;
+
+    private sealed class NpcVisual
+    {
+        public NpcVisual(MeshInstance3D node, BoxMesh detailedMesh, PlaneMesh simpleMesh)
+        {
+            Node = node;
+            DetailedMesh = detailedMesh;
+            SimpleMesh = simpleMesh;
+        }
+
+        public MeshInstance3D Node { get; }
+        public BoxMesh DetailedMesh { get; }
+        public PlaneMesh SimpleMesh { get; }
+        public bool IsDetailed { get; set; } = true;
+    }
 
     public RoomView(ZoneBounds bounds, WorldPosition start)
     {
@@ -153,31 +172,87 @@ public partial class RoomView : Node3D
             material.AlbedoColor = color;
     }
 
-    /// <summary>Mirrors the wandering NPCs: green boxes grown to match the
-    /// host list and moved to their whole world positions every frame, the
-    /// same contract as the stone.</summary>
-    public void SetNpcs(IReadOnlyList<WorldPosition> positions)
+    /// <summary>
+    /// Mirrors the wandering NPCs without changing their world positions. Near
+    /// NPCs use a box; distant NPCs use a flat plane to reduce rendered work.
+    /// The detail radius is presentation-only and never selects simulation state.
+    /// </summary>
+    public void SetNpcs(
+        IReadOnlyList<WorldPosition> positions,
+        long detailRadiusCells,
+        bool lodEnabled,
+        WorldPosition? focusOverride = null)
     {
         var created = 0;
         while (_npcMeshes.Count < positions.Count)
         {
-            var box = MakeBox(new Vector3(0.9f, 1f, 0.9f),
-                Vector3.Zero, new Color(0.45f, 0.85f, 0.55f));
-            AddChild(box);
-            _npcMeshes.Add(box);
+            var visual = MakeNpcVisual();
+            AddChild(visual.Node);
+            _npcMeshes.Add(visual);
             created++;
         }
 
         if (created > 0)
-            GD.Print($"[Libert] pnj en 3D : {positions.Count} cubes");
+            GD.Print($"[Libert] pnj en 3D : {positions.Count} PNJ");
 
+        var focus = focusOverride
+            ?? (_cube is null ? (WorldPosition?)null : GetWorldPosition());
         for (var i = 0; i < _npcMeshes.Count; i++)
         {
-            _npcMeshes[i].Visible = i < positions.Count;
-            if (i < positions.Count)
-                _npcMeshes[i].Position = new Vector3(
-                    positions[i].X, NpcHalfExtent, positions[i].Y);
+            var visual = _npcMeshes[i];
+            visual.Node.Visible = i < positions.Count;
+            if (!visual.Node.Visible)
+                continue;
+
+            var position = positions[i];
+            var detail = lodEnabled
+                ? PresentationDetailRules.For(focus, position, detailRadiusCells)
+                : PresentationDetail.Detailed;
+            var detailed = detail == PresentationDetail.Detailed;
+            if (visual.IsDetailed != detailed)
+            {
+                visual.Node.Mesh = detailed
+                    ? visual.DetailedMesh
+                    : visual.SimpleMesh;
+                visual.IsDetailed = detailed;
+            }
+            visual.Node.Position = new Vector3(
+                position.X,
+                detailed ? NpcHalfExtent : NpcSimpleHeight,
+                position.Y);
         }
+    }
+
+    public int VisibleNpcCount => _npcMeshes.Count(visual => visual.Node.Visible);
+
+    public int DetailedNpcCount => _npcMeshes.Count(
+        visual => visual.Node.Visible && visual.IsDetailed);
+
+    private NpcVisual MakeNpcVisual()
+    {
+        _npcMaterial ??= new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.45f, 0.85f, 0.55f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+        };
+        _npcDetailedMesh ??= new BoxMesh
+        {
+            Size = new Vector3(0.9f, 1f, 0.9f),
+            Material = _npcMaterial
+        };
+        // PlaneMesh is aligned on X/Z by default, so the simple representation
+        // stays on the room floor rather than becoming a vertical billboard.
+        _npcSimpleMesh ??= new PlaneMesh
+        {
+            Size = new Vector2(0.9f, 0.9f),
+            Material = _npcMaterial
+        };
+        var node = new MeshInstance3D
+        {
+            Mesh = _npcDetailedMesh,
+            Position = Vector3.Zero
+        };
+        return new NpcVisual(node, _npcDetailedMesh, _npcSimpleMesh);
     }
 
     /// <summary>Recolors the player cube from the shared appearance: the

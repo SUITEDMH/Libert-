@@ -17,7 +17,11 @@ namespace Libert.Composition;
 /// </summary>
 public static class WorldRegionRestore
 {
-    /// <summary>Reads a capture and restores the requested region atomically.</summary>
+    /// <summary>
+    /// Reads a capture and restores the requested region atomically. A lightweight
+    /// first pass computes the region closure without decoding unrelated components;
+    /// a second pass decodes all components of the source entities in that closure.
+    /// </summary>
     public static Result RestoreRegion(
         EntityStoreSystem targetSystem,
         string capturedState,
@@ -28,10 +32,24 @@ public static class WorldRegionRestore
             return Failure("entity.restore_invalid_state",
                 "A region restore needs a captured entity state.");
 
-        var read = targetSystem.ReadCapturedState(capturedState);
+        var planning = targetSystem.ReadCapturedStateForPlanning(
+            capturedState, RegionPlanningComponentKeys);
+        if (planning.IsFailure)
+            return Result.Failure(planning.Error!);
+
+        var requiredResult = PlanRegion(targetSystem.Store, planning.Value, regionId);
+        if (requiredResult.IsFailure)
+            return Result.Failure(requiredResult.Error!);
+
+        var sourceIds = planning.Value.Entities
+            .Select(entity => entity.Info.Id)
+            .ToHashSet();
+        var toRead = requiredResult.Value.Where(sourceIds.Contains).ToArray();
+        var read = targetSystem.ReadCapturedState(capturedState, toRead);
         if (read.IsFailure)
             return Result.Failure(read.Error!);
-        return RestoreRegion(targetSystem, read.Value, regionId);
+
+        return targetSystem.RestoreSelected(read.Value, toRead);
     }
 
     /// <summary>
@@ -49,28 +67,149 @@ public static class WorldRegionRestore
         if (regionId.IsEmpty)
             return Failure("world.region_not_found", "A region needs a valid id.");
 
-        var sourceIds = new HashSet<EntityId>();
-        foreach (var entity in capture.Entities)
+        var requiredResult = PlanRegion(targetSystem.Store, capture, regionId);
+        if (requiredResult.IsFailure)
+            return Result.Failure(requiredResult.Error!);
+        var required = requiredResult.Value;
+
+        // Target-only dependencies are already in the session and need no
+        // insertion. RestoreSelected reuses identical existing entities and
+        // refuses conflicts before applying any missing one.
+        var sourceIds = capture.Entities
+            .Select(entity => entity.Info.Id)
+            .ToHashSet();
+        var toImport = required.Where(sourceIds.Contains).ToArray();
+        return targetSystem.RestoreSelected(capture, toImport);
+    }
+
+    private static Result<HashSet<EntityId>> PlanRegion(
+        EntityStore target,
+        CapturedEntityStoreState capture,
+        EntityId regionId)
+    {
+        if (regionId.IsEmpty)
+            return Failure<HashSet<EntityId>>("world.region_not_found",
+                "A region needs a valid id.");
+
+        var graphResult = CreateGraph(target, capture);
+        if (graphResult.IsFailure)
+            return Result<HashSet<EntityId>>.Failure(graphResult.Error!);
+        var graph = graphResult.Value;
+        var requiredResult = BuildRequired(graph, capture.Entities, [regionId]);
+        if (requiredResult.IsFailure)
+            return requiredResult;
+
+        if (ValidateGeometry(graph, requiredResult.Value) is { } geometryError)
+            return Result<HashSet<EntityId>>.Failure(geometryError);
+        return Result<HashSet<EntityId>>.Success(requiredResult.Value);
+    }
+
+    /// <summary>
+    /// Computes the union of several region closures without changing a store.
+    /// The dynamic projection uses this path instead of restoring every region
+    /// into a staging store, which would repeat the complete capture scan and
+    /// insertion work for every region.
+    /// </summary>
+    internal static Result<HashSet<EntityId>> PlanRegions(
+        CapturedEntityStoreState capture,
+        IReadOnlyCollection<EntityId> regionIds,
+        IReadOnlyDictionary<EntityId, WorldPosition>? locations = null,
+        IReadOnlyDictionary<EntityId, CapturedEntityState>? byId = null,
+        IReadOnlyDictionary<EntityId, List<EntityId>>? incomingFamilyReferences = null)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+        ArgumentNullException.ThrowIfNull(regionIds);
+        if (regionIds.Count == 0)
+            return Result<HashSet<EntityId>>.Success([]);
+
+        var graphResult = CreateGraph(new EntityStore(), capture, incomingFamilyReferences);
+        if (graphResult.IsFailure)
+            return Result<HashSet<EntityId>>.Failure(graphResult.Error!);
+        var graph = graphResult.Value;
+        var requiredResult = BuildRequired(
+            graph, capture.Entities, regionIds, locations, byId);
+        if (requiredResult.IsFailure)
+            return Result<HashSet<EntityId>>.Failure(requiredResult.Error!);
+        var required = requiredResult.Value;
+
+        if (ValidateGeometry(graph, required) is { } geometryError)
+            return Result<HashSet<EntityId>>.Failure(geometryError);
+        return Result<HashSet<EntityId>>.Success(required);
+    }
+
+    private static Result<RestoreGraph> CreateGraph(
+        EntityStore target,
+        CapturedEntityStoreState capture,
+        IReadOnlyDictionary<EntityId, List<EntityId>>? incomingFamilyReferences = null)
+    {
+        try
         {
-            if (entity.Info.Id.IsEmpty || !sourceIds.Add(entity.Info.Id))
-                return Failure("entity.restore_duplicate_id",
-                    $"Entity '{entity.Info.Id}' is empty or appears twice in the capture.");
+            if (capture.Entities is null)
+                return Result<RestoreGraph>.Failure(Error(
+                    "entity.restore_invalid_state",
+                    "The decoded capture has no entity list."));
+
+            var sourceIds = new HashSet<EntityId>();
+            foreach (var entity in capture.Entities)
+            {
+                if (entity is null || entity.Components is null)
+                    return Result<RestoreGraph>.Failure(Error(
+                        "entity.restore_invalid_state",
+                        "The decoded capture contains an invalid entity."));
+                if (entity.Info.Id.IsEmpty || !sourceIds.Add(entity.Info.Id))
+                    return Result<RestoreGraph>.Failure(Error(
+                        "entity.restore_duplicate_id",
+                        $"Entity '{entity.Info.Id}' is empty or appears twice in the capture."));
+                foreach (var component in entity.Components)
+                {
+                    if (component is null || component.Codec is null
+                        || component.Codec.ComponentType is null)
+                        return Result<RestoreGraph>.Failure(Error(
+                            "entity.restore_invalid_state",
+                            "The decoded capture contains an invalid component."));
+                }
+            }
+
+            return Result<RestoreGraph>.Success(
+                new RestoreGraph(target, capture, incomingFamilyReferences));
+        }
+        catch (Exception exception)
+        {
+            // A decoded capture can carry an untrusted codec entry. Keep its
+            // metadata failures inside the restore Result boundary.
+            return Result<RestoreGraph>.Failure(Libert.Core.Results.Error.FromException(
+                "entity.restore_invalid_state",
+                "The decoded capture could not be validated",
+                ErrorSeverity.Error, exception));
+        }
+    }
+
+    private static Result<HashSet<EntityId>> BuildRequired(
+        RestoreGraph graph,
+        IReadOnlyList<CapturedEntityState> sourceEntities,
+        IReadOnlyCollection<EntityId> regionIds,
+        IReadOnlyDictionary<EntityId, WorldPosition>? locations = null,
+        IReadOnlyDictionary<EntityId, CapturedEntityState>? byId = null)
+    {
+        var required = new HashSet<EntityId>();
+        var pending = new Queue<EntityId>();
+        var locationBounds = new List<ZoneBounds>(regionIds.Count);
+        foreach (var regionId in regionIds)
+        {
+            if (regionId.IsEmpty || !graph.HasSource(regionId)
+                || !graph.TryComponent<WorldRegion>(regionId, out var region))
+            {
+                return Failure<HashSet<EntityId>>("world.region_not_found",
+                    $"Region '{regionId}' is missing from the capture.");
+            }
+
+            locationBounds.Add(region.Bounds);
+            if (required.Add(regionId))
+                pending.Enqueue(regionId);
         }
 
-        var graph = new RestoreGraph(targetSystem.Store, capture);
-        if (!graph.HasSource(regionId)
-            || !graph.TryComponent<WorldRegion>(regionId, out _))
-            return Failure("world.region_not_found",
-                $"Region '{regionId}' is missing from the capture.");
-
-        graph.TryComponent<WorldRegion>(regionId, out var requestedRegion);
-        var locationBounds = requestedRegion.Bounds;
-        var required = new HashSet<EntityId> { regionId };
-        var pending = new Queue<EntityId>();
-        pending.Enqueue(regionId);
-
         // References can reveal more entities, whose references must then be
-        // followed. Spatial selection stays anchored to the requested region:
+        // followed. Spatial selection stays anchored to each requested region:
         // parent zones must not pull the whole parent territory into a child restore.
         while (true)
         {
@@ -78,55 +217,74 @@ public static class WorldRegionRestore
             {
                 var id = pending.Dequeue();
                 if (!graph.Exists(id))
-                    return Missing(id);
-                foreach (var reference in graph.References(id))
+                    return Failure<HashSet<EntityId>>("world.restore_missing_reference",
+                        $"Entity '{id}' required by the region is missing.");
+                var references = byId is not null && byId.TryGetValue(id, out var sourceEntity)
+                    ? WorldRegionRestore.References(
+                        sourceEntity.Components.Select(component => component.Value))
+                    : graph.References(id);
+                foreach (var reference in references)
                 {
                     if (reference.IsEmpty)
-                        return Failure("world.restore_invalid_reference",
+                        return Failure<HashSet<EntityId>>("world.restore_invalid_reference",
                             $"Entity '{id}' contains an empty entity reference.");
                     if (!graph.Exists(reference))
-                        return MissingReference(id, reference);
+                        return Failure<HashSet<EntityId>>("world.restore_missing_reference",
+                            $"Entity '{id}' references missing entity '{reference}'.");
+                    if (required.Add(reference))
+                        pending.Enqueue(reference);
+                }
+                // A symmetric alliance/conflict can be stored on the other
+                // family. Follow that incoming fact as well as outgoing ones.
+                foreach (var reference in graph.IncomingFamilyReferences(id))
+                {
+                    if (!graph.Exists(reference))
+                        return Failure<HashSet<EntityId>>("world.restore_missing_reference",
+                            $"Entity '{id}' has an incoming family reference from missing entity '{reference}'.");
                     if (required.Add(reference))
                         pending.Enqueue(reference);
                 }
             }
 
             var addedLocation = false;
-            foreach (var entity in capture.Entities)
+            foreach (var bounds in locationBounds)
             {
-                var id = entity.Info.Id;
-                if (required.Contains(id)
-                    || !graph.TryComponent<Location>(id, out var location)
-                    || !locationBounds.Contains(location.Position))
-                    continue;
-                required.Add(id);
-                pending.Enqueue(id);
-                addedLocation = true;
+                foreach (var entity in sourceEntities)
+                {
+                    var id = entity.Info.Id;
+                    if (required.Contains(id)
+                        || !TryGetLocation(graph, locations, id, out var position)
+                        || !bounds.Contains(position))
+                        continue;
+                    required.Add(id);
+                    pending.Enqueue(id);
+                    addedLocation = true;
+                }
             }
 
             if (!addedLocation)
                 break;
         }
 
-        if (ValidateGeometry(graph, required) is { } geometryError)
-            return Result.Failure(geometryError);
-
-        // Target-only dependencies are already in the session and need no
-        // insertion. RestoreSelected reuses identical existing entities and
-        // refuses conflicts before applying any missing one.
-        var toImport = required
-            .Where(graph.HasSource)
-            .ToArray();
-        return targetSystem.RestoreSelected(capture, toImport);
+        return Result<HashSet<EntityId>>.Success(required);
     }
 
-    private static Result Missing(EntityId id)
-        => Failure("world.restore_missing_reference",
-            $"Entity '{id}' required by the region is missing.");
-
-    private static Result MissingReference(EntityId from, EntityId reference)
-        => Failure("world.restore_missing_reference",
-            $"Entity '{from}' references missing entity '{reference}'.");
+    private static bool TryGetLocation(
+        RestoreGraph graph,
+        IReadOnlyDictionary<EntityId, WorldPosition>? locations,
+        EntityId id,
+        out WorldPosition position)
+    {
+        if (locations is not null)
+            return locations.TryGetValue(id, out position);
+        if (graph.TryComponent<Location>(id, out var location))
+        {
+            position = location.Position;
+            return true;
+        }
+        position = default;
+        return false;
+    }
 
     private static Error? ValidateGeometry(RestoreGraph graph, HashSet<EntityId> required)
     {
@@ -333,6 +491,25 @@ public static class WorldRegionRestore
     private static Result Failure(string code, string message)
         => Result.Failure(Error(code, message));
 
+    private static Result<T> Failure<T>(string code, string message)
+        => Result<T>.Failure(Error(code, message));
+
+    // These are the only components needed to compute a region closure. Other
+    // components are decoded only after the exact import set is known.
+    private static readonly HashSet<ContentId> RegionPlanningComponentKeys =
+    [
+        ContentId.Parse("world.location"),
+        ContentId.Parse("world.zone"),
+        ContentId.Parse("world.region"),
+        ContentId.Parse("world.carried_by"),
+        ContentId.Parse("character.parentage"),
+        ContentId.Parse("character.relations"),
+        ContentId.Parse("character.family"),
+        ContentId.Parse("family.succession"),
+        ContentId.Parse("family.alliances"),
+        ContentId.Parse("family.conflicts")
+    ];
+
     /// <summary>
     /// Entity references carried by the world and character components. The
     /// dynamic region planner uses the same reference contract as selective
@@ -379,8 +556,66 @@ public static class WorldRegionRestore
                 case FamilyMembership membership:
                     yield return membership.Family;
                     break;
+                case FamilySuccession succession:
+                    yield return succession.Heir;
+                    break;
+                case FamilyAlliances alliances:
+                    if (!alliances.Links.IsDefault)
+                    {
+                        foreach (var link in alliances.Links)
+                            yield return link.OtherFamily;
+                    }
+                    break;
+                case FamilyConflicts conflicts:
+                    if (!conflicts.Links.IsDefault)
+                    {
+                        foreach (var link in conflicts.Links)
+                            yield return link.OtherFamily;
+                    }
+                    break;
             }
         }
+    }
+
+    /// <summary>
+    /// Indexes the source entities that carry an incoming symmetric family
+    /// link. Alliances and conflicts are read in both directions even though
+    /// each fact is stored only once, so following outgoing references alone
+    /// would lose the other family during a selective restore.
+    /// </summary>
+    internal static Dictionary<EntityId, List<EntityId>> BuildIncomingFamilyReferences(
+        IEnumerable<CapturedEntityState> entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        var incoming = new Dictionary<EntityId, List<EntityId>>();
+        foreach (var entity in entities)
+        {
+            foreach (var component in entity.Components)
+            {
+                switch (component.Value)
+                {
+                    case FamilyAlliances alliances when !alliances.Links.IsDefault:
+                        foreach (var link in alliances.Links)
+                            AddIncoming(incoming, link.OtherFamily, entity.Info.Id);
+                        break;
+                    case FamilyConflicts conflicts when !conflicts.Links.IsDefault:
+                        foreach (var link in conflicts.Links)
+                            AddIncoming(incoming, link.OtherFamily, entity.Info.Id);
+                        break;
+                }
+            }
+        }
+        return incoming;
+    }
+
+    private static void AddIncoming(
+        Dictionary<EntityId, List<EntityId>> incoming,
+        EntityId otherFamily,
+        EntityId source)
+    {
+        if (!incoming.TryGetValue(otherFamily, out var sources))
+            incoming[otherFamily] = sources = [];
+        sources.Add(source);
     }
 
     /// <summary>Read-only view of the capture plus the existing target store.</summary>
@@ -388,8 +623,12 @@ public static class WorldRegionRestore
     {
         private readonly Dictionary<EntityId, CapturedEntityState> _source;
         private readonly Dictionary<EntityId, IReadOnlyList<object>> _components = [];
+        private readonly IReadOnlyDictionary<EntityId, List<EntityId>> _incomingFamilyReferences;
 
-        public RestoreGraph(EntityStore target, CapturedEntityStoreState capture)
+        public RestoreGraph(
+            EntityStore target,
+            CapturedEntityStoreState capture,
+            IReadOnlyDictionary<EntityId, List<EntityId>>? incomingFamilyReferences = null)
         {
             Target = target;
             _source = new Dictionary<EntityId, CapturedEntityState>();
@@ -398,11 +637,18 @@ public static class WorldRegionRestore
                 if (!_source.TryAdd(entity.Info.Id, entity))
                     throw new InvalidOperationException("Duplicate captured entity id.");
             }
+            _incomingFamilyReferences = incomingFamilyReferences
+                ?? BuildIncomingFamilyReferences(_source.Values);
         }
 
         public EntityStore Target { get; }
 
         public bool HasSource(EntityId id) => _source.ContainsKey(id);
+
+        public IReadOnlyList<EntityId> IncomingFamilyReferences(EntityId id)
+            => _incomingFamilyReferences.TryGetValue(id, out var sources)
+                ? sources
+                : Array.Empty<EntityId>();
 
         public bool Exists(EntityId id)
             => _source.ContainsKey(id) || Target.Contains(id);
@@ -410,6 +656,23 @@ public static class WorldRegionRestore
         public bool TryComponent<T>(EntityId id, out T value)
             where T : IEntityComponent
         {
+            // The spatial planner probes Location for every source entity. Do
+            // not allocate and cache a component array just for that probe;
+            // source components are already an immutable read-only list.
+            if (_source.TryGetValue(id, out var entity))
+            {
+                foreach (var component in entity.Components)
+                {
+                    if (component.Value is T typed)
+                    {
+                        value = typed;
+                        return true;
+                    }
+                }
+                value = default!;
+                return false;
+            }
+
             foreach (var component in Components(id))
             {
                 if (component is T typed)
@@ -423,7 +686,14 @@ public static class WorldRegionRestore
         }
 
         public IEnumerable<EntityId> References(EntityId id)
-            => WorldRegionRestore.References(Components(id));
+        {
+            if (_source.TryGetValue(id, out var entity))
+            {
+                return WorldRegionRestore.References(
+                    entity.Components.Select(component => component.Value));
+            }
+            return WorldRegionRestore.References(Components(id));
+        }
 
         private IReadOnlyList<object> Components(EntityId id)
         {

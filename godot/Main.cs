@@ -34,6 +34,8 @@ public partial class Main : Control
     // knows WorldPosition (ARCH-001 §10).
     private static readonly Vector2 MapOrigin = new(16, 120);
     private const float PixelsPerUnit = 6f;
+    private static readonly Vector2 NpcSquareSize = new(12, 12);
+    private static readonly Vector2 NpcPointSize = new(4, 4);
     private const float PlayerSpeedUnitsPerSecond = 30f;
     private const long WorldMin = 0;
     private const long WorldMax = 100;
@@ -108,10 +110,21 @@ public partial class Main : Control
     private int _daysPerSeason = 3;
     private double _stormIncidentChance = 0.5;
     private long _simulationRadius = 12;
+    private long _presentationRadiusCells = 12;
+    // Presentation-only LOD radius. It is derived from the content radius and
+    // can be tuned without changing simulation selection or the archive.
+    private long _detailRadiusCells = 6;
+    private bool _lodEnabled = true;
+    private WorldPosition? _benchmarkFocusPoint;
     private int _visibleNpcs;
+    private int _detailedNpcs;
+    private int _detailedBushes;
     private bool _eventsTest;
     private long _eventsLastTick = -1;
     private bool _screenshotTest;
+    private bool _viewBenchmark;
+    private bool _viewBenchmarkStarted;
+    private bool _viewBenchmarkRunning;
     private bool _editorTest;
     private bool _editorShot;
     private bool _noSaves;
@@ -313,9 +326,25 @@ public partial class Main : Control
         // Continuations come first: a save that finished on a pool thread waits
         // here to touch the scene.
         PumpMainThreadContext();
+        PollPersistenceWarnings();
 
         if (_session is null || _status is null || _store is null)
             return;
+
+        PollWorldPanelKey();
+        if (_worldPanel?.Visible == true)
+            return;
+
+        if (_viewBenchmarkRunning)
+            return;
+        if (_viewBenchmark && !_viewBenchmarkStarted
+            && _session.State == SessionState.Running)
+        {
+            _viewBenchmarkStarted = true;
+            _viewBenchmarkRunning = true;
+            _ = RunViewBenchmarkAsync();
+            return;
+        }
 
         if (_observedSessionState != _session.State)
         {
@@ -343,10 +372,12 @@ public partial class Main : Control
             // step 6), and the test hooks stay usable for diagnostics.
             PollRoomSwitch();
             PollResumeKey();
+            PollCheckpointKey();
+            PollSaveHistoryKey();
 
             if (_session.State == SessionState.Running)
             {
-                var update = _session.Update(TimeSpan.FromSeconds(delta));
+                var update = UpdateActiveWorld(TimeSpan.FromSeconds(delta));
                 if (update.IsSuccess && _session.State == SessionState.Running)
                 {
                     if (!_announcedFirstTick
@@ -371,6 +402,8 @@ public partial class Main : Control
                     if (interactDown && !_interactWasDown)
                         TryInteract();
                     _interactWasDown = interactDown;
+
+                    PollSocialCommands();
 
                     // Save key, edge-triggered: writing now is the one thing a
                     // player should be able to ask for before a risky moment.

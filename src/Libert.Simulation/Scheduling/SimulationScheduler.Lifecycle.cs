@@ -93,9 +93,9 @@ public sealed partial class SimulationScheduler
     {
         _stopRequested = true;
         var errors = new List<Error>();
+        var cancellationRequested = cancellationToken.IsCancellationRequested;
         for (var index = _started.Count - 1; index >= 0; index--)
         {
-            cancellationToken.ThrowIfCancellationRequested();
             var system = _started[index];
             var id = system.Descriptor.Id;
             if (_states[id] is SystemLifecycleState.Stopping or SystemLifecycleState.Stopped)
@@ -103,16 +103,29 @@ public sealed partial class SimulationScheduler
 
             SetState(id, SystemLifecycleState.Stopping);
 
+            // Once cancellation is observed, cleanup continues with a neutral token
+            // so that one cancelled system cannot strand the systems still to stop.
+            var stopToken = cancellationRequested ? CancellationToken.None : cancellationToken;
             Result result;
             try
             {
-                result = await system.StopAsync(cancellationToken).ConfigureAwait(false);
+                result = await system.StopAsync(stopToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException exception) when (
+                !cancellationRequested && cancellationToken.IsCancellationRequested)
+            {
+                cancellationRequested = true;
+                result = Result.Failure(Error.FromException("scheduler.stop_cancelled",
+                    $"Stop of system '{id}' was cancelled.", ErrorSeverity.Error, exception));
             }
             catch (Exception exception)
             {
                 result = Result.Failure(Error.FromException("scheduler.stop_exception",
                     $"System '{id}' threw during shutdown", ErrorSeverity.Error, exception));
             }
+
+            if (cancellationToken.IsCancellationRequested)
+                cancellationRequested = true;
 
             if (result.IsSuccess)
             {
@@ -122,6 +135,16 @@ public sealed partial class SimulationScheduler
 
             errors.Add(result.Error ?? InvalidResult(id));
             PutOutOfService(id, SystemLifecycleState.Faulted, errors[^1]);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+            cancellationRequested = true;
+
+        if (cancellationRequested &&
+            !errors.Any(error => error.Code == "scheduler.stop_cancelled"))
+        {
+            errors.Add(new Error("scheduler.stop_cancelled",
+                "Stop was requested with a cancelled token.", ErrorSeverity.Error));
         }
 
         return errors.Count switch

@@ -9,6 +9,7 @@ using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
 using Libert.Economy;
+using Libert.Persistence.Snapshots;
 using Libert.Simulation.Entities;
 using Libert.Simulation.Randomness;
 using Libert.Simulation.Scheduling;
@@ -31,7 +32,7 @@ public partial class Main
             LoadContentCatalog();
             BuildStore();
             await OpenSavesAsync();
-            await DecideResumeAsync();
+            await SelectResumeAsync();
             BuildEventLog();
             if (RestorableCapture() is null)
                 CreateInitialClimate();
@@ -40,6 +41,7 @@ public partial class Main
             {
                 CreateInhabitant();
                 BuildWorldZones();
+                MaterializeSocialWorld();
                 PlaceAndDress();
             }
 
@@ -72,6 +74,35 @@ public partial class Main
         for (var index = 0; index < arguments.Length; index++)
         {
             var argument = arguments[index];
+            if (argument == "--recovery-backup"
+                || argument.StartsWith("--recovery-backup=", StringComparison.Ordinal))
+            {
+                if (_recoveryBackupArgument is not null)
+                    throw new InvalidOperationException(
+                        "L'option --recovery-backup ne peut pas être répétée.");
+
+                string backupPath;
+                if (argument == "--recovery-backup")
+                {
+                    if (index + 1 >= arguments.Length
+                        || arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
+                        throw new InvalidOperationException(
+                            "L'option --recovery-backup attend un chemin de backup explicite.");
+                    backupPath = arguments[++index];
+                }
+                else
+                {
+                    backupPath = argument["--recovery-backup=".Length..];
+                }
+
+                if (string.IsNullOrWhiteSpace(backupPath))
+                    throw new InvalidOperationException(
+                        "L'option --recovery-backup attend un chemin non vide.");
+                _recoveryBackupArgument = backupPath;
+                Log($"sauvegardes : backup de récupération explicite '{backupPath}'");
+                continue;
+            }
+
             if (argument == "--era" || argument.StartsWith("--era=", StringComparison.Ordinal))
             {
                 if (_requestedEra is not null)
@@ -134,10 +165,20 @@ public partial class Main
                 _eventsTest = true;
                 Log("hook de test : événements de session");
             }
+            else if (argument == "--social-test")
+            {
+                _socialTest = true;
+                Log("hook de test : commandes et refus sociaux");
+            }
             else if (argument == "--screenshot-test")
             {
                 _screenshotTest = true;
                 Log("hook de test : capture par le moteur");
+            }
+            else if (argument == "--view-benchmark")
+            {
+                _viewBenchmark = true;
+                Log("benchmark de rendu : médianes 2D/3D avec et sans LOD");
             }
             else if (argument == "--editor-test")
             {
@@ -155,6 +196,21 @@ public partial class Main
                 _resumeTest = true;
                 Log("hook de test : reprise après sauvegarde");
             }
+            else if (argument == "--checkpoint-test")
+            {
+                _checkpointTest = true;
+                Log("hook de test : checkpoint distinct, isolé et non destructif");
+            }
+            else if (argument == "--slots-test")
+            {
+                _slotsTest = true;
+                Log("hook de test : choix exact d'un slot et refus adversariaux");
+            }
+            else if (argument == "--named-saves-test")
+            {
+                _namedSavesTest = true;
+                Log("hook de test : noms de sauvegarde, historique et renommage adversariaux");
+            }
             else if (argument == "--dynamic-world")
             {
                 _dynamicWorld = true;
@@ -164,6 +220,16 @@ public partial class Main
             {
                 _soakTest = true;
                 Log("hook de test : longue course avec restaurations répétées");
+            }
+            else if (argument == "--multi-world-test")
+            {
+                _multiWorldTest = true;
+                Log("hook de test : deux mondes en veille pilotés par le coordinateur hôte");
+            }
+            else if (argument == "--world-switch-test")
+            {
+                _worldSwitchTest = true;
+                Log("hook de test : parcours joueur F8, création et bascule de mondes");
             }
             else if (argument == "--world-test")
             {
@@ -186,6 +252,36 @@ public partial class Main
                 Log("hook de test : capture du panneau de contenu");
             }
         }
+
+        if (_recoveryBackupArgument is not null
+            && (_slotsTest || _checkpointTest || _namedSavesTest || _worldSwitchTest))
+            throw new InvalidOperationException(
+                "--recovery-backup ne peut pas être combiné avec un hook utilisant une base isolée.");
+        if (_checkpointTest && (_resumeTest || _soakTest || _namedSavesTest))
+            throw new InvalidOperationException(
+                "--checkpoint-test ne peut pas être combiné avec --resume-test, --soak-test ou --named-saves-test.");
+        if (_slotsTest && (_checkpointTest || _resumeTest || _soakTest || _namedSavesTest))
+            throw new InvalidOperationException(
+                "--slots-test ne peut pas être combiné avec un autre hook de session.");
+        if (_namedSavesTest && (_resumeTest || _soakTest))
+            throw new InvalidOperationException(
+                "--named-saves-test ne peut pas être combiné avec --resume-test ou --soak-test.");
+        if (_multiWorldTest && (_resumeTest || _soakTest || _checkpointTest
+            || _slotsTest || _namedSavesTest || _worldSwitchTest))
+            throw new InvalidOperationException(
+                "--multi-world-test ne peut pas être combiné avec un autre hook de session.");
+        if (_worldSwitchTest && (_resumeTest || _soakTest || _checkpointTest
+            || _slotsTest || _namedSavesTest || _multiWorldTest))
+            throw new InvalidOperationException(
+                "--world-switch-test ne peut pas être combiné avec un autre hook de session.");
+
+        // Diagnostic hooks and benchmarks must never wait for a windowed choice.
+        _skipSlotSelection = _newGame || _noSaves || _slotsTest || _namedSavesTest || _viewBenchmark
+            || arguments.Any(argument => argument.EndsWith("-test", StringComparison.Ordinal)
+                || argument == "--editor-shot");
+        _playerWorldsEnabled = _worldSwitchTest || !arguments.Any(argument =>
+            argument.EndsWith("-test", StringComparison.Ordinal)
+            || argument == "--editor-shot" || argument == "--view-benchmark");
     }
     /// <summary>Subscribes the host log to the domain events.</summary>
     /// <summary>
@@ -234,6 +330,16 @@ public partial class Main
                     + $" {struck.Magnitude} points");
                 SetNotice("Une tempête vous frappe !");
             }));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyAllianceFormed>(
+            "host.log", 0, formed => Log($"alliance formée : {formed.Family} ↔ {formed.OtherFamily}")));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyAllianceDissolved>(
+            "host.log", 0, dissolved => Log($"alliance dissoute : {dissolved.Family} ↔ {dissolved.OtherFamily}")));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyConflictDeclared>(
+            "host.log", 0, declared => Log($"conflit déclaré : {declared.Family} ↔ {declared.OtherFamily} ({declared.Level})")));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyConflictEscalated>(
+            "host.log", 0, escalated => Log($"conflit escaladé : {escalated.Family} ↔ {escalated.OtherFamily} ({escalated.PreviousLevel} → {escalated.Level})")));
+        _eventSubscriptions.Add(_events.Subscribe<FamilyConflictResolved>(
+            "host.log", 0, resolved => Log($"conflit résolu : {resolved.Family} ↔ {resolved.OtherFamily}")));
     }
     /// <summary>The scheduler, the systems the era declares, and the session they run in.</summary>
     /// <summary>
@@ -307,9 +413,14 @@ public partial class Main
         return scheduler;
     }
 
-    private async Task BuildSessionAsync()
+    private async Task BuildSessionAsync(
+        EntityStore? store = null,
+        SessionCapture? capture = null,
+        HostSessionCaptureWriter? sessionWriter = null,
+        bool useStartupCapture = true,
+        SessionId? sessionId = null)
     {
-        var store = RequireStore();
+        store ??= RequireStore();
         // One list, owned by the composition root: it holds every codec the
         // modules ship, because the store refuses to capture a component it
         // cannot encode and takes the whole save with it.
@@ -318,17 +429,29 @@ public partial class Main
         if (_dynamicWorld)
         {
             _dynamicRegions = new DynamicRegionStreamer(
-                store, codecs, focusProvider: () => _habitant,
-                radiusCells: _simulationRadius);
+                store, codecs, focusProvider: () => PlayerFocus(store),
+                radiusCells: _simulationRadius,
+                asyncOptions: new DynamicRegionAsyncOptions(
+                    () => SessionCodecs.Build()));
         }
-        var scheduler = BuildScheduler(store, codecs, randomness, () => _habitant,
+        var scheduler = BuildScheduler(store, codecs, randomness, () => PlayerFocus(store),
             dynamicRegions: _dynamicRegions);
 
-        var capture = RestorableCapture();
-        _session = new SessionCoordinator(capture?.SessionId ?? SessionId.New(), scheduler,
-            randomness: randomness, saveOptions: SaveOptions());
+        var selectedCapture = useStartupCapture ? RestorableCapture() : capture;
+        var resolvedSessionId = sessionId ?? selectedCapture?.SessionId ?? SessionId.New();
 
-        if (capture is null)
+        // Player worlds always write to slots derived from their own session id.
+        // This also moves a legacy default resume onto its dedicated destination
+        // without changing the diagnostic hooks, which keep their fixed writers.
+        if (useStartupCapture && _playerWorldsEnabled)
+            (_writer, _sessionWriter) = CreateWorldWriters(resolvedSessionId);
+
+        _session = new SessionCoordinator(
+            resolvedSessionId, scheduler,
+            randomness: randomness,
+            saveOptions: SaveOptionsForWriter(sessionWriter ?? _sessionWriter));
+
+        if (selectedCapture is null)
         {
             Log("initialisation de la session…");
             var initialized = await _session.InitializeAsync();
@@ -338,20 +461,32 @@ public partial class Main
             return;
         }
 
-        Log($"reprise de la session {capture.SessionId}…");
-        var restored = await _session.InitializeRestoredAsync(capture);
+        Log($"reprise de la session {selectedCapture.SessionId}…");
+        var restored = await _session.InitializeRestoredAsync(selectedCapture);
         if (!restored.IsSuccess)
             throw new InvalidOperationException(
                 $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
         _restored = true;
-        _resumeSummary = "partie reprise";
+        _resumeSummary = _resumeSlot == SaveSlotId.Default
+            ? "partie reprise"
+            : $"partie reprise - slot '{_resumeSlot.Value}'";
+    }
+
+    /// <summary>
+    /// Resolves the focus from the store owned by this scheduler, never from a
+    /// mutable host field that could later belong to another world.
+    /// </summary>
+    private static EntityId? PlayerFocus(EntityStore store)
+    {
+        var player = CharacterLookup.Player(store);
+        return player.IsSuccess ? player.Value : null;
     }
     /// <summary>The player character: created and given needs, before it is placed.</summary>
     private void CreateInhabitant()
     {
         var store = RequireStore();
         var created = CharacterFactory.Create(
-            store, PlayerName, new SimulationInstant(0));
+            store, PlayerName, new SimulationInstant(0), isPlayer: true);
         if (!created.IsSuccess)
             throw new InvalidOperationException(
                 $"Création du personnage impossible : {created.Error?.Code} - {created.Error?.Message}");
@@ -361,6 +496,23 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Équipement de l'habitant impossible : {equipped.Error?.Code} - {equipped.Error?.Message}");
     }
+    /// <summary>Creates the social world declared by the active document.</summary>
+    private void MaterializeSocialWorld()
+    {
+        var store = RequireStore();
+        var catalog = _catalog
+            ?? throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        var materialized = SocialContentFactory.Materialize(
+            store, catalog.WorldContent, _habitant, new SimulationInstant(0),
+            definitionVersion: catalog.Version, walkerSpeed: _wanderSpeed);
+        if (materialized.IsFailure)
+            throw new InvalidOperationException(
+                $"Matérialisation des familles impossible : {materialized.Error?.Code}"
+                + $" - {materialized.Error?.Message}");
+        Log($"familles sociales : {materialized.Value.Families.Count}, "
+            + $"personnages : {materialized.Value.Characters.Count}");
+    }
+
     /// <summary>The zones of the map: plain, camp, water, and the four borders.</summary>
     private void BuildWorldZones()
     {
@@ -539,6 +691,8 @@ public partial class Main
             "storm_incident_chance");
         _simulationRadius = (long)RequireNumber(era,
             "simulation_radius_cells");
+        _presentationRadiusCells = _simulationRadius;
+        _detailRadiusCells = Math.Max(1, _presentationRadiusCells / 2);
 
         var outfitFeature = RequireEntry(OutfitFeatureId);
         _outfitFeature = outfitFeature.Id;

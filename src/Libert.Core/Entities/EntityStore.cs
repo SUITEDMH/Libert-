@@ -20,6 +20,21 @@ public sealed class EntityStore
     private readonly Dictionary<Type, long> _componentVersions = [];
     private Type? _singleComponentVersionType;
     private long _orderVersion;
+    private long _stateVersion;
+    internal const int ChangeHistoryLimit = 8192;
+    private readonly List<Change> _changes = [];
+    private long? _historySafeCursor;
+
+    internal enum ChangeKind
+    {
+        EntityAdded,
+        EntityRemoved,
+        EntityUpdated,
+        OrderChanged
+    }
+
+    internal readonly record struct Change(
+        EntityId? Id, long Version, ChangeKind Kind);
 
     public EntityStore(Func<EntityId>? idFactory = null)
         => _newId = idFactory ?? EntityId.New;
@@ -34,6 +49,46 @@ public sealed class EntityStore
     /// invalidate an ordered component snapshot.
     /// </summary>
     public long OrderVersion => _orderVersion;
+
+    /// <summary>
+    /// Monotonic token for every entity, component or creation-order mutation.
+    /// Composition services use it to reuse a synchronized copy only while the
+    /// store is unchanged; failed mutations do not advance it.
+    /// </summary>
+    public long StateVersion => _stateVersion;
+
+    /// <summary>
+    /// Returns changes after a consumer's cursor. If the bounded history no
+    /// longer contains the complete interval, complete is false and the caller
+    /// must use a full synchronization instead of trusting a partial delta.
+    /// </summary>
+    internal IReadOnlyCollection<Change> ChangesSince(long version, out bool complete)
+    {
+        if (version > _stateVersion)
+        {
+            complete = false;
+            return [];
+        }
+        // Once a trim has discarded the prefix, only cursors at or after the
+        // last discarded version can exclude every possibly missing change.
+        // Earlier cursors conservatively request a full synchronization.
+        complete = _historySafeCursor is not { } safeCursor || version >= safeCursor;
+        if (_changes.Count == 0)
+            return [];
+        var low = 0;
+        var high = _changes.Count;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (_changes[middle].Version <= version)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        return low == _changes.Count
+            ? []
+            : _changes.GetRange(low, _changes.Count - low);
+    }
 
     /// <summary>
     /// Monotonic token for one component type. Once observed by an indexed
@@ -95,6 +150,7 @@ public sealed class EntityStore
         _entities[id] = new EntityInfo(id, definitionId, definitionVersion);
         _components[id] = [];
         _creationOrder.Add(id);
+        RecordChange(id, ChangeKind.EntityAdded);
         return Result<EntityId>.Success(id);
     }
 
@@ -121,6 +177,44 @@ public sealed class EntityStore
                 BumpComponentVersion(componentType);
         }
         _creationOrder.Remove(id); // O(n): fine while populations stay modest.
+        RecordChange(id, ChangeKind.EntityRemoved);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Removes a set of entities with one creation-order compaction. All ids
+    /// are validated before mutation, so a refusal leaves the store unchanged.
+    /// </summary>
+    internal Result RemoveEntities(IReadOnlyCollection<EntityId> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (ids.Count == 0)
+            return Result.Success();
+
+        var removalSet = new HashSet<EntityId>();
+        foreach (var id in ids)
+        {
+            if (!removalSet.Add(id))
+                return Failure("entity.invalid_state",
+                    $"Entity '{id}' is removed more than once.");
+            if (!_entities.ContainsKey(id))
+                return Failure("entity.unknown",
+                    $"Entity '{id}' does not exist.");
+        }
+
+        foreach (var id in ids)
+        {
+            _entities.Remove(id);
+            if (_components.Remove(id, out var components))
+            {
+                foreach (var componentType in components.Keys)
+                    BumpComponentVersion(componentType);
+            }
+        }
+        _creationOrder.RemoveAll(id => removalSet.Contains(id));
+        BumpStateVersion();
+        foreach (var id in ids)
+            AddChange(new Change(id, _stateVersion, ChangeKind.EntityRemoved));
         return Result.Success();
     }
 
@@ -167,6 +261,7 @@ public sealed class EntityStore
 
         components[componentType] = component;
         BumpComponentVersion(componentType);
+        RecordChange(id, ChangeKind.EntityUpdated);
         return Result.Success();
     }
 
@@ -186,6 +281,7 @@ public sealed class EntityStore
 
         components[typeof(TComponent)] = component;
         BumpComponentVersion(typeof(TComponent));
+        RecordChange(id, ChangeKind.EntityUpdated);
         return Result.Success();
     }
 
@@ -221,6 +317,7 @@ public sealed class EntityStore
                 $"Entity '{id}' has no {typeof(TComponent).Name} component.");
 
         BumpComponentVersion(typeof(TComponent));
+        RecordChange(id, ChangeKind.EntityUpdated);
         return Result.Success();
     }
 
@@ -229,6 +326,145 @@ public sealed class EntityStore
     /// runs of the same session.
     /// </summary>
     public ImmutableArray<EntityId> All() => [.. _creationOrder];
+
+    // Composition consumes this read-only view on its hot projection path. The
+    // public All() API keeps returning a detached immutable snapshot.
+    internal IReadOnlyList<EntityId> OrderedEntities => _creationOrder;
+
+    /// <summary>
+    /// Applies a validated synchronization delta as one store transition. All
+    /// inputs and the canonical order are checked before any dictionary is
+    /// changed, so a refusal leaves the original store untouched.
+    /// </summary>
+    internal Result ApplyEntityChanges(
+        IReadOnlyCollection<EntityId> removeIds,
+        IReadOnlyList<(EntityInfo Info, IReadOnlyList<ComponentEntry> Components)> updates,
+        IReadOnlyCollection<EntityId> canonicalOrder)
+    {
+        ArgumentNullException.ThrowIfNull(removeIds);
+        ArgumentNullException.ThrowIfNull(updates);
+        ArgumentNullException.ThrowIfNull(canonicalOrder);
+
+        var removals = new HashSet<EntityId>();
+        foreach (var id in removeIds)
+        {
+            if (!removals.Add(id))
+                return Failure("entity.invalid_state",
+                    $"Entity '{id}' is removed more than once.");
+            if (!_entities.ContainsKey(id))
+                return Failure("entity.unknown",
+                    $"Entity '{id}' does not exist.");
+        }
+
+        var validatedUpdates = new Dictionary<EntityId, Dictionary<Type, object>>();
+        var addedUpdates = new HashSet<EntityId>();
+        var expectedLive = _entities.Keys.ToHashSet();
+        expectedLive.ExceptWith(removals);
+        foreach (var update in updates)
+        {
+            var info = update.Info;
+            var definitionError = ValidateDefinition(
+                info.DefinitionId, info.DefinitionVersion);
+            if (definitionError is not null)
+                return Result.Failure(definitionError);
+            if (info.Id.IsEmpty)
+                return Failure("entity.invalid_state", "An empty entity id is refused.");
+            if (validatedUpdates.ContainsKey(info.Id))
+                return Failure("entity.duplicate_id",
+                    $"Entity '{info.Id}' is updated more than once.");
+
+            var components = ValidateComponents(info.Id, update.Components);
+            if (components.IsFailure)
+                return Result.Failure(components.Error!);
+            validatedUpdates.Add(info.Id, components.Value);
+            if (removals.Contains(info.Id) || !_entities.ContainsKey(info.Id))
+                addedUpdates.Add(info.Id);
+            expectedLive.Add(info.Id);
+        }
+
+        var seen = new HashSet<EntityId>();
+        foreach (var id in canonicalOrder)
+        {
+            if (!seen.Add(id) || !expectedLive.Contains(id))
+                return Failure("entity.invalid_state",
+                    $"Entity '{id}' is invalid in the canonical creation order.");
+        }
+        if (seen.Count != expectedLive.Count)
+            return Failure("entity.invalid_state",
+                "The canonical creation order must contain every live entity exactly once.");
+
+        var orderChanged = !_creationOrder.SequenceEqual(canonicalOrder);
+        if (removals.Count == 0 && updates.Count == 0 && !orderChanged)
+            return Result.Success();
+
+        foreach (var id in removeIds)
+        {
+            if (_components.Remove(id, out var oldComponents))
+            {
+                foreach (var type in oldComponents.Keys)
+                    BumpComponentVersion(type);
+            }
+            _entities.Remove(id);
+        }
+
+        foreach (var update in updates)
+        {
+            var id = update.Info.Id;
+            var previous = _components.TryGetValue(id, out var oldComponents)
+                ? oldComponents
+                : null;
+            _entities[id] = update.Info;
+            _components[id] = validatedUpdates[id];
+            if (previous is not null)
+            {
+                foreach (var type in previous.Keys)
+                    BumpComponentVersion(type);
+            }
+            foreach (var type in validatedUpdates[id].Keys)
+                BumpComponentVersion(type);
+        }
+
+        _creationOrder.Clear();
+        _creationOrder.AddRange(canonicalOrder);
+        if (orderChanged)
+            _orderVersion = unchecked(_orderVersion + 1);
+        BumpStateVersion();
+        foreach (var id in removeIds)
+            AddChange(new Change(id, _stateVersion, ChangeKind.EntityRemoved));
+        foreach (var update in updates)
+            AddChange(new Change(update.Info.Id, _stateVersion,
+                addedUpdates.Contains(update.Info.Id)
+                    ? ChangeKind.EntityAdded
+                    : ChangeKind.EntityUpdated));
+        if (orderChanged)
+            AddChange(new Change(null, _stateVersion, ChangeKind.OrderChanged));
+        return Result.Success();
+    }
+
+    private static Result<Dictionary<Type, object>> ValidateComponents(
+        EntityId id,
+        IReadOnlyList<ComponentEntry> components)
+    {
+        ArgumentNullException.ThrowIfNull(components);
+        var validated = new Dictionary<Type, object>(components.Count);
+        foreach (var entry in components)
+        {
+            if (entry.Type is null
+                || !typeof(IEntityComponent).IsAssignableFrom(entry.Type))
+                return Failure<Dictionary<Type, object>>("entity.invalid_state",
+                    $"{entry.Type?.Name} is not a component type.");
+            if (entry.Value is null)
+                return Failure<Dictionary<Type, object>>("entity.invalid_state",
+                    $"A null {entry.Type.Name} component is refused.");
+            if (!entry.Type.IsInstanceOfType(entry.Value))
+                return Failure<Dictionary<Type, object>>("entity.invalid_state",
+                    $"The value is not a {entry.Type.Name} component.");
+            if (!validated.TryAdd(entry.Type, entry.Value))
+                return Failure<Dictionary<Type, object>>("entity.component_exists",
+                    $"Entity '{id}' already has a {entry.Type.Name} component.");
+        }
+        return Result<Dictionary<Type, object>>.Success(validated);
+    }
 
     /// <summary>
     /// Restores the canonical creation order of the live entities without
@@ -260,6 +496,7 @@ public sealed class EntityStore
         _creationOrder.Clear();
         _creationOrder.AddRange(reordered);
         _orderVersion = unchecked(_orderVersion + 1);
+        RecordOrderChange();
         return Result.Success();
     }
 
@@ -295,6 +532,38 @@ public sealed class EntityStore
         }
 
         return builder.ToImmutable();
+    }
+
+    private void BumpStateVersion()
+        => _stateVersion = unchecked(_stateVersion + 1);
+
+    private void RecordChange(EntityId id, ChangeKind kind)
+    {
+        BumpStateVersion();
+        AddChange(new Change(id, _stateVersion, kind));
+    }
+
+    private void RecordOrderChange()
+    {
+        BumpStateVersion();
+        AddChange(new Change(null, _stateVersion, ChangeKind.OrderChanged));
+    }
+
+    private void AddChange(Change change)
+    {
+        _changes.Add(change);
+        // Trim in blocks. Removing one element on every append after the
+        // limit would shift the whole history and make bulk restores quadratic.
+        if (_changes.Count <= ChangeHistoryLimit * 2)
+            return;
+
+        var removeCount = _changes.Count - ChangeHistoryLimit;
+        var removedLastVersion = _changes[removeCount - 1].Version;
+        _changes.RemoveRange(0, removeCount);
+        // A batch can contain several changes with the same state version.
+        // Cursors before the last discarded version may need changes from
+        // that batch which are no longer retained; force a full sync for them.
+        _historySafeCursor = removedLastVersion;
     }
 
     private void BumpComponentVersion(Type componentType)

@@ -32,6 +32,7 @@ public static class SessionCodecs
         Register(codecs, new WorldRegionCodec());
         Register(codecs, new ClimateCodec());
         Register(codecs, new CharacterIdentityCodec());
+        Register(codecs, new PlayerCharacterCodec());
         Register(codecs, new AppearanceCodec());
         Register(codecs, new VitalAttributesCodec());
         Register(codecs, new ParentageCodec());

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.Core.Time;
@@ -217,6 +218,96 @@ public sealed class SchedulerStateRestoreTests
     }
 
     [Fact]
+    public async Task Restore_ANullCapture_IsRefused()
+    {
+        var scheduler = await InitializedSchedulerAsync("test.a");
+
+        Assert.Throws<ArgumentNullException>(() =>
+            scheduler.RestoreSystemStates(null!, Seconds(0)));
+    }
+
+    [Fact]
+    public async Task Restore_ADefaultCaptureList_IsRefused()
+    {
+        var scheduler = await InitializedSchedulerAsync("test.a");
+
+        var result = scheduler.RestoreSystemStates(
+            default(ImmutableArray<SystemStateCapture>), Seconds(0));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("scheduler.restore_invalid_capture", result.Error?.Code);
+    }
+
+    [Fact]
+    public async Task Restore_ANullEntry_IsRefused()
+    {
+        var scheduler = await InitializedSchedulerAsync("test.a");
+
+        var result = scheduler.RestoreSystemStates(
+            new SystemStateCapture[] { null! }, Seconds(0));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("scheduler.restore_invalid_capture", result.Error?.Code);
+    }
+
+    [Fact]
+    public async Task Restore_AHandledUntilAfterTheTickEnd_IsRefusedWithoutConsumingRestore()
+    {
+        var scheduler = await InitializedSchedulerAsync("test.a");
+
+        var refused = scheduler.RestoreSystemStates(
+            [Entry("test.a", handledUntil: Seconds(2))], Seconds(1));
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal("scheduler.restore_invalid_capture", refused.Error?.Code);
+        Assert.True(scheduler.RestoreSystemStates([Entry("test.a")], Seconds(1)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Restore_AfterExecution_IsRefusedWithoutRewinding()
+    {
+        var scheduler = await InitializedSchedulerAsync("test.a");
+        scheduler.Execute(Context(0, Seconds(1)));
+
+        var refused = scheduler.RestoreSystemStates([Entry("test.a")], Seconds(0));
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal("scheduler.invalid_state", refused.Error?.Code);
+        Assert.Single(scheduler.Execute(Context(1, Seconds(2))));
+    }
+
+    [Fact]
+    public async Task Restore_AnInvalidSystemResult_IsRefusedWithoutConsumingRestore()
+    {
+        var system = new StatefulSystem("test.stateful") { InvalidRestoreResult = true };
+        var scheduler = await InitializedSchedulerAsync(system);
+
+        var refused = scheduler.RestoreSystemStates(
+            [Entry("test.stateful", state: "{\"count\":1}")], Seconds(0));
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal("scheduler.invalid_result", refused.Error?.Code);
+
+        system.InvalidRestoreResult = false;
+        Assert.True(scheduler.RestoreSystemStates(
+            [Entry("test.stateful", state: "{\"count\":1}")], Seconds(0)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Restore_AThrowingSystem_IsReturnedAsAResult()
+    {
+        var system = new StatefulSystem("test.stateful") { ThrowWhileRestoring = true };
+        var scheduler = await InitializedSchedulerAsync(system);
+
+        var result = scheduler.RestoreSystemStates(
+            [Entry("test.stateful", state: "{\"count\":1}")], Seconds(0));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("scheduler.restore_state_failed", result.Error?.Code);
+        Assert.Contains(nameof(InvalidOperationException), result.Error?.Details);
+    }
+
+    [Fact]
     public async Task Restore_Twice_IsRefused()
     {
         var scheduler = await InitializedSchedulerAsync("test.a");
@@ -274,6 +365,8 @@ public sealed class SchedulerStateRestoreTests
 
         public string? StateToCapture { get; set; }
         public bool ThrowWhileCapturing { get; set; }
+        public bool InvalidRestoreResult { get; set; }
+        public bool ThrowWhileRestoring { get; set; }
         public string? RestoredState { get; private set; }
 
         public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
@@ -294,9 +387,12 @@ public sealed class SchedulerStateRestoreTests
 
         public Result RestoreState(string? state)
         {
+            if (ThrowWhileRestoring)
+                throw new InvalidOperationException("Broken restore.");
+
             RestoredState = state;
             StateToCapture = state;
-            return Result.Success();
+            return InvalidRestoreResult ? default : Result.Success();
         }
     }
 }

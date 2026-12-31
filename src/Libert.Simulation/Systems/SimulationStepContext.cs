@@ -27,6 +27,9 @@ public readonly record struct SimulationStepContext
             throw new ArgumentException("A non-empty session ID is required.", nameof(sessionId));
         if (tickIndex < 0)
             throw new ArgumentOutOfRangeException(nameof(tickIndex));
+        if (instant.Ticks < 0)
+            throw new ArgumentOutOfRangeException(nameof(instant),
+                "The simulation instant cannot be negative.");
         if (delta.IsNegative)
             throw new ArgumentOutOfRangeException(nameof(delta));
 

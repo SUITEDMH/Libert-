@@ -352,6 +352,60 @@ public sealed class SessionRestoreRoundTripTests
     }
 
     [Fact]
+    public async Task WriteAsync_RejectsAnUninitializedRandomStreamList()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(store);
+        var capture = CaptureWith() with
+        {
+            Randomness = new RandomnessCapture(42, default)
+        };
+
+        var result = await writer.WriteAsync(capture);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture", result.Error?.Code);
+        Assert.Empty((await store.ListAsync()).Value);
+    }
+
+    [Fact]
+    public async Task WriteAsync_RejectsANullRandomStreamEntry()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(store);
+        var capture = CaptureWith() with
+        {
+            Randomness = new RandomnessCapture(42, [null!])
+        };
+
+        var result = await writer.WriteAsync(capture);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture", result.Error?.Code);
+        Assert.Empty((await store.ListAsync()).Value);
+    }
+
+    [Fact]
+    public async Task WriteAsync_RejectsANullSystemEntry()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(store);
+        var capture = CaptureWith() with
+        {
+            Systems = [null!]
+        };
+
+        var result = await writer.WriteAsync(capture);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture", result.Error?.Code);
+        Assert.Empty((await store.ListAsync()).Value);
+    }
+
+    [Fact]
     public async Task WriteAsync_RejectsTheSameSystemTwice()
     {
         await using var database = new TestDatabase();

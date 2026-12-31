@@ -342,6 +342,51 @@ public sealed class SimulationLoopTests
     }
 
     [Fact]
+    public void Update_LongRunKeepsExactClockAndTickIndex()
+    {
+        const int ticks = 10_000;
+        const long stepTicks = 10;
+        var clock = new SimulationClock(new SimulationDuration(stepTicks));
+        var loop = new SimulationLoop(
+            SessionId.New(), clock,
+            new SimulationLoopOptions(
+                maxTicksPerUpdate: ticks,
+                maxUpdateDuration: TimeSpan.MaxValue),
+            new FakeMonotonicTimeSource());
+
+        var result = loop.Update(TimeSpan.FromTicks(ticks * stepTicks), _ => Result.Success());
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(ticks, result.Value.TicksExecuted);
+        Assert.Equal(ticks, loop.NextTickIndex);
+        Assert.Equal(ticks * stepTicks, clock.CurrentInstant.Ticks);
+        Assert.Equal(SimulationDuration.Zero, clock.PendingDuration);
+        Assert.Equal(0m, clock.PendingFractionalTicks);
+    }
+
+    [Fact]
+    public void Update_MaxTickIndexReturnsFailureWithoutExecutingTick()
+    {
+        var clock = new SimulationClock();
+        var loop = new SimulationLoop(
+            SessionId.New(), clock, initialTickIndex: long.MaxValue,
+            timeSource: new FakeMonotonicTimeSource());
+        var executed = 0;
+
+        var result = loop.Update(TimeSpan.FromSeconds(1), _ =>
+        {
+            executed++;
+            return Result.Success();
+        });
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("simulation_loop.tick_index_overflow", result.Error?.Code);
+        Assert.Equal(0, executed);
+        Assert.Equal(long.MaxValue, loop.NextTickIndex);
+        Assert.Equal(TimeSpan.TicksPerSecond, clock.PendingDuration.Ticks);
+    }
+
+    [Fact]
     public void Update_TimeOverflowReturnsFailureWithoutMutatingClock()
     {
         var clock = new SimulationClock(initialSpeed: SimulationSpeed.Accelerated);

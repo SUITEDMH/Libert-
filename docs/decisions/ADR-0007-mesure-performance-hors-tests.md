@@ -20,3 +20,4 @@ La feuille de route demande des critères de performance. Deux approches s'offre
 - Une régression de performance ne fait pas échouer une livraison : elle se voit en relançant les benchmarks, et les seuils d'ARCH-007 (§3.3) disent quel écart mérite un chantier.
 - La gate reste binaire et rapide : le coût des benchmarks (quelques secondes) reste hors du chemin des tests.
 - Si un test devient lent, on cherche une cause (attente, contended lock, fuite) — on n'élargit pas un seuil, puisqu'il n'y en a pas.
+- Les mesures de transition et de LOD sont datées dans ADR-0010 et résumées dans ARCH-007 §5.2, avec la même règle : instantané de machine, pas assertion de test.

@@ -16,24 +16,33 @@ namespace Libert.Composition;
 /// so a save written this way can restore a game — that is what
 /// <see cref="SqliteSessionLoader" /> reads back.
 /// </summary>
-public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
+public sealed class SqliteSessionCaptureWriter : INamedSessionCaptureWriter
 {
+    /// <summary>Metadata used by prototype saves that have no production version.</summary>
+    public const string PrototypeGameVersion = "unknown";
+
+    /// <summary>Game version written by the production save configuration.</summary>
+    public const string ProductionGameVersion = "0.1.0";
+
     private readonly SqliteSessionSnapshotStore _store;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly string _gameVersion;
     private readonly string? _universeContext;
     private readonly ImmutableDictionary<ContentId, int>? _contentVersions;
+    private readonly SaveSlotId _saveSlotId;
 
     /// <param name="gameVersion">Version of the game writing the saves, non-empty
-    /// (ARCH-001 §12). Defaults to "unknown" for prototypes: a production host
-    /// passes its own version.</param>
-    /// <param name="universeContext">Universe and era of the saves, null until those systems exist.</param>
+    /// (ARCH-001 §12). Defaults to <see cref="PrototypeGameVersion"/> for prototypes;
+    /// a production host passes <see cref="ProductionGameVersion"/>.</param>
+    /// <param name="universeContext">Universe and era of the saves, or null for an unlabelled snapshot.</param>
+    /// <param name="saveSlotId">Player slot receiving the snapshots; defaults to the legacy default slot.</param>
     public SqliteSessionCaptureWriter(
         SqliteSessionSnapshotStore store,
         Func<DateTimeOffset>? utcNow = null,
-        string gameVersion = "unknown",
+        string gameVersion = PrototypeGameVersion,
         string? universeContext = null,
-        IReadOnlyDictionary<ContentId, int>? contentVersions = null)
+        IReadOnlyDictionary<ContentId, int>? contentVersions = null,
+        SaveSlotId? saveSlotId = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         ArgumentException.ThrowIfNullOrWhiteSpace(gameVersion);
@@ -45,23 +54,57 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
         _contentVersions = contentVersions is null
             ? null
             : contentVersions.ToImmutableDictionary(pair => pair.Key, pair => pair.Value);
+        _saveSlotId = saveSlotId ?? SaveSlotId.Default;
+        if (_saveSlotId.IsEmpty)
+            throw new ArgumentException("A non-empty save slot ID is required.", nameof(saveSlotId));
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
     public ValueTask<Result> WriteAsync(
         SessionCapture capture,
         CancellationToken cancellationToken = default)
+        => WriteCoreAsync(capture, saveName: null, cancellationToken);
+
+    public ValueTask<Result> WriteAsync(
+        SessionCapture capture,
+        string saveName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(saveName);
+        return WriteCoreAsync(capture, saveName, cancellationToken);
+    }
+
+    private ValueTask<Result> WriteCoreAsync(
+        SessionCapture capture,
+        string? saveName,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(capture);
+
+        SaveName? name = null;
+        if (saveName is not null)
+        {
+            if (!SaveName.TryParse(saveName, out var parsedName))
+            {
+                return ValueTask.FromResult(Result.Failure(new Error(
+                    "persistence.invalid_save_name",
+                    "The save name must be non-empty, at most 64 characters, and contain no control characters.",
+                    ErrorSeverity.Error)));
+            }
+            name = parsedName;
+        }
 
         if (!Enum.IsDefined(capture.Kind) || !Enum.IsDefined(capture.State)
             || capture.SessionId.IsEmpty || capture.Instant.Ticks < 0
             || capture.Step.Ticks <= 0 || capture.Speed.Factor < 0m
             || capture.PendingDuration.Ticks < 0
             || capture.PendingFractionalTicks < 0m || capture.PendingFractionalTicks >= 1m
+            || capture.PendingDuration.Ticks + capture.PendingFractionalTicks
+                > long.MaxValue - capture.Instant.Ticks
             || capture.LastCompletedTickIndex < 0
             || capture.LastCompletedTickIndex == long.MaxValue
-            || capture.Systems.IsDefault)
+            || capture.Systems.IsDefault
+            || (capture.Randomness is not null && capture.Randomness.Streams.IsDefault))
         {
             return ValueTask.FromResult(Result.Failure(new Error(
                 "composition.invalid_capture",
@@ -71,7 +114,8 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
         var seenSystems = new HashSet<ContentId>();
         foreach (var system in capture.Systems)
         {
-            if (!ContentId.TryParse(system.SystemId.Value, out _)
+            if (system is null
+                || !ContentId.TryParse(system.SystemId.Value, out _)
                 || !seenSystems.Add(system.SystemId)
                 || system.ContractVersion <= 0
                 || (system.State is not null && string.IsNullOrWhiteSpace(system.State))
@@ -89,7 +133,8 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             var seenStreams = new HashSet<ContentId>();
             foreach (var stream in randomness.Streams)
             {
-                if (!ContentId.TryParse(stream.StreamId.Value, out _)
+                if (stream is null
+                    || !ContentId.TryParse(stream.StreamId.Value, out _)
                     || !seenStreams.Add(stream.StreamId)
                     || string.IsNullOrWhiteSpace(stream.Algorithm)
                     || stream.AlgorithmVersion <= 0)
@@ -134,7 +179,9 @@ public sealed class SqliteSessionCaptureWriter : ISessionCaptureWriter
             SessionCapturePayload.ToJson(captureToWrite),
             _gameVersion,
             _universeContext,
-            SessionSnapshot.IntegrityStatusComplete);
+            SessionSnapshot.IntegrityStatusComplete,
+            _saveSlotId,
+            name);
         return _store.SaveAsync(snapshot, cancellationToken);
     }
 

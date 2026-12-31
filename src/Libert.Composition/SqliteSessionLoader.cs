@@ -22,32 +22,75 @@ public sealed class SqliteSessionLoader
     public SqliteSessionLoader(SqliteSessionSnapshotStore store)
         => _store = store ?? throw new ArgumentNullException(nameof(store));
 
-    /// <summary>Reads the latest snapshot once, including its universe metadata.</summary>
-    public async ValueTask<Result<SessionSnapshot>> LoadLatestSnapshotAsync(
-        SessionId sessionId, CancellationToken cancellationToken = default)
+    /// <summary>Reads one snapshot by its stable identifier.</summary>
+    public ValueTask<Result<SessionSnapshot>> LoadSnapshotAsync(
+        SnapshotId snapshotId, CancellationToken cancellationToken = default)
+        => LoadSnapshotCoreAsync(snapshotId, null, cancellationToken);
+
+    /// <summary>Reads one snapshot only when it belongs to the given slot.</summary>
+    public ValueTask<Result<SessionSnapshot>> LoadSnapshotAsync(
+        SnapshotId snapshotId,
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
+        => LoadSnapshotCoreAsync(snapshotId, slotId, cancellationToken);
+
+    private async ValueTask<Result<SessionSnapshot>> LoadSnapshotCoreAsync(
+        SnapshotId snapshotId,
+        SaveSlotId? slotId,
+        CancellationToken cancellationToken)
     {
-        var snapshot = await _store
-            .LoadLatestAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var snapshot = slotId is { } slot
+            ? await _store.LoadAsync(snapshotId, slot, cancellationToken).ConfigureAwait(false)
+            : await _store.LoadAsync(snapshotId, cancellationToken).ConfigureAwait(false);
         if (snapshot.IsFailure)
             return Result<SessionSnapshot>.Failure(snapshot.Error!);
         if (snapshot.Value is null)
             return Result<SessionSnapshot>.Failure(new Error(
                 "composition.no_snapshot",
-                "This session has never been saved.",
+                slotId is null
+                    ? "This snapshot does not exist."
+                    : "This snapshot does not exist in the requested slot.",
+                ErrorSeverity.Error));
+        return Result<SessionSnapshot>.Success(snapshot.Value);
+    }
+
+    /// <summary>Reads the latest snapshot of the legacy default slot.</summary>
+    public ValueTask<Result<SessionSnapshot>> LoadLatestSnapshotAsync(
+        SessionId sessionId, CancellationToken cancellationToken = default)
+        => LoadLatestSnapshotAsync(sessionId, SaveSlotId.Default, cancellationToken);
+
+    /// <summary>Reads the latest snapshot of a session in one explicit slot.</summary>
+    public async ValueTask<Result<SessionSnapshot>> LoadLatestSnapshotAsync(
+        SessionId sessionId,
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshot = await _store
+            .LoadLatestAsync(sessionId, slotId, cancellationToken).ConfigureAwait(false);
+        if (snapshot.IsFailure)
+            return Result<SessionSnapshot>.Failure(snapshot.Error!);
+        if (snapshot.Value is null)
+            return Result<SessionSnapshot>.Failure(new Error(
+                "composition.no_snapshot",
+                "This session has never been saved in this slot.",
                 ErrorSeverity.Error));
         return Result<SessionSnapshot>.Success(snapshot.Value);
     }
 
     /// <summary>
-    /// Reads the latest capture of a session, whatever its kind. Fails with
-    /// composition.no_snapshot when the session was never saved, and with the
-    /// payload, version or mismatch codes when the snapshot on disk is not a
-    /// capture this build can restore.
+    /// Reads the latest capture of a session in the legacy default slot, whatever its kind.
     /// </summary>
-    public async ValueTask<Result<SessionCapture>> LoadLatestAsync(
+    public ValueTask<Result<SessionCapture>> LoadLatestAsync(
         SessionId sessionId, CancellationToken cancellationToken = default)
+        => LoadLatestAsync(sessionId, SaveSlotId.Default, cancellationToken);
+
+    /// <summary>Reads the latest capture of a session in one explicit slot.</summary>
+    public async ValueTask<Result<SessionCapture>> LoadLatestAsync(
+        SessionId sessionId,
+        SaveSlotId slotId,
+        CancellationToken cancellationToken = default)
     {
-        var snapshot = await LoadLatestSnapshotAsync(sessionId, cancellationToken)
+        var snapshot = await LoadLatestSnapshotAsync(sessionId, slotId, cancellationToken)
             .ConfigureAwait(false);
         if (snapshot.IsFailure)
             return Result<SessionCapture>.Failure(snapshot.Error!);
@@ -55,18 +98,24 @@ public sealed class SqliteSessionLoader
     }
 
     /// <summary>
-    /// Restores the latest save of the coordinator's own session into it. The
-    /// coordinator must still be Created; it applies the capture itself —
-    /// state, schedules, randomness — and ends Paused. The capture is loaded
-    /// under <see cref="SessionCoordinator.Id" />, so a payload saved under
-    /// another session id can never reach it.
+    /// Restores the latest save of the coordinator's own session in the legacy default slot.
+    /// </summary>
+    public ValueTask<Result> RestoreLatestAsync(
+        SessionCoordinator session,
+        CancellationToken cancellationToken = default)
+        => RestoreLatestAsync(session, SaveSlotId.Default, cancellationToken);
+
+    /// <summary>
+    /// Restores the latest save of the coordinator's own session in one explicit slot.
+    /// The coordinator must still be Created; it applies the capture itself and ends Running.
     /// </summary>
     public async ValueTask<Result> RestoreLatestAsync(
         SessionCoordinator session,
+        SaveSlotId slotId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
-        var capture = await LoadLatestAsync(session.Id, cancellationToken)
+        var capture = await LoadLatestAsync(session.Id, slotId, cancellationToken)
             .ConfigureAwait(false);
         if (capture.IsFailure)
             return Result.Failure(capture.Error!);

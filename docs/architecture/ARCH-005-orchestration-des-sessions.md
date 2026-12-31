@@ -88,6 +88,8 @@ Le coordinateur de session :
 
 L'arrêt appelle les systèmes dans l'ordre inverse de leur initialisation, conformément au contrat du scheduler. Les erreurs de nettoyage sont toutes journalisées ; elles ne doivent pas empêcher les autres systèmes d'être arrêtés. Un arrêt raté peut être redemandé : seuls les systèmes qui ne sont pas encore arrêtés sont repris, et la cause de la première panne reste affichée.
 
+Si le jeton d'annulation est observé pendant l'arrêt, le scheduler ne laisse pas `OperationCanceledException` s'échapper : il poursuit le nettoyage des systèmes restants avec `CancellationToken.None`, puis retourne `scheduler.stop_cancelled`. Un système dont l'arrêt a été annulé sans confirmation reste `Faulted` afin de permettre une nouvelle tentative explicite ; les échecs de nettoyage réels sont conservés et combinés avec cette annulation si nécessaire.
+
 ## 4. Temps et horloge
 
 ### 4.1 Trois notions distinctes
@@ -131,6 +133,8 @@ Règles :
 - Pause équivaut à zéro contribution de temps simulé ;
 - le facteur demandé et le débit réellement obtenu sont deux mesures distinctes ;
 - le moteur ne doit jamais déclarer avoir exécuté un temps simulé dont les ticks n'ont pas été effectivement terminés.
+
+`SessionCoordinator.SetSpeed` retourne un `Result` et refuse `session.coordinator_owned` lorsqu'un appel direct vise une session enregistrée. Les changements sont routés par `WorldCoordinator.SetSpeed(worldId, speed)` ou `SetActiveSpeed(speed)`. Chaque changement accepté alimente `SpeedChangeTrace`, une liste structurée bornée à 400 entrées contenant la session, l'état, l'instant, le dernier tick terminé et les facteurs précédent et courant ; une demande identique au facteur actuel ne crée pas d'entrée.
 
 Le débit effectif peut être inférieur au facteur demandé lorsque la capacité de calcul est insuffisante. Cette dégradation doit être mesurée et signalée à l'hôte, sans falsifier l'instant de simulation. Le débit effectif est le temps simulé divisé par le temps réel transmis par l'hôte, mesuré sur la dernière seconde environ.
 
@@ -273,7 +277,7 @@ Mesures minimales :
 - systèmes désactivés ou défaillants ;
 - résultat et durée des sauvegardes/restaurations.
 
-Les traces doivent être bornées ou exportables selon une politique qui évite une croissance mémoire illimitée.
+Les traces doivent être bornées ou exportables selon une politique qui évite une croissance mémoire illimitée. `SessionCoordinator.SpeedChangeTrace` fournit ce socle pour les changements de vitesse, avec un snapshot en lecture seule et une limite de 400 entrées ; les refus de propriété ne modifient ni la vitesse ni cette trace.
 
 ## 11. Contrats à réaliser
 
@@ -347,7 +351,7 @@ Les éléments suivants ne sont pas fixés par ARCH-005 et nécessitent prototyp
 - format complet de sérialisation de tous les systèmes ;
 - politique de migration métier et compatibilité entre versions majeures ;
 - sauvegarde incrémentale, chiffrement, compression et synchronisation cloud ;
-- restauration après corruption physique de la base ;
+- restauration automatique après corruption physique de la base ; la restauration explicite depuis un backup sain est couverte par ARCH-004 ;
 - exécution parallèle de systèmes métier ;
 - plusieurs sessions actives par processus.
 

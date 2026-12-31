@@ -312,4 +312,53 @@ public sealed class CrashResumeAdversarialTests
             Assert.False(string.IsNullOrWhiteSpace(loaded.Error?.Code));
         }
     }
+
+    [Fact]
+    public async Task Initialize_RefusesCorruptedDataPagesInsteadOfAcceptingThem()
+    {
+        await using var database = new TestDatabase();
+        database.Query(
+            """
+            PRAGMA page_size=4096;
+            PRAGMA journal_mode=DELETE;
+            CREATE TABLE SessionSnapshots (
+                Sequence INTEGER PRIMARY KEY,
+                SnapshotId TEXT NOT NULL UNIQUE,
+                SessionId TEXT NOT NULL,
+                Kind TEXT NOT NULL,
+                FormatVersion INTEGER NOT NULL,
+                SimulationTicks INTEGER NOT NULL,
+                SavedAtUtc TEXT NOT NULL,
+                PayloadJson TEXT NOT NULL,
+                GameVersion TEXT NOT NULL,
+                UniverseContext TEXT,
+                IntegrityStatus TEXT NOT NULL,
+                SlotId TEXT NOT NULL
+            );
+            PRAGMA user_version=4;
+            INSERT INTO SessionSnapshots
+                (Sequence, SnapshotId, SessionId, Kind, FormatVersion, SimulationTicks,
+                 SavedAtUtc, PayloadJson, GameVersion, UniverseContext, IntegrityStatus, SlotId)
+            VALUES
+                (1, '11111111-1111-1111-1111-000000000001',
+                 '22222222-2222-2222-2222-222222222222', 'Manual', 1, 1,
+                 '2026-01-01T00:00:00Z', '{"entities":[]}', 'test', NULL, 'complete', 'default');
+            """);
+        Assert.Equal("ok", database.Query("PRAGMA integrity_check;"));
+
+        // The schema and header remain readable. Damage the B-tree page itself,
+        // which a schema/version check and a WAL conversion do not detect.
+        var rootPage = Convert.ToInt64(database.Query(
+            "SELECT rootpage FROM sqlite_master WHERE type='table' AND name='SessionSnapshots';"));
+        var pageSize = Convert.ToInt64(database.Query("PRAGMA page_size;"));
+        var bytes = await File.ReadAllBytesAsync(database.Path);
+        bytes[checked((int)((rootPage - 1) * pageSize))] = 0;
+        await File.WriteAllBytesAsync(database.Path, bytes);
+
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+        var initialized = await store.InitializeAsync();
+
+        Assert.True(initialized.IsFailure);
+        Assert.Equal("persistence.database_initialize_failed", initialized.Error?.Code);
+    }
 }

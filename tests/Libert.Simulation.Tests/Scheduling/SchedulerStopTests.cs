@@ -72,6 +72,36 @@ public sealed class SchedulerStopTests
     }
 
     [Fact]
+    public async Task Stop_CancellationBetweenSystems_StopsRemainingWithNeutralToken()
+    {
+        var first = new FakeSystem("test.a-first");
+        var second = new FakeSystem("test.b-second");
+        var scheduler = await StartAsync(first, second);
+        using var cancellation = new CancellationTokenSource();
+        var firstStopToken = cancellation.Token;
+        first.OnStopAsync = token =>
+        {
+            firstStopToken = token;
+            return ValueTask.FromResult(Result.Success());
+        };
+        second.OnStopAsync = _ =>
+        {
+            cancellation.Cancel();
+            return ValueTask.FromResult(Result.Success());
+        };
+
+        var result = await scheduler.StopAsync(cancellation.Token);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("scheduler.stop_cancelled", result.Error?.Code);
+        Assert.Equal((1, 1), (first.StopCount, second.StopCount));
+        Assert.Equal(CancellationToken.None, firstStopToken);
+        Assert.Equal(SystemLifecycleState.Stopped, scheduler.States[first.Id]);
+        Assert.Equal(SystemLifecycleState.Stopped, scheduler.States[second.Id]);
+        Assert.Empty(scheduler.Failures);
+    }
+
+    [Fact]
     public async Task Stop_BeforeInitializationClosesTheScheduler()
     {
         var system = new FakeSystem("test.never-started");

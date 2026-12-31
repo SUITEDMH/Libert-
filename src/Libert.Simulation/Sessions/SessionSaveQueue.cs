@@ -34,6 +34,7 @@ internal sealed class SessionSaveQueue(ISessionCaptureWriter writer, IMonotonicT
         Func<Result<SessionCapture>> buildCapture,
         SnapshotKind kind,
         SimulationInstant instant,
+        string? saveName,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(buildCapture);
@@ -71,7 +72,7 @@ internal sealed class SessionSaveQueue(ISessionCaptureWriter writer, IMonotonicT
             }
 
             var capture = built.Value;
-            var result = await WriteAsync(capture, cancellationToken).ConfigureAwait(false);
+            var result = await WriteAsync(capture, saveName, cancellationToken).ConfigureAwait(false);
 
             _lastReport = new SessionSaveReport(capture.Kind, capture.Instant,
                 elapsed(), result.Error);
@@ -84,11 +85,21 @@ internal sealed class SessionSaveQueue(ISessionCaptureWriter writer, IMonotonicT
 
     private async Task<Result> WriteAsync(
         SessionCapture capture,
+        string? saveName,
         CancellationToken cancellationToken)
     {
         try
         {
-            var result = await writer.WriteAsync(capture, cancellationToken).ConfigureAwait(false);
+            if (saveName is not null && writer is not INamedSessionCaptureWriter)
+            {
+                return Result.Failure(new Error("session.save_name_not_supported",
+                    "This capture writer does not support a player-facing save name.",
+                    ErrorSeverity.Error));
+            }
+
+            var result = writer is INamedSessionCaptureWriter namedWriter && saveName is not null
+                ? await namedWriter.WriteAsync(capture, saveName, cancellationToken).ConfigureAwait(false)
+                : await writer.WriteAsync(capture, cancellationToken).ConfigureAwait(false);
             return result.IsSuccess || result.IsFailure
                 ? result
                 : Result.Failure(new Error("session.save_not_confirmed",

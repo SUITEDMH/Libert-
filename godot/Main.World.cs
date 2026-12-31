@@ -130,12 +130,12 @@ public partial class Main
     {
         var visual = new ColorRect
         {
-            Size = new Vector2(12, 12),
+            Size = NpcSquareSize,
             Color = ResourceColour(id),
             MouseFilter = MouseFilterEnum.Ignore,
             Position = MapOrigin
                 + new Vector2(position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
-                - new Vector2(6, 6)
+                - NpcSquareSize / 2
         };
         AddChild(visual);
         _bushVisuals[id] = visual;
@@ -305,25 +305,23 @@ public partial class Main
                 + $"{stone.Value.Position.Y}){(StoneCarried ? ", portée" : ", au sol")}");
     }
     /// <summary>
-    /// Five walkers on the map: engine entities with a Location and a Walker,
-    /// mirrored by green squares. Their wander runs in ai.wander like any
-    /// other session; the player never carries a Walker, so the system leaves
-    /// the keyboard-controlled inhabitant alone.
+    /// Social characters declared by the content document are mirrored by green
+    /// squares. Walkers run in ai.wander; stationary characters keep their
+    /// declared Location. The player never carries a Walker and is not drawn here.
     /// </summary>
     /// <summary>
-    /// One green square for one wandering entity. Split from the creation so the
-    /// resume can draw the inhabitants it restored without creating any.
+    /// One green square for one social entity. The view never creates the entity.
     /// </summary>
     private void AddNpcVisual(EntityId id, WorldPosition position)
     {
         var visual = new ColorRect
         {
-            Size = new Vector2(12, 12),
+            Size = NpcSquareSize,
             Color = new Color(0.45f, 0.85f, 0.55f, 1f),
             MouseFilter = MouseFilterEnum.Ignore,
             Position = MapOrigin + new Vector2(
                 position.X * PixelsPerUnit, position.Y * PixelsPerUnit)
-                - new Vector2(6, 6)
+                - NpcSquareSize / 2
         };
         AddChild(visual);
         _npcs.Add((id, visual));
@@ -334,31 +332,10 @@ public partial class Main
         if (_store is null)
             return;
 
-        // Three wanderers start inside the camp so the3D room shows them
-        // from its first frame; the two others roam the plain.
-        var spots = new (long X, long Y)[]
-        {
-            (15, 15), (33, 18), (25, 25), (70, 30), (80, 80)
-        };
-        foreach (var (x, y) in spots)
-        {
-            var created = _store.Create();
-            if (!created.IsSuccess)
-                throw new InvalidOperationException(
-                    $"Création d'un PNJ impossible : {created.Error?.Code}");
-
-            var id = created.Value;
-            var position = new WorldPosition(x, y);
-            if (!_store.Set(id, new Location(position)).IsSuccess
-                || !_store.Set(id, new Walker(
-                    position, SpeedPerSecond: _wanderSpeed,
-                    CarryUnitTicks: 0)).IsSuccess)
-                throw new InvalidOperationException("Équipement d'un PNJ impossible");
-
-            AddNpcVisual(id, position);
-        }
-
-        Log($"{spots.Length} PNJ en errance ajoutés");
+        // Social characters were materialized from the content document. The
+        // view only mirrors their persistent entities; it never invents a PNJ.
+        DrawSocialNpcs(_store);
+        Log($"{_npcs.Count} personnage(s) social(aux) affiché(s)");
     }
     /// <summary>
     /// ARCH-001 §13 steps 1 to 5: check the prerequisites (the player must
@@ -421,19 +398,19 @@ public partial class Main
 
         var reconciled = _room.GetWorldPosition();
 
-        // The room hands back a position taken while it ran. It must pass the same
-        // rule as a step: the camp is free today, so this never fires, and that is
-        // exactly why it has to be here, where a wider room would not break it
-        // silently.
-        var free = Steps.IsCellFree(_store, reconciled);
-        var stoneHere = _store.Get<Location>(_stone);
-        var takenByStone = !StoneCarried && _stone != default && stoneHere.IsSuccess
-            && stoneHere.Value.Position == reconciled;
-        if (free.IsFailure || !free.Value || takenByStone)
+        // The room hands back a position taken while it ran. Reconciliation
+        // deliberately does not apply the one-cell step rule, but it uses the
+        // same collision and ground-stone checks before the engine owns the write.
+        var reconciliation = PlayerSteps.Reconcile(
+            _store, _habitant, _stone == default ? (EntityId?)null : _stone, reconciled);
+        if (reconciliation.IsFailure
+            || reconciliation.Value != PlayerStepStatus.Moved)
         {
-            var why = free.IsFailure ? free.Error?.Code
-                : takenByStone ? "pierre au sol"
-                : "collision";
+            var why = reconciliation.IsFailure
+                ? reconciliation.Error?.Code
+                : reconciliation.Value == PlayerStepStatus.StoneBlocked
+                    ? "pierre au sol"
+                    : "collision";
             SetNotice("Sortie de la salle refusée : impossible de reprendre cette position.");
             Log($"retour vers 2D : position réconciliée ({reconciled.X}, {reconciled.Y})"
                 + $" refusée ({why}), la position 2D est conservée");
@@ -445,18 +422,9 @@ public partial class Main
             return;
         }
 
-        var stored = _store.Set(_habitant, new Location(reconciled));
-        if (stored.IsSuccess)
-        {
-            Log($"retour vers 2D : position réconciliée "
-                + $"({reconciled.X}, {reconciled.Y})");
-            SynchronizeDynamicRegions();
-        }
-        else
-        {
-            Log($"retour vers 2D : réconciliation refusée : {stored.Error?.Code}");
-            SetNotice($"Réconciliation refusée : {stored.Error?.Code}");
-        }
+        Log($"retour vers 2D : position réconciliée "
+            + $"({reconciled.X}, {reconciled.Y})");
+        SynchronizeDynamicRegions();
 
         _room.QueueFree();
         _room = null;
@@ -555,6 +523,14 @@ public partial class Main
         // one exchange between the player and a wandering NPC.
         if (_economyTest)
             RunEconomyTest(tick);
+
+        // --social-test: exercise the same commands as the player keys,
+        // including the refusals that must not change the world.
+        if (_socialTest && !_socialTestDone && tick >= 2)
+        {
+            _socialTestDone = true;
+            RunSocialTest();
+        }
 
         // --events-test: one real birth travelling through the dispatcher
         // to the host's own subscriber.

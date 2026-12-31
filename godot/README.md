@@ -22,6 +22,34 @@ Le contour bleu visible sur la carte est la couleur que l'hôte donne à toute z
 
 Dans la salle 3D, seuls les PNJ dont la position relève du camp y sont projetés : les errants de la plaine restent invisibles plutôt que d'apparaître en boîtes vertes derrière les murs. Le cube du joueur, lui, est borné aux limites du camp par `RoomView`.
 
+## Budgets de transition et LOD
+
+Le mode `--dynamic-world` reste opt-in. Le streamer mesure la durée de ses
+transitions ; ses budgets hard sont optionnels (`DynamicRegionTransitionOptions`)
+et ne sont pas activés par défaut dans l'hôte. Un report atomique conserve la
+projection précédente et journalise les travaux en attente, sans modifier le tick
+logique synchrone.
+
+La vue utilise un carré de 12 px près du focus et un point de 4 px plus loin sur
+la carte, y compris pour les buissons. Dans la salle, les PNJ proches restent des
+cubes et les PNJ lointains des plans horizontaux. Ces choix ne changent ni les
+positions ni le store ni l'archive. Le rayon de culling de présentation initial
+est copié du rayon de simulation, mais reste indépendant. Le rayon de détail initial
+est la moitié de ce rayon de présentation, borné à une case ; il reste à valider
+visuellement.
+
+Mesurer les transitions et les frames, sans assertion de durée dans les tests :
+
+```bash
+dotnet run --project benchmarks/Libert.Benchmarks -c Release
+godot --headless --path godot -- --view-benchmark --dynamic-world --no-saves
+# En mode fenêtré, le hook mesure FramePostDraw :
+xvfb-run -a godot --path godot -- --view-benchmark --dynamic-world --no-saves
+```
+
+Les instantanés et la machine de calibration sont dans
+`docs/decisions/ADR-0010-transition-budgets-et-lod.md`.
+
 ## Éres et gisements du monde
 
 La préhistoire est le document par défaut. Pour choisir explicitement une autre
@@ -39,6 +67,13 @@ identifiant stable, un item, une région, une position canonique, une quantité
 initiale et une capacité ; les valeurs manquantes ou invalides sont refusées.
 Les nœuds sont materialisés avec leurs définitions, puis récoltés par la touche
 `E` comme les fruits. Une ère inconnue arrête le démarrage avec un code non nul.
+
+Le bloc `world.families` déclare les familles et leurs personnages (`id`, `name`,
+`role`, `position`, `walker`) ; `player_family` et `player_role` placent le joueur.
+Les entités sociales sont créées par `SocialContentFactory`, avec des identifiants
+stables et un rollback complet en cas de refus. Dans le HUD, **H** choisit une autre
+famille, **F** forme/dissout une alliance, **G** déclare/résout un conflit et **K**
+escalade le conflit. Les refus du moteur restent visibles dans le HUD et le journal.
 
 Les sauvegardes modernes portent l'identifiant de l'ère dans
 `UniverseContext` ; une reprise demandée dans une autre ère est refusée. Une
@@ -71,9 +106,35 @@ Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 1
 
 - **Export et Android :** l'APK doit être reconstruit après `PrepareChar001Assets`. Le preset `Android` inclut `assets/characters/CHAR-001/*` dans `include_filter`, car les `.json` et `.webp.bin` ne sont pas des resources importées. La validation de l'APK reste distincte du hook headless de l'éditeur.
 - **Tenue du catalogue :** la touche `P` change la couleur du cube 3D, mais pas l'avatar 2D, parce que les couches de l'atelier ne portent pas la tenue du catalogue. Le journal le dit explicitement depuis le 2026-12-22.
-- **Sauvegardes :** au démarrage, la dernière sauvegarde lisible est restaurée dans un magasin vide. Le climat n'est créé que pour une partie neuve et l'avatar restauré lit les caractéristiques de la sauvegarde, sans réappliquer l'apparence par défaut. `--new-game` ignore la sauvegarde et `--no-saves` désactive la sauvegarde.
+- **Sauvegardes :** en mode non interactif, au démarrage, la dernière sauvegarde lisible du slot `default` est restaurée dans un magasin vide. Le climat n'est créé que pour une partie neuve et l'avatar restauré lit les caractéristiques de la sauvegarde, sans réappliquer l'apparence par défaut. `--new-game` ignore la sauvegarde et `--no-saves` désactive la sauvegarde.
+- **Checkpoint :** **F6** demande un snapshot `Checkpoint` dans le slot Godot dédié `checkpoint`, sans remplacer la sauvegarde `default` ni changer la reprise automatique du slot `default`. **F5** ouvre la saisie du nom puis écrit une sauvegarde manuelle nommée dans `default` ; les écritures automatiques et la fermeture restent sans nom. Les deux writers utilisent `SqliteSessionCaptureWriter.ProductionGameVersion`. Le hook `--checkpoint-test` utilise une base isolée sous `user://test/`, même avec `--no-saves`, et vérifie la non-destruction, l'isolement des lectures, la version de production et la restauration.
 - **Codecs :** la liste des codecs vient de `SessionCodecs.Build()` (`Libert.Composition`), pas de l'hôte. Un module qui ajoute un composant ajoute son codec là, sinon la première sauvegarde après l'apparition de ce composant est refusée pour toute la session.
 - **Marche sur place :** pousser contre un mur joue le cycle de marche sans avancer. C'est le comportement habituel d'un jeu, mais rien ne l'a décidé explicitement.
+
+## Sélection des slots au démarrage
+
+Dans une fenêtre, l'hôte ouvre le panneau **Reprendre une partie** avant de créer la session. Les slots `default` et `checkpoint` sont proposés ; le champ **Identifiant d'un autre slot** permet de lire un autre identifiant existant, validé par `SaveSlotId`. Le joueur choisit ensuite **Reprendre ce slot** ou **Nouvelle partie**.
+
+La reprise appelle `SessionResume.DecideAsync` avec le slot choisi. Si le slot est vide, si son snapshot le plus récent est illisible ou si ses métadonnées ne concordent pas, le panneau reste ouvert avec la raison : il ne retombe jamais sur une ancienne sauvegarde ou sur un autre slot. Une nouvelle partie n'est démarrée que sur demande explicite. Les hooks headless, les benchmarks et `--new-game`/`--no-saves` conservent le parcours non interactif.
+
+Ce choix concerne la **reprise**. Les écritures automatiques et la fermeture continuent d'utiliser le writer `default` sans nom ; **F5** écrit une sauvegarde manuelle nommée dans ce slot et **F6** utilise le slot `checkpoint`. `--slots-test` utilise `user://test/slots-test.db`, vérifie le vrai panneau et les refus adversariaux, et n'ouvre pas la base du joueur.
+
+```bash
+godot --headless --path godot -- --slots-test --no-saves
+```
+
+## Sauvegardes nommées et historique
+
+Le nom est une métadonnée SQLite v5 facultative, pas une partie du payload de capture. Les anciennes lignes migrées restent sans nom et restent reprisables. Un nom est non vide, limité à **64 caractères**, sans caractère de contrôle ; deux sauvegardes peuvent porter le même nom. Le renommage vise exactement `(SnapshotId, SlotId)` et ne change pas le payload. Une reprise lancée après le renommage conserve sa décision ; si le nom change entre la liste et la relecture pendant `SessionResume.DecideAsync`, celle-ci est refusée plutôt que de reprendre une métadonnée différente.
+
+- **F5** demande le nom d'une nouvelle sauvegarde manuelle. Annuler ou saisir un nom invalide n'écrit rien.
+- **F7** affiche les sauvegardes des slots connus de l'hôte (`default`, `checkpoint`, et tout slot explicitement recherché). Choisir une ligne puis **Renommer** applique le nouveau nom ; les sauvegardes sans nom sont affichées « Sans nom ».
+- Les écritures automatiques et les checkpoints restent sans nom sauf renommage explicite depuis l'historique ou appel nommé explicite. Le hook `--named-saves-test` utilise `user://test/named-saves-test.db` et exerce les vrais panneaux et le writer hôte, y compris les refus de nom vide et inter-slot, sans ouvrir la base du joueur.
+
+```bash
+godot --headless --path godot -- --named-saves-test --no-saves
+godot --headless --path godot -- --named-saves-test --dynamic-world --no-saves
+```
 
 ## Architecture
 
@@ -101,3 +162,11 @@ godot --headless --path godot --quit-after 120 -- --sprite-test
 ```
 
 Attendu : `test sprites : corps sapiens-homme-adulte, 8 couches, 4 ombres …` puis `test sprites : 8 directions et 9 colonnes parcourues sans erreur`. Si le hook répond `aucun avatar construit`, c'est le chargement des sprites ou l'apparence qu'il faut regarder, pas le rendu.
+
+`--social-test` exerce les commandes et leurs refus adversaires sans écran :
+
+```bash
+godot --headless --path godot --quit-after 1000 -- --new-game --no-saves --social-test
+```
+
+Attendu : `social-test : 10 vérification(s), toutes tenues`.

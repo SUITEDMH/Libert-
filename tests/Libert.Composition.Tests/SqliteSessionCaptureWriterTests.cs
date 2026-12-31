@@ -79,6 +79,51 @@ public sealed class SqliteSessionCaptureWriterTests
     }
 
     [Fact]
+    public async Task WriteAsync_ProductionConfigurationStamps0_1_0()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(
+            store, gameVersion: SqliteSessionCaptureWriter.ProductionGameVersion);
+        var capture = Capture();
+
+        Assert.Equal("0.1.0", SqliteSessionCaptureWriter.ProductionGameVersion);
+        Assert.True((await writer.WriteAsync(capture)).IsSuccess);
+
+        var loaded = (await store.LoadLatestAsync(capture.SessionId)).Value;
+        Assert.Equal("0.1.0", loaded?.GameVersion);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Constructor_RejectsBlankGameVersion(string? gameVersion)
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new SqliteSessionCaptureWriter(store, gameVersion: gameVersion!));
+    }
+
+    [Fact]
+    public async Task WriteAsync_StampsTheConfiguredSaveSlot()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var slot = SaveSlotId.Parse("slot-b");
+        var writer = new SqliteSessionCaptureWriter(store, saveSlotId: slot);
+        var capture = Capture();
+
+        Assert.True((await writer.WriteAsync(capture)).IsSuccess);
+
+        var loaded = (await store.LoadLatestAsync(capture.SessionId, slot)).Value;
+        Assert.Equal(slot, loaded?.SlotId);
+        Assert.Null((await store.LoadLatestAsync(capture.SessionId)).Value);
+    }
+
+    [Fact]
     public async Task WriteAsync_PreservesNullLastCompletedTickIndex()
     {
         await using var database = new TestDatabase();
@@ -115,6 +160,24 @@ public sealed class SqliteSessionCaptureWriterTests
 
         var result = await writer.WriteAsync(
             Capture(lastCompletedTickIndex: long.MaxValue));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture", result.Error?.Code);
+        Assert.Empty((await store.ListAsync()).Value);
+    }
+
+    [Fact]
+    public async Task WriteAsync_RejectsTimeBeyondRemainingTimelineWithoutWriting()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(store);
+        var capture = Capture(
+            instantTicks: long.MaxValue - 5,
+            pendingDurationTicks: 6,
+            pendingFractionalTicks: 0m);
+
+        var result = await writer.WriteAsync(capture);
 
         Assert.True(result.IsFailure);
         Assert.Equal("composition.invalid_capture", result.Error?.Code);
@@ -205,6 +268,20 @@ public sealed class SqliteSessionCaptureWriterTests
         var payload = SessionCapturePayload.ToJson(Capture())
             .Replace("\"lastCompletedTickIndex\":1",
                 "\"lastCompletedTickIndex\":9223372036854775807");
+
+        var result = SessionCapturePayload.FromJson(payload);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture_payload", result.Error?.Code);
+    }
+
+    [Fact]
+    public void FromJson_RejectsTimeBeyondRemainingTimeline()
+    {
+        var payload = SessionCapturePayload.ToJson(Capture(
+            instantTicks: long.MaxValue - 5,
+            pendingDurationTicks: 6,
+            pendingFractionalTicks: 0m));
 
         var result = SessionCapturePayload.FromJson(payload);
 

@@ -118,4 +118,75 @@ public sealed class PlayerStepsTests
         Assert.Equal("world.step_too_far", result.Error?.Code);
         Assert.Equal(new WorldPosition(50, 50), store.Get<Location>(player).Value.Position);
     }
+
+    [Fact]
+    public void AKnownStoneWithoutALocation_IsRefusedInsteadOfBeingIgnored()
+    {
+        var (store, player, stone) = World();
+        Assert.True(store.RemoveComponent<Location>(stone).IsSuccess);
+        var before = store.StateVersion;
+
+        var result = PlayerSteps.TryStep(store, player, stone,
+            new WorldPosition(51, 50));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.component_missing", result.Error?.Code);
+        Assert.Equal(new WorldPosition(50, 50), store.Get<Location>(player).Value.Position);
+        Assert.Equal(before, store.StateVersion);
+    }
+
+    [Fact]
+    public void Reconcile_AllowsAFreeDestinationWithoutApplyingTheOneCellRule()
+    {
+        var (store, player, stone) = World();
+        var destination = new WorldPosition(75, 80);
+
+        var result = PlayerSteps.Reconcile(store, player, stone, destination);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(PlayerStepStatus.Moved, result.Value);
+        Assert.Equal(destination, store.Get<Location>(player).Value.Position);
+    }
+
+    [Fact]
+    public void Reconcile_RefusesCollisionAndStoneWithoutMutation()
+    {
+        var (store, player, stone) = World();
+        var plain = Zones.Named(store, "plaine");
+        Assert.True(Zones.Create(store, "eau", new ZoneBounds(51, 50, 51, 50),
+            plain.Value, blocksMovement: true).IsSuccess);
+        var before = store.StateVersion;
+
+        var collision = PlayerSteps.Reconcile(store, player, stone,
+            new WorldPosition(51, 50));
+        Assert.True(collision.IsSuccess, collision.Error?.Message);
+        Assert.Equal(PlayerStepStatus.Collision, collision.Value);
+        Assert.Equal(new WorldPosition(50, 50), store.Get<Location>(player).Value.Position);
+        Assert.Equal(before, store.StateVersion);
+
+        Assert.True(store.Set(stone, new Location(new WorldPosition(52, 50))).IsSuccess);
+        before = store.StateVersion;
+        var stoneBlocked = PlayerSteps.Reconcile(store, player, stone,
+            new WorldPosition(52, 50));
+        Assert.True(stoneBlocked.IsSuccess, stoneBlocked.Error?.Message);
+        Assert.Equal(PlayerStepStatus.StoneBlocked, stoneBlocked.Value);
+        Assert.Equal(new WorldPosition(50, 50), store.Get<Location>(player).Value.Position);
+        Assert.Equal(before, store.StateVersion);
+    }
+
+    [Fact]
+    public void Reconcile_RefusesAMalformedGroundStoneWithoutMovingThePlayer()
+    {
+        var (store, player, stone) = World();
+        Assert.True(store.RemoveComponent<Location>(stone).IsSuccess);
+        var before = store.StateVersion;
+
+        var result = PlayerSteps.Reconcile(store, player, stone,
+            new WorldPosition(52, 50));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.component_missing", result.Error?.Code);
+        Assert.Equal(new WorldPosition(50, 50), store.Get<Location>(player).Value.Position);
+        Assert.Equal(before, store.StateVersion);
+    }
 }

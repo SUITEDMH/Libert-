@@ -6,8 +6,9 @@ namespace Libert.Economy;
 
 /// <summary>
 /// One-to-one exchange of resources between two entities. The rules
-/// check everything first, then move the units: a refused trade leaves
-/// both stocks untouched, and the giver can never go negative.
+/// validate both stocks and the destination capacity before moving units:
+/// an anticipated refusal leaves both stocks and their versions untouched,
+/// and the giver can never go negative.
 /// </summary>
 public static class Trades
 {
@@ -45,15 +46,50 @@ public static class Trades
                 $"'{from}' holds {held.Value} of '{resource}',"
                 + $" cannot give {quantity}.");
 
+        // Check the destination before removing anything. Quantity also
+        // validates the complete stored shape, so malformed lines cannot be
+        // discovered only after the source has already been changed.
+        var destinationCheck = Stocks.Quantity(store, to, resource);
+        if (destinationCheck.IsFailure)
+            return Result.Failure(destinationCheck.Error!);
+
+        // In particular, an overflow must be a refusal without even advancing
+        // the store version; removing first and adding it back would change the
+        // source line order and leave observable mutations behind.
+        var destination = store.Get<Stock>(to);
+        if (destination.IsFailure
+            && destination.Error?.Code != "entity.component_missing")
+            return Result.Failure(destination.Error!);
+        if (destination.IsSuccess)
+        {
+            foreach (var line in destination.Value.Lines)
+            {
+                if (line.Resource == resource
+                    && line.Quantity > long.MaxValue - quantity)
+                    return Failure("economy.quantity_overflow",
+                        $"'{to}' cannot hold more than {long.MaxValue} of '{resource}'.");
+            }
+        }
+
+        var sourceBefore = store.Get<Stock>(from);
+        if (sourceBefore.IsFailure)
+            return Result.Failure(sourceBefore.Error!);
+
         var removed = Stocks.Remove(store, from, resource, quantity);
         if (removed.IsFailure)
             return removed;
         var added = Stocks.Add(store, to, resource, quantity);
         if (added.IsFailure)
         {
-            // The partners were validated above, so this cannot normally
-            // fail; put the units back rather than destroying them.
-            _ = Stocks.Add(store, from, resource, quantity);
+            // The expected validation failures are refused above. Keep an
+            // exact snapshot fallback for an unexpected store failure rather
+            // than destroying units or changing the source line order.
+            var restored = store.Set(from, sourceBefore.Value);
+            if (restored.IsFailure)
+                return Result.Failure(Error.Combine(
+                    "trade.rollback_failed",
+                    "The trade failed and the source stock could not be restored",
+                    ErrorSeverity.Critical, added.Error!, restored.Error!));
             return added;
         }
 

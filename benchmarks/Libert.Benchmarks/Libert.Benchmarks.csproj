@@ -10,5 +10,6 @@
     <ProjectReference Include="../../src/Libert.Characters/Libert.Characters.csproj" />
     <ProjectReference Include="../../src/Libert.World/Libert.World.csproj" />
     <ProjectReference Include="../../src/Libert.AI/Libert.AI.csproj" />
+    <ProjectReference Include="../../src/Libert.Composition/Libert.Composition.csproj" />
   </ItemGroup>
 </Project>

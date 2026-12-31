@@ -181,7 +181,25 @@ public sealed class SqliteSessionSnapshotStoreTests
         await using var store = await database.OpenStoreAsync();
 
         Assert.Equal("persistence.invalid_snapshot_id", (await store.LoadAsync(default)).Error?.Code);
+        Assert.Equal("persistence.invalid_snapshot_id",
+            (await store.LoadAsync(default, SaveSlotId.Default)).Error?.Code);
+        Assert.Equal("persistence.invalid_slot_id",
+            (await store.LoadAsync(SnapshotId.New(), default(SaveSlotId))).Error?.Code);
         Assert.Equal("persistence.invalid_session_id", (await store.LoadLatestAsync(default)).Error?.Code);
+    }
+
+    [Fact]
+    public async Task List_RejectsAnEmptySessionId()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+
+        Assert.Equal("persistence.invalid_session_id",
+            (await store.ListAsync(default(SessionId))).Error?.Code);
+        Assert.Equal("persistence.invalid_session_id",
+            (await store.ListAsync(default(SessionId), SaveSlotId.Default)).Error?.Code);
+        Assert.Equal("persistence.invalid_session_id",
+            (await store.ListAsync(default(SessionId), SaveSlotId.Parse("slot-b"))).Error?.Code);
     }
 
     [Theory]
@@ -201,6 +219,31 @@ public sealed class SqliteSessionSnapshotStoreTests
 
         Assert.Equal(expectedCode, (await store.LoadAsync(snapshot.Id)).Error?.Code);
         Assert.Equal(expectedCode, (await store.LoadLatestAsync(snapshot.SessionId)).Error?.Code);
+    }
+
+    [Theory]
+    [InlineData("SimulationTicks = 'not-a-number'")]
+    [InlineData("FormatVersion = 'not-a-number'")]
+    [InlineData("SavedAtUtc = x'3132333334'")]
+    [InlineData("Kind = x'37'")]
+    [InlineData("IntegrityStatus = x'313233'")]
+    [InlineData("GameVersion = x'313233'")]
+    [InlineData("SlotId = x'64656661756c74'")]
+    [InlineData("PayloadJson = x'7b7d'")]
+    public async Task Load_WithWrongSqliteType_ReturnsAFailureInsteadOfThrowing(string change)
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var snapshot = CreateSnapshot();
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+        database.Query($"UPDATE SessionSnapshots SET {change};");
+
+        var loaded = await store.LoadAsync(snapshot.Id);
+
+        Assert.True(loaded.IsFailure, loaded.IsSuccess
+            ? $"SQLite accepted the wrong storage class and loaded: {loaded.Value}"
+            : loaded.Error?.Message);
+        Assert.False(string.IsNullOrWhiteSpace(loaded.Error?.Code));
     }
 
     [Theory]
@@ -290,6 +333,145 @@ public sealed class SqliteSessionSnapshotStoreTests
         Assert.Equal("persistence.not_initialized", (await store.LoadAsync(SnapshotId.New())).Error?.Code);
         Assert.Equal("persistence.not_initialized", (await store.LoadLatestAsync(SessionId.New())).Error?.Code);
         Assert.Equal("persistence.not_initialized", (await store.ListAsync()).Error?.Code);
+        Assert.Equal("persistence.not_initialized",
+            (await store.BackupAsync(database.Path + ".backup")).Error?.Code);
+    }
+
+    [Fact]
+    public async Task Slot_IsRoundTrippedAndLegacyReadsStayInTheDefaultSlot()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var session = SessionId.New();
+        var slot = SaveSlotId.Parse("slot-b");
+        var otherSlotSave = CreateSnapshot(session, SnapshotKind.Decisive, 20, slotId: slot);
+        var defaultSave = CreateSnapshot(session, SnapshotKind.Manual, 10);
+
+        Assert.True((await store.SaveAsync(otherSlotSave)).IsSuccess);
+        Assert.True((await store.SaveAsync(defaultSave)).IsSuccess);
+
+        Assert.Equal(otherSlotSave,
+            (await store.LoadLatestAsync(session, slot)).Value);
+        Assert.Equal(defaultSave, (await store.LoadLatestAsync(session)).Value);
+        Assert.Equal(slot, Assert.Single((await store.ListAsync(slot)).Value).SlotId);
+        Assert.Empty((await store.ListAsync(SessionId.New(), slot)).Value);
+        Assert.Equal(slot, (await store.LoadAsync(otherSlotSave.Id)).Value?.SlotId);
+    }
+
+    [Fact]
+    public async Task AutomaticRetention_IsIsolatedBySessionAndSlot()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync(automaticSnapshotsToKeep: 1);
+        var session = SessionId.New();
+        var firstSlot = SaveSlotId.Parse("slot-a");
+        var secondSlot = SaveSlotId.Parse("slot-b");
+
+        var firstA = CreateSnapshot(session, SnapshotKind.Automatic, 1, slotId: firstSlot);
+        var firstB = CreateSnapshot(session, SnapshotKind.Automatic, 2, slotId: secondSlot);
+        var secondA = CreateSnapshot(session, SnapshotKind.Automatic, 3, slotId: firstSlot);
+        var secondB = CreateSnapshot(session, SnapshotKind.Automatic, 4, slotId: secondSlot);
+        foreach (var snapshot in new[] { firstA, firstB, secondA, secondB })
+            Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+
+        var thirdA = CreateSnapshot(session, SnapshotKind.Automatic, 5, slotId: firstSlot);
+        Assert.True((await store.SaveAsync(thirdA)).IsSuccess);
+
+        Assert.Equal(thirdA, (await store.LoadLatestAsync(session, firstSlot)).Value);
+        Assert.Equal(secondB, (await store.LoadLatestAsync(session, secondSlot)).Value);
+        Assert.Null((await store.LoadAsync(firstA.Id)).Value);
+        Assert.Null((await store.LoadAsync(firstB.Id)).Value);
+        Assert.NotNull((await store.LoadAsync(secondB.Id)).Value);
+        Assert.Single((await store.ListAsync(session, firstSlot)).Value);
+        Assert.Single((await store.ListAsync(session, secondSlot)).Value);
+    }
+
+    [Fact]
+    public async Task Checkpoint_IsNotRemovedByAutomaticRetention()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync(automaticSnapshotsToKeep: 1);
+        var session = SessionId.New();
+        var checkpoint = CreateSnapshot(session, SnapshotKind.Checkpoint, 10);
+        Assert.True((await store.SaveAsync(checkpoint)).IsSuccess);
+
+        for (var instant = 11; instant <= 13; instant++)
+            Assert.True((await store.SaveAsync(
+                CreateSnapshot(session, SnapshotKind.Automatic, instant))).IsSuccess);
+
+        Assert.Equal(checkpoint, (await store.LoadAsync(checkpoint.Id)).Value);
+        Assert.Contains((await store.ListAsync(session)).Value,
+            info => info.Kind == SnapshotKind.Checkpoint && info.Id == checkpoint.Id);
+        Assert.Equal(2, (await store.ListAsync(session)).Value.Count);
+    }
+
+    [Fact]
+    public async Task BackupAsync_CreatesAnIndependentConsistentDatabase()
+    {
+        await using var sourceDatabase = new TestDatabase();
+        await using var store = await sourceDatabase.OpenStoreAsync();
+        var snapshot = CreateSnapshot();
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+
+        await using var backupDatabase = new TestDatabase();
+        var backup = await store.BackupAsync(backupDatabase.Path);
+
+        Assert.True(backup.IsSuccess, backup.Error?.Message);
+        Assert.Equal([backupDatabase.Path], Directory.GetFiles(backupDatabase.Folder));
+
+        await using var reopened = await backupDatabase.OpenStoreAsync();
+        Assert.Equal(snapshot, (await reopened.LoadAsync(snapshot.Id)).Value);
+
+        var later = CreateSnapshot();
+        Assert.True((await store.SaveAsync(later)).IsSuccess);
+        Assert.Null((await reopened.LoadAsync(later.Id)).Value);
+    }
+
+    [Fact]
+    public async Task BackupAsync_RefusesAnExistingDestinationWithoutChangingIt()
+    {
+        await using var sourceDatabase = new TestDatabase();
+        await using var store = await sourceDatabase.OpenStoreAsync();
+        Assert.True((await store.SaveAsync(CreateSnapshot())).IsSuccess);
+
+        await using var destination = new TestDatabase();
+        Directory.CreateDirectory(destination.Folder);
+        await File.WriteAllTextAsync(destination.Path, "keep");
+
+        var result = await store.BackupAsync(destination.Path);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("persistence.snapshot_backup_failed", result.Error?.Code);
+        Assert.Equal("keep", await File.ReadAllTextAsync(destination.Path));
+        Assert.Equal([destination.Path], Directory.GetFiles(destination.Folder));
+    }
+
+    [Fact]
+    public async Task BackupAsync_RefusesTheSourceDatabase()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var snapshot = CreateSnapshot();
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+
+        var result = await store.BackupAsync(database.Path);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("persistence.snapshot_backup_failed", result.Error?.Code);
+        Assert.Equal(snapshot, (await store.LoadAsync(snapshot.Id)).Value);
+    }
+
+    [Fact]
+    public async Task BackupAsync_WithAnInvalidDestinationParent_ReturnsAFailure()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var invalidDestination = Path.Combine(database.Path, "backup.db");
+
+        var result = await store.BackupAsync(invalidDestination);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("persistence.snapshot_backup_failed", result.Error?.Code);
     }
 
     [Fact]
@@ -297,7 +479,7 @@ public sealed class SqliteSessionSnapshotStoreTests
     {
         Assert.Throws<ArgumentException>(() => CreateSnapshot(id: default(SnapshotId)));
         Assert.Throws<ArgumentException>(() => CreateSnapshot(default(SessionId)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => CreateSnapshot(kind: (SnapshotKind)3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CreateSnapshot(kind: (SnapshotKind)99));
         Assert.Throws<ArgumentOutOfRangeException>(() => CreateSnapshot(formatVersion: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => CreateSnapshot(instant: -1));
         Assert.Throws<ArgumentException>(() => CreateSnapshot(payloadJson: " "));

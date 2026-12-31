@@ -103,6 +103,30 @@ internal static class ViewBenchmarks
 
                 _sink += shown;
             }), count);
+
+        Report($"  LOD/culling, foyer lu une fois N={count,6}",
+            MedianOf(50, 5, () =>
+            {
+                var visible = 0;
+                var detailed = 0;
+                foreach (var id in ids)
+                {
+                    var location = store.Get<Location>(id);
+                    if (location.IsFailure)
+                        continue;
+                    var position = location.Value.Position;
+                    if (!PresentationDetailRules.IsVisible(focusPoint, position, 12))
+                        continue;
+                    visible++;
+                    if (PresentationDetailRules.For(focusPoint, position, 6)
+                        == PresentationDetail.Detailed)
+                    {
+                        detailed++;
+                    }
+                }
+
+                _sink += visible + detailed;
+            }), count);
     }
 
     var hudStore = BuildCrowd(1_000, out var hudFocus, out _, out _);

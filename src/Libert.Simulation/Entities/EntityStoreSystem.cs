@@ -20,6 +20,11 @@ public sealed class EntityStoreSystem
 {
     private readonly ComponentCodecRegistry _codecs;
 
+    private static readonly string[] RootFields = ["entities"];
+    private static readonly string[] EntityFields =
+        ["id", "definitionId", "definitionVersion", "components"];
+    private static readonly string[] ComponentFields = ["key", "value"];
+
     public EntityStoreSystem(EntityStore store, ComponentCodecRegistry codecs)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -142,6 +147,122 @@ public sealed class EntityStoreSystem
         return new JsonObject { ["entities"] = entities }.ToJsonString();
     }
 
+    /// <summary>
+    /// Encodes only the requested entities from an already decoded capture.
+    /// The selection is validated before encoding and the capture order is kept.
+    /// An empty selection produces an empty entities array.
+    /// </summary>
+    public Result<string> EncodeSelectedState(
+        CapturedEntityStoreState capture,
+        IReadOnlyCollection<EntityId> entityIds)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+        ArgumentNullException.ThrowIfNull(entityIds);
+
+        try
+        {
+            if (capture.Entities is null)
+            {
+                return Failure<string>("entity.capture_invalid_state",
+                    "The decoded capture has no entity list.");
+            }
+
+            var byId = new Dictionary<EntityId, CapturedEntityState>();
+            foreach (var entity in capture.Entities)
+            {
+                if (entity is null || entity.Info.Id.IsEmpty || entity.Components is null
+                    || entity.Info.DefinitionVersion < 0
+                    || (entity.Info.DefinitionId is null && entity.Info.DefinitionVersion != 0)
+                    || (entity.Info.DefinitionId is { } definition
+                        && !ContentId.TryParse(definition.Value, out _)))
+                {
+                    return Failure<string>("entity.capture_invalid_state",
+                        "The decoded capture contains invalid entity metadata.");
+                }
+                if (!byId.TryAdd(entity.Info.Id, entity))
+                {
+                    return Failure<string>("entity.capture_duplicate_id",
+                        $"Entity '{entity.Info.Id}' appears twice in the capture.");
+                }
+
+                var componentTypes = new HashSet<Type>();
+                var componentKeys = new HashSet<ContentId>();
+                foreach (var component in entity.Components)
+                {
+                    if (component is null || component.Codec is null
+                        || component.Codec.ComponentType is null
+                        || !typeof(IEntityComponent).IsAssignableFrom(component.Codec.ComponentType)
+                        || !ContentId.TryParse(component.Codec.Key.Value, out _)
+                        || component.Value is null
+                        || !component.Codec.ComponentType.IsInstanceOfType(component.Value))
+                    {
+                        return Failure<string>("entity.capture_invalid_state",
+                            $"Entity '{entity.Info.Id}' contains an invalid component.");
+                    }
+                    if (!componentTypes.Add(component.Codec.ComponentType)
+                        || !componentKeys.Add(component.Codec.Key))
+                    {
+                        return Failure<string>("entity.capture_duplicate_component",
+                            $"Entity '{entity.Info.Id}' contains a duplicate component.");
+                    }
+                }
+            }
+
+            var selectedIds = new HashSet<EntityId>();
+            foreach (var id in entityIds)
+            {
+                if (id.IsEmpty)
+                {
+                    return Failure<string>("entity.capture_invalid_selection",
+                        "A selected entity cannot have an empty id.");
+                }
+                if (!selectedIds.Add(id))
+                    continue;
+                if (!byId.ContainsKey(id))
+                {
+                    return Failure<string>("entity.capture_missing_entity",
+                        $"Entity '{id}' is missing from the capture.");
+                }
+            }
+
+            var entities = ImmutableArray.CreateBuilder<RawEntityCapture>();
+            foreach (var entity in capture.Entities)
+            {
+                if (!selectedIds.Contains(entity.Info.Id))
+                    continue;
+
+                var components = ImmutableArray.CreateBuilder<RawComponentCapture>();
+                foreach (var component in entity.Components)
+                {
+                    if (!_codecs.TryGet(component.Codec.ComponentType, out var codec)
+                        || codec.Key != component.Codec.Key)
+                    {
+                        return Failure<string>("entity.capture_unknown_component",
+                            $"No compatible codec is registered for component '{component.Codec.Key}'.");
+                    }
+                    components.Add(new RawComponentCapture(
+                        component.Codec.ComponentType, component.Value));
+                }
+
+                entities.Add(new RawEntityCapture(
+                    entity.Info.Id.Value, entity.Info.DefinitionId,
+                    entity.Info.DefinitionVersion, components.ToImmutable()));
+            }
+
+            return Result<string>.Success(
+                EncodeState(new EntityStoreRawCapture(entities.ToImmutable())));
+        }
+        catch (Exception exception)
+        {
+            // Codec.Write is allowed to refuse a value by throwing. Keep that
+            // failure inside this Result boundary instead of leaking it to the caller.
+            return Result<string>.Failure(Error.FromException(
+                "entity.capture_state_failed",
+                "The selected entity state could not be encoded",
+                ErrorSeverity.Error, exception));
+        }
+    }
+
     /// <summary>JSON of every entity and component, or null when the store is empty.</summary>
     public string? CaptureState()
     {
@@ -194,10 +315,62 @@ public sealed class EntityStoreSystem
     /// detached from the JSON document and can be used by a selective restore.
     /// </summary>
     public Result<CapturedEntityStoreState> ReadCapturedState(string? state)
+        => ReadCapturedStateCore(state, selection: null);
+
+    /// <summary>
+    /// Reads only the requested entities from a capture. The JSON envelope,
+    /// every entity/component structure and every component key are validated,
+    /// but codecs are invoked only for selected entities. Component values
+    /// outside the selection are not decoded; callers must select the complete
+    /// dependency closure they intend to restore.
+    /// </summary>
+    public Result<CapturedEntityStoreState> ReadCapturedState(
+        string? state,
+        IReadOnlyCollection<EntityId> entityIds)
     {
+        ArgumentNullException.ThrowIfNull(entityIds);
+        return ReadCapturedStateCore(state, entityIds);
+    }
+
+    /// <summary>
+    /// Reads a capture for a composition-level planner, invoking codecs only for
+    /// the supplied component keys. All entities, the JSON structure and component
+    /// keys are still validated; omitted values are not decoded. The returned
+    /// partial state is for planning only and must not be passed to RestoreSelected.
+    /// </summary>
+    internal Result<CapturedEntityStoreState> ReadCapturedStateForPlanning(
+        string? state,
+        IReadOnlyCollection<ContentId> componentKeys)
+    {
+        ArgumentNullException.ThrowIfNull(componentKeys);
+        return ReadCapturedStateCore(state, selection: null, componentKeys);
+    }
+
+    private Result<CapturedEntityStoreState> ReadCapturedStateCore(
+        string? state,
+        IReadOnlyCollection<EntityId>? selection,
+        IReadOnlyCollection<ContentId>? componentKeys = null)
+    {
+        var selectedIds = selection is null ? null : new HashSet<EntityId>();
+        if (selection is not null)
+        {
+            foreach (var id in selection)
+            {
+                if (id.IsEmpty)
+                    return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                        "A selected entity cannot have an empty id.");
+                selectedIds!.Add(id);
+            }
+        }
+
         if (state is null)
+        {
+            if (selectedIds is { Count: > 0 })
+                return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                    "A selected entity is missing from the capture.");
             return Result<CapturedEntityStoreState>.Success(
                 new CapturedEntityStoreState([]));
+        }
         if (string.IsNullOrWhiteSpace(state))
             return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                 "The captured state is empty.");
@@ -205,9 +378,10 @@ public sealed class EntityStoreSystem
         JsonNode? root;
         try
         {
-            using var document = JsonDocument.Parse(state,
-                new JsonDocumentOptions { AllowDuplicateProperties = false });
-            root = JsonNode.Parse(document.RootElement.GetRawText());
+            // Parse once with the same duplicate-property refusal as the
+            // previous document pass; GetRawText forced a second full parse.
+            root = JsonNode.Parse(state,
+                documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false });
         }
         catch (Exception exception) when (exception is JsonException
             or ArgumentException or NotSupportedException)
@@ -216,8 +390,13 @@ public sealed class EntityStoreSystem
                 "The captured state is not valid JSON.");
         }
 
-        if (root is not JsonObject rootObject
-            || rootObject["entities"] is not JsonArray entitiesArray)
+        if (root is not JsonObject rootObject)
+            return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                "The captured state must hold an entities array.");
+        if (!HasOnlyFields(rootObject, RootFields))
+            return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                "The captured state contains an unknown field.");
+        if (rootObject["entities"] is not JsonArray entitiesArray)
             return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                 "The captured state must hold an entities array.");
 
@@ -228,6 +407,9 @@ public sealed class EntityStoreSystem
             if (entityNode is not JsonObject entityObject)
                 return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                     "Every captured entity must be an object.");
+            if (!HasOnlyFields(entityObject, EntityFields))
+                return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                    $"Entity '{entityObject["id"]}' contains an unknown field.");
 
             if (entityObject["id"] is not JsonValue idValue
                 || !idValue.TryGetValue<string>(out var idText)
@@ -244,6 +426,7 @@ public sealed class EntityStoreSystem
             if (!seenIds.Add(id))
                 return Failure<CapturedEntityStoreState>("entity.restore_duplicate_id",
                     $"Entity '{id}' appears twice in the capture.");
+            var selected = selectedIds is null || selectedIds.Contains(id);
 
             if (!entityObject.ContainsKey("definitionId"))
                 return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
@@ -284,8 +467,13 @@ public sealed class EntityStoreSystem
             var seenKeys = new HashSet<ContentId>();
             foreach (var componentNode in componentArray)
             {
-                if (componentNode is not JsonObject componentObject
-                    || componentObject["key"] is not JsonValue keyValue
+                if (componentNode is not JsonObject componentObject)
+                    return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                        $"Entity '{id}' holds a component that is not an object.");
+                if (!HasOnlyFields(componentObject, ComponentFields))
+                    return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                        $"Component of entity '{id}' contains an unknown field.");
+                if (componentObject["key"] is not JsonValue keyValue
                     || !keyValue.TryGetValue<string>(out var keyText)
                     || !ContentId.TryParse(keyText, out var key))
                     return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
@@ -300,18 +488,60 @@ public sealed class EntityStoreSystem
                     return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                         $"Component '{key}' of entity '{id}' has no value.");
 
-                var read = codec.Read(valueNode.ToJsonString());
-                if (read.IsFailure)
-                    return Result<CapturedEntityStoreState>.Failure(read.Error!);
-                components.Add(new CapturedComponentState(codec, read.Value));
+                var decode = selected
+                    && (componentKeys is null || componentKeys.Contains(key));
+                if (!decode)
+                    continue;
+
+                try
+                {
+                    var read = codec.Read(valueNode.ToJsonString());
+                    if (read.IsFailure)
+                        return Result<CapturedEntityStoreState>.Failure(read.Error!);
+                    components.Add(new CapturedComponentState(codec, read.Value));
+                }
+                catch (Exception exception)
+                {
+                    return Result<CapturedEntityStoreState>.Failure(Error.FromException(
+                        "entity.restore_invalid_state",
+                        $"Component '{key}' of entity '{id}' could not be decoded",
+                        ErrorSeverity.Error, exception));
+                }
             }
 
-            parsed.Add(new CapturedEntityState(
-                new EntityInfo(id, definitionId, definitionVersion), components));
+            if (selected)
+            {
+                parsed.Add(new CapturedEntityState(
+                    new EntityInfo(id, definitionId, definitionVersion), components));
+            }
+        }
+
+        if (selectedIds is not null && selectedIds.Any(id => !seenIds.Contains(id)))
+        {
+            return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
+                "A selected entity is missing from the capture.");
         }
 
         return Result<CapturedEntityStoreState>.Success(
             new CapturedEntityStoreState(parsed));
+    }
+
+    private static bool HasOnlyFields(JsonObject value, string[] allowed)
+    {
+        foreach (var property in value)
+        {
+            var known = false;
+            for (var index = 0; index < allowed.Length; index++)
+            {
+                if (!string.Equals(property.Key, allowed[index], StringComparison.Ordinal))
+                    continue;
+                known = true;
+                break;
+            }
+            if (!known)
+                return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -345,42 +575,70 @@ public sealed class EntityStoreSystem
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(entityIds);
 
-        var byId = new Dictionary<EntityId, CapturedEntityState>();
-        foreach (var entity in state.Entities)
+        List<CapturedEntityState> selected = [];
+        try
         {
-            if (!byId.TryAdd(entity.Info.Id, entity))
-                return Failure("entity.restore_duplicate_id",
-                    $"Entity '{entity.Info.Id}' appears twice in the capture.");
-        }
-
-        var selectedIds = new HashSet<EntityId>();
-        foreach (var id in entityIds)
-        {
-            if (!selectedIds.Add(id))
-                continue;
-            if (!byId.ContainsKey(id))
+            if (state.Entities is null)
                 return Failure("entity.restore_invalid_state",
-                    $"Entity '{id}' is missing from the capture.");
-        }
+                    "The decoded capture has no entity list.");
 
-        // Keep capture order, rather than the order of the caller's set.
-        var selected = state.Entities
-            .Where(entity => selectedIds.Contains(entity.Info.Id))
-            .ToList();
-
-        foreach (var entity in selected)
-        {
-            foreach (var component in entity.Components)
+            var byId = new Dictionary<EntityId, CapturedEntityState>();
+            foreach (var entity in state.Entities)
             {
-                if (!_codecs.TryGet(component.Codec.ComponentType, out var targetCodec)
-                    || targetCodec.Key != component.Codec.Key)
-                    return Failure("entity.restore_unknown_component",
-                        $"No compatible codec is registered for component '{component.Codec.Key}'.");
+                if (entity is null || entity.Components is null)
+                    return Failure("entity.restore_invalid_state",
+                        "The decoded capture contains an invalid entity.");
+                if (!byId.TryAdd(entity.Info.Id, entity))
+                    return Failure("entity.restore_duplicate_id",
+                        $"Entity '{entity.Info.Id}' appears twice in the capture.");
+                foreach (var component in entity.Components)
+                {
+                    if (component is null || component.Codec is null
+                        || component.Codec.ComponentType is null)
+                        return Failure("entity.restore_invalid_state",
+                            "The decoded capture contains an invalid component.");
+                }
             }
 
-            if (Store.Contains(entity.Info.Id)
-                && ValidateExisting(entity) is { } existingError)
-                return Result.Failure(existingError);
+            var selectedIds = new HashSet<EntityId>();
+            foreach (var id in entityIds)
+            {
+                if (!selectedIds.Add(id))
+                    continue;
+                if (!byId.ContainsKey(id))
+                    return Failure("entity.restore_invalid_state",
+                        $"Entity '{id}' is missing from the capture.");
+            }
+
+            // Keep capture order, rather than the order of the caller's set.
+            selected = state.Entities
+                .Where(entity => selectedIds.Contains(entity.Info.Id))
+                .ToList();
+
+            foreach (var entity in selected)
+            {
+                foreach (var component in entity.Components)
+                {
+                    if (!_codecs.TryGet(component.Codec.ComponentType, out var targetCodec)
+                        || targetCodec.Key != component.Codec.Key)
+                        return Failure("entity.restore_unknown_component",
+                            $"No compatible codec is registered for component '{component.Codec.Key}'.");
+                }
+
+                if (Store.Contains(entity.Info.Id)
+                    && ValidateExisting(entity) is { } existingError)
+                    return Result.Failure(existingError);
+            }
+        }
+        catch (Exception exception)
+        {
+            // Codec metadata and caller-provided collections are untrusted at
+            // this boundary. Validate before Apply so a refusal cannot mutate
+            // the target store.
+            return Result.Failure(Error.FromException(
+                "entity.restore_invalid_state",
+                "The decoded capture could not be validated",
+                ErrorSeverity.Error, exception));
         }
 
         return Apply(selected, allowExistingIdentical: true);
@@ -418,8 +676,7 @@ public sealed class EntityStoreSystem
                 if (!JsonNode.DeepEquals(before, after))
                     return Duplicate(source.Info.Id);
             }
-            catch (Exception exception) when (exception is JsonException
-                or InvalidOperationException or ArgumentException)
+            catch (Exception exception)
             {
                 return Error.FromException("entity.restore_invalid_state",
                     "An existing component could not be compared", ErrorSeverity.Error, exception);

@@ -2,6 +2,7 @@ using Godot;
 using Libert.Composition;
 using Libert.Content;
 using Libert.Core.Snapshots;
+using Libert.Persistence.Snapshots;
 using Libert.Persistence.Sqlite;
 using Libert.Simulation.Sessions;
 
@@ -14,7 +15,8 @@ namespace Libert.Host;
 /// <remarks>
 /// Nothing here decides what is saved or when: the session does that, through
 /// <see cref="SessionSaveOptions"/>. The host only says where the file lives and
-/// what to do when the database refuses to open, which must never stop the game.
+/// which slot it uses and what to do when the database refuses to open,
+/// which must never stop the game.
 /// </remarks>
 public partial class Main
 {
@@ -25,17 +27,33 @@ public partial class Main
     private static readonly TimeSpan AutomaticSaveEvery = TimeSpan.FromSeconds(20);
 
     /// <summary>Version written into every save (ARCH-001 §12).</summary>
-    private const string SaveGameVersion = "0.1.0-prototype";
+    private const string SaveGameVersion = SqliteSessionCaptureWriter.ProductionGameVersion;
 
     private SqliteSessionSnapshotStore? _saves;
     private ResumeDecision? _resume;
     private SqliteSessionCaptureWriter? _writer;
+    private HostSessionCaptureWriter? _sessionWriter;
     private bool _closing;
     private bool _manualSavePending;
     private DateTimeOffset? _lastSaveAtUtc;
 
-    private static string SavesPath
-        => ProjectSettings.GlobalizePath("user://saves/session.db");
+    /// <summary>Explicit recovery source supplied on the command line; never inferred.</summary>
+    private string? _recoveryBackupArgument;
+    private string? _savesUnavailableWarning;
+    private string? _reportedRecoveryBackupWarning;
+
+    private string? RecoveryBackupPath => _recoveryBackupArgument is null
+        ? null
+        : ProjectSettings.GlobalizePath(_recoveryBackupArgument);
+
+    private string SavesPath
+        => ProjectSettings.GlobalizePath(_worldSwitchTest
+            ? "user://test/world-switch-test.db"
+            : _checkpointTest
+                ? "user://test/checkpoint-test.db"
+                : _namedSavesTest
+                    ? "user://test/named-saves-test.db"
+                    : "user://saves/session.db");
 
     /// <summary>
     /// Opens the database, or gives up on saving for this run. A game that cannot
@@ -43,18 +61,50 @@ public partial class Main
     /// </summary>
     private async Task OpenSavesAsync()
     {
-        if (_noSaves)
+        if (_slotsTest)
+        {
+            Log("sauvegardes : hook slots isolé, base du joueur non ouverte");
+            return;
+        }
+
+        if (_noSaves && !_checkpointTest && !_namedSavesTest && !_worldSwitchTest)
         {
             Log("sauvegardes : désactivées par --no-saves");
             return;
         }
 
-        var store = new SqliteSessionSnapshotStore(SavesPath, SavesToKeep);
-        var opened = await store.InitializeAsync();
-        if (opened.IsFailure)
+        // Test hooks always receive --no-saves from the campaign. They opt into
+        // separate test databases instead, so the player's file is never opened.
+        if (_checkpointTest || _namedSavesTest || _worldSwitchTest)
+            ResetCheckpointTestDatabase(SavesPath);
+
+        SqliteSessionSnapshotStore store;
+        try
         {
-            Log($"sauvegardes : ouverture impossible ({opened.Error?.Code}),"
-                + " le jeu continue sans");
+            store = new SqliteSessionSnapshotStore(
+                SavesPath, SavesToKeep, RecoveryBackupPath);
+        }
+        catch (Exception exception)
+        {
+            DisableSaves("configuration_invalide", exception.Message);
+            return;
+        }
+
+        try
+        {
+            var opened = await store.InitializeAsync();
+            if (opened.IsFailure)
+            {
+                DisableSaves(
+                    opened.Error?.Code ?? "persistence.database_initialize_failed",
+                    opened.Error?.Message ?? "la base ne peut pas être ouverte");
+                await store.DisposeAsync();
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            DisableSaves("persistence.initialize_exception", exception.Message);
             await store.DisposeAsync();
             return;
         }
@@ -63,12 +113,35 @@ public partial class Main
         _writer = new SqliteSessionCaptureWriter(
             store, gameVersion: SaveGameVersion,
             universeContext: EraId,
-            contentVersions: _catalog?.DefinitionVersions);
+            contentVersions: _catalog?.DefinitionVersions,
+            saveSlotId: SaveSlotId.Default);
+        var checkpointWriter = new SqliteSessionCaptureWriter(
+            store, gameVersion: SaveGameVersion,
+            universeContext: EraId,
+            contentVersions: _catalog?.DefinitionVersions,
+            saveSlotId: CheckpointSlot);
+        _sessionWriter = new HostSessionCaptureWriter(_writer, checkpointWriter);
 
-        var existing = await store.ListAsync();
+        var existing = await store.ListAsync(SaveSlotId.Default);
         Log(existing.IsSuccess
             ? $"sauvegardes : {SavesPath} ouvert, {existing.Value.Count} sauvegarde(s) déjà là"
             : $"sauvegardes : ouvert, liste illisible ({existing.Error?.Code})");
+
+        if (store.RecoveredFromBackup)
+        {
+            Log($"sauvegardes : base restaurée depuis le backup explicite "
+                + $"'{store.RecoveryBackupPath}'");
+            if (store.LastRecoveryQuarantinePath is { } quarantine)
+                Log($"sauvegardes : base corrompue conservée dans '{quarantine}'");
+            SetNotice("Base corrompue restaurée depuis le backup explicite.");
+        }
+    }
+
+    private void DisableSaves(string code, string message)
+    {
+        _savesUnavailableWarning = $"indisponible ({code})";
+        Log($"sauvegardes : {message}; le jeu continue sans sauvegarde ({code})");
+        SetNotice("Sauvegardes désactivées : la partie continue sans sauvegarde.");
     }
 
     /// <summary>
@@ -82,7 +155,7 @@ public partial class Main
             return;
 
         _resume = await SessionResume.DecideAsync(
-            _saves, _catalog?.DefinitionVersions,
+            _saves, SaveSlotId.Default, _catalog?.DefinitionVersions,
             expectedUniverseContext: EraId,
             allowLegacyUniverseContext: _eraName == ContentEraCatalog.DefaultName);
         if (_resume.Outcome == ResumeOutcome.Resumable
@@ -132,18 +205,27 @@ public partial class Main
         if (!_restored || _resume?.Source is not { } source)
             return;
 
-        SetNotice($"Partie reprise, sauvegarde du "
+        var slotSuffix = _resumeSlot == SaveSlotId.Default
+            ? string.Empty
+            : $" - slot '{_resumeSlot.Value}'";
+        SetNotice($"Partie reprise{slotSuffix}, sauvegarde du "
             + $"{source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
-        Log($"reprise : session {source.SessionId.Value:D}, "
+        Log($"reprise : slot '{_resumeSlot.Value}', session {source.SessionId.Value:D}, "
             + $"tick {source.SimulationInstant.Ticks}, "
             + $"sauvegarde du {source.SavedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}");
     }
 
     /// <summary>What the session needs to save by itself, or null when it cannot.</summary>
     private SessionSaveOptions? SaveOptions()
-        => _writer is null
+        => SaveOptionsForWriter(_sessionWriter);
+
+    private SessionSaveOptions? SaveOptionsForWriter(HostSessionCaptureWriter? writer)
+        => writer is null
             ? null
-            : new SessionSaveOptions(_writer, AutomaticSaveEvery);
+            : new SessionSaveOptions(writer,
+                _checkpointTest || _namedSavesTest || _worldSwitchTest
+                    ? null
+                    : AutomaticSaveEvery);
 
     /// <summary>
     /// The window is closing: save, then leave. A refused save is written into the
@@ -156,13 +238,23 @@ public partial class Main
             return;
         _closing = true;
 
-        if (_session is { } session)
+        if (_worldPanel?.Visible == true)
+            await CloseWorldPanelAsync();
+
+        if (_session is not null)
         {
-            var saved = await session.SaveAndStopAsync();
+            var saved = await SaveAndStopActiveWorldAsync();
+            PollPersistenceWarnings();
             Log(saved.IsSuccess
                 ? "sauvegardes : fermeture enregistrée"
                 : $"sauvegardes : fermeture refusée ({saved.Error?.Code} - "
-                    + $"{saved.Error?.Message}), la partie n'est pas enregistrée");
+                + $"{saved.Error?.Message}), la partie n'est pas enregistrée");
+            if (_worldCoordinator is not null)
+            {
+                _hostWorlds.Clear();
+                _hostWorldOrder.Clear();
+                _worldCoordinator = null;
+            }
         }
 
         await CloseSavesAsync();
@@ -174,36 +266,63 @@ public partial class Main
     }
 
     /// <summary>
-    /// The player asked for a save. It goes through the session's queue, so it waits
-    /// for the one in flight instead of writing a second copy of the same state.
+    /// F5 asks for a player-facing name before using the session's ordered save
+    /// queue. The actual write remains in <see cref="SaveManuallyAsync"/>.
     /// </summary>
     private void RequestManualSave()
     {
-        if (_session is not { } session)
+        if (_session is null)
         {
             SetNotice("Pas de session : rien à sauvegarder.");
             return;
         }
-
-        _manualSavePending = true;
-        _ = SaveManuallyAsync(session);
-    }
-
-    private async Task SaveManuallyAsync(SessionCoordinator session)
-    {
-        var saved = await session.SaveAsync(SnapshotKind.Manual);
-        _manualSavePending = false;
-        if (saved.IsSuccess)
+        if (_saves is null || _sessionWriter is null)
         {
-            _lastSaveAtUtc = DateTimeOffset.Now;
-            Log("sauvegardes : sauvegarde demandée enregistrée");
-            SetNotice("Partie enregistrée.");
+            SetNotice("Sauvegarde impossible : sauvegardes désactivées.");
             return;
         }
+        if (_manualSavePending)
+        {
+            SetNotice("Sauvegarde : en cours…");
+            return;
+        }
+        if (_saveNamePanel?.Visible == true)
+            return;
 
-        Log($"sauvegardes : sauvegarde demandée refusée ({saved.Error?.Code} - "
-            + $"{saved.Error?.Message})");
-        SetNotice($"Sauvegarde impossible : {ContentVocabulary.Explain(saved.Error).Sentence}");
+        EnsureSaveNamePanel().Open();
+    }
+
+    private async Task SaveManuallyAsync(SessionCoordinator session, string? saveName = null)
+    {
+        try
+        {
+            var saved = saveName is null
+                ? await session.SaveAsync(SnapshotKind.Manual)
+                : await session.SaveNamedAsync(SnapshotKind.Manual, saveName);
+            if (saved.IsSuccess)
+            {
+                _lastSaveAtUtc = DateTimeOffset.Now;
+                Log($"sauvegardes : sauvegarde demandée enregistrée{(saveName is null ? string.Empty : $" sous « {saveName} »")}");
+                SetNotice(saveName is null
+                    ? "Partie enregistrée."
+                    : $"Partie enregistrée sous « {saveName} ».");
+                return;
+            }
+
+            Log($"sauvegardes : sauvegarde demandée refusée ({saved.Error?.Code} - "
+                + $"{saved.Error?.Message})");
+            SetNotice($"Sauvegarde impossible : {ContentVocabulary.Explain(saved.Error).Sentence}");
+        }
+        catch (Exception exception)
+        {
+            Log($"sauvegardes : exception pendant la sauvegarde : {exception.Message}");
+            SetNotice("Sauvegarde impossible : voir le journal.");
+        }
+        finally
+        {
+            PollPersistenceWarnings();
+            _manualSavePending = false;
+        }
     }
 
     /// <summary>
@@ -216,17 +335,53 @@ public partial class Main
             return "Sauvegarde : en cours…";
 
         var report = _session?.LastSave;
-        if (report is null)
-            return _saves is null
+        var line = report is null
+            ? _saves is null
                 ? "Sauvegarde : désactivée"
-                : "Sauvegarde : aucune encore";
+                : "Sauvegarde : aucune encore"
+            : report.IsSuccess
+                ? $"Sauvegarde : réussie {SaveAge()}"
+                : $"Sauvegarde : ÉCHEC {SaveAge()} ({report.Failure?.Code})";
 
+        // Startup notices are transient and can expire while the world is being
+        // built. Keep the consequence visible for the whole run as well.
+        if (_saves is null && _savesUnavailableWarning is { } unavailable)
+            line += $" — {unavailable} ; la partie continue sans sauvegarde";
+        if (_saves?.RecoveredFromBackup == true)
+            line += " — base restaurée depuis le backup explicite";
+        if (_saves?.LastRecoveryBackupError is { } warning)
+            line += $" — copie de récupération en échec ({warning.Code})";
+        return line;
+    }
+
+    private string SaveAge()
+    {
         var when = _lastSaveAtUtc is { } moment
             ? $"il y a {(int)(DateTimeOffset.Now - moment).TotalSeconds} s"
             : "à l'instant";
-        return report.IsSuccess
-            ? $"Sauvegarde : réussie {when}"
-            : $"Sauvegarde : ÉCHEC {when} ({report.Failure?.Code})";
+        return when;
+    }
+
+    /// <summary>
+    /// The store completes secondary backup work on a pool thread. Poll its
+    /// warning here, on the Godot thread, and keep the primary-save result
+    /// visible even when the secondary copy failed.
+    /// </summary>
+    private void PollPersistenceWarnings()
+    {
+        var warning = _saves?.LastRecoveryBackupError;
+        if (warning is null)
+        {
+            _reportedRecoveryBackupWarning = null;
+            return;
+        }
+
+        var key = $"{warning.Code}|{warning.Message}";
+        if (key == _reportedRecoveryBackupWarning)
+            return;
+        _reportedRecoveryBackupWarning = key;
+        Log($"sauvegardes : {warning.Message}; la sauvegarde principale est conservée");
+        SetNotice("Sauvegarde principale conservée ; copie de récupération en échec.");
     }
 
     private async Task CloseSavesAsync()
@@ -237,6 +392,7 @@ public partial class Main
         var store = _saves;
         _saves = null;
         _writer = null;
+        _sessionWriter = null;
         await store.DisposeAsync();
     }
 

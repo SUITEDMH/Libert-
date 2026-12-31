@@ -19,6 +19,14 @@ public sealed partial class SessionCoordinator
     /// An unexpected failure faults the session instead of reaching the host.
     /// </summary>
     public Result<SimulationLoopUpdateResult> Update(TimeSpan elapsed)
+        => UpdateCore(elapsed, coordinator: null);
+
+    internal Result<SimulationLoopUpdateResult> UpdateForCoordinator(
+        WorldCoordinator coordinator, TimeSpan elapsed)
+        => UpdateCore(elapsed, coordinator);
+
+    private Result<SimulationLoopUpdateResult> UpdateCore(
+        TimeSpan elapsed, WorldCoordinator? coordinator)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
         if (IsCalledDuringTick)
@@ -26,6 +34,8 @@ public sealed partial class SessionCoordinator
 
         lock (_sync)
         {
+            if (OwnershipError(coordinator) is { } ownershipError)
+                return Result<SimulationLoopUpdateResult>.Failure(ownershipError);
             if (_state != SessionState.Running)
                 return Result<SimulationLoopUpdateResult>.Failure(
                     new Error("session.not_running",
@@ -81,7 +91,11 @@ public sealed partial class SessionCoordinator
             return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(TickInProgress());
 
         lock (_sync)
+        {
+            if (OwnershipError(coordinator: null) is { } ownershipError)
+                return Result<IReadOnlyList<SystemExecutionRecord>>.Failure(ownershipError);
             return ExecuteTickUnsafe(in context);
+        }
     }
     private Result<IReadOnlyList<SystemExecutionRecord>> ExecuteTickUnsafe(
         in SimulationStepContext context)

@@ -162,6 +162,32 @@ public sealed class EntityStoreSystemTests
     }
 
     [Fact]
+    public void EncodeSelectedState_FiltersEntitiesAndRefusesMissingSelection()
+    {
+        var (source, store, _) = NewSystem();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        Assert.True(store.Add(first, new ProbeComponent(7)).IsSuccess);
+        Assert.True(store.Add(second, new ProbeComponent(9)).IsSuccess);
+        var captured = source.CaptureDecodedState();
+        Assert.True(captured.IsSuccess, captured.Error?.Message);
+
+        var encoded = source.EncodeSelectedState(captured.Value, [first]);
+        Assert.True(encoded.IsSuccess, encoded.Error?.Message);
+        var read = source.ReadCapturedState(encoded.Value);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(new[] { first }, read.Value.Entities.Select(entity => entity.Info.Id).ToArray());
+
+        var empty = source.EncodeSelectedState(captured.Value, Array.Empty<EntityId>());
+        Assert.True(empty.IsSuccess, empty.Error?.Message);
+        Assert.Equal("{\"entities\":[]}", empty.Value);
+
+        var missing = source.EncodeSelectedState(captured.Value, [EntityId.New()]);
+        Assert.True(missing.IsFailure);
+        Assert.Equal("entity.capture_missing_entity", missing.Error?.Code);
+    }
+
+    [Fact]
     public void CaptureDecodedState_WithAnUnregisteredComponent_IsRefused()
     {
         var (source, store, _) = NewSystem();
@@ -269,6 +295,52 @@ public sealed class EntityStoreSystemTests
 
         Assert.True(result.IsFailure);
         Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+    }
+
+    [Theory]
+    [InlineData("root")]
+    [InlineData("entity")]
+    [InlineData("component")]
+    public void RestoreState_WithAnUnknownEnvelopeField_IsRefusedWithoutWriting(string location)
+    {
+        var (system, store, _) = NewSystem();
+        var component = Probe(1, "test.probe");
+        var entity = Entity(Guid.NewGuid(), null, 0, component);
+        var root = new JsonObject { ["entities"] = new JsonArray(entity) };
+
+        switch (location)
+        {
+            case "root":
+                root["future"] = true;
+                break;
+            case "entity":
+                entity["future"] = true;
+                break;
+            case "component":
+                component["future"] = true;
+                break;
+        }
+
+        var result = system.RestoreState(root.ToJsonString());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+        Assert.Empty(store.All());
+    }
+
+    [Theory]
+    [InlineData("{\"entities\":[],\"entities\":[]}")]
+    [InlineData("{\"entities\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"id\":\"11111111-1111-1111-1111-111111111111\",\"definitionId\":null,\"definitionVersion\":0,\"components\":[]}]}")]
+    [InlineData("{\"entities\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"definitionId\":null,\"definitionVersion\":0,\"components\":[{\"key\":\"test.probe\",\"key\":\"test.probe\",\"value\":{\"value\":1}}]}]}")]
+    public void RestoreState_WithDuplicateJsonProperties_IsRefusedWithoutWriting(string state)
+    {
+        var (system, store, _) = NewSystem();
+
+        var result = system.RestoreState(state);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+        Assert.Empty(store.All());
     }
 
     private static string StateOf(params JsonNode[] entities)

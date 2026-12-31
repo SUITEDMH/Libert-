@@ -13,13 +13,23 @@ namespace Libert.Simulation.Sessions;
 // both clean up after themselves if anything fails.
 public sealed partial class SessionCoordinator
 {
-    public async ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
+    public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken = default)
+        => InitializeCoreAsync(coordinator: null, cancellationToken);
+
+    internal ValueTask<Result> InitializeForCoordinatorAsync(
+        WorldCoordinator coordinator, CancellationToken cancellationToken = default)
+        => InitializeCoreAsync(coordinator, cancellationToken);
+
+    private async ValueTask<Result> InitializeCoreAsync(
+        WorldCoordinator? coordinator, CancellationToken cancellationToken)
     {
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             lock (_sync)
             {
+                if (OwnershipError(coordinator) is { } ownershipError)
+                    return Result.Failure(ownershipError);
                 if (_state != SessionState.Created)
                     return InvalidState("Only a newly created session can be initialized.");
 
@@ -70,13 +80,26 @@ public sealed partial class SessionCoordinator
     /// Prepares a new session from a capture taken earlier. The systems are created
     /// and initialized first, then given their scheduling and captured state, and the
     /// clock, the pending time and the tick index move to the captured values. No time
-    /// is simulated while this runs: the session ends paused, and resuming it is an
-    /// explicit decision of the host. When any check fails, the systems are released,
-    /// the session faults, and the capture is left untouched.
+    /// is simulated while this runs: after all checks, the session ends Running and can
+    /// execute its next update without an explicit resume. The host may pause it
+    /// explicitly if it needs a standby session. When any check fails, the systems are
+    /// released, the session faults, and the capture is left untouched.
     /// </summary>
-    public async ValueTask<Result> InitializeRestoredAsync(
+    public ValueTask<Result> InitializeRestoredAsync(
         SessionCapture capture,
         CancellationToken cancellationToken = default)
+        => InitializeRestoredCoreAsync(capture, coordinator: null, cancellationToken);
+
+    internal ValueTask<Result> InitializeRestoredForCoordinatorAsync(
+        WorldCoordinator coordinator,
+        SessionCapture capture,
+        CancellationToken cancellationToken = default)
+        => InitializeRestoredCoreAsync(capture, coordinator, cancellationToken);
+
+    private async ValueTask<Result> InitializeRestoredCoreAsync(
+        SessionCapture capture,
+        WorldCoordinator? coordinator,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(capture);
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -84,6 +107,8 @@ public sealed partial class SessionCoordinator
         {
             lock (_sync)
             {
+                if (OwnershipError(coordinator) is { } ownershipError)
+                    return Result.Failure(ownershipError);
                 if (_state != SessionState.Created)
                     return InvalidState("Only a newly created session can be initialized.");
 
@@ -101,6 +126,10 @@ public sealed partial class SessionCoordinator
                         "The capture was taken with a different simulation step.",
                         ErrorSeverity.Error));
 
+                if (HasMalformedCaptureCollections(capture))
+                    return Result.Failure(new Error("session.invalid_capture",
+                        "The captured collections are invalid.", ErrorSeverity.Error));
+
                 if ((capture.Randomness is null) != (_randomness is null))
                     return Result.Failure(new Error("session.randomness_mismatch",
                         "The capture and the session do not agree on randomness.",
@@ -111,7 +140,9 @@ public sealed partial class SessionCoordinator
                     || capture.LastCompletedTickIndex == long.MaxValue
                     || capture.PendingDuration.IsNegative
                     || capture.PendingFractionalTicks < 0m
-                    || capture.PendingFractionalTicks >= 1m)
+                    || capture.PendingFractionalTicks >= 1m
+                    || capture.PendingDuration.Ticks + capture.PendingFractionalTicks
+                        > long.MaxValue - capture.Instant.Ticks)
                     return Result.Failure(new Error("session.invalid_capture",
                         "The captured time values are out of range.", ErrorSeverity.Error));
 
@@ -161,6 +192,29 @@ public sealed partial class SessionCoordinator
             _lifecycleGate.Release();
         }
     }
+
+    private static bool HasMalformedCaptureCollections(SessionCapture capture)
+    {
+        if (capture.Systems.IsDefault)
+            return true;
+        foreach (var system in capture.Systems)
+        {
+            if (system is null)
+                return true;
+        }
+
+        if (capture.Randomness is not { } randomness)
+            return false;
+        if (randomness.Streams.IsDefault)
+            return true;
+        foreach (var stream in randomness.Streams)
+        {
+            if (stream is null)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>Initializes the systems, then gives them everything the capture held.</summary>
     private async ValueTask<Result> PrepareFromCaptureAsync(
         SessionCapture capture,

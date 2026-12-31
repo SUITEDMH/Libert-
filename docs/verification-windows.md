@@ -4,27 +4,30 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence locale courante : 1 200 tests verts en Debug et en Release, builds Godot
-Debug/Release à 0/0 et campagne de hooks verte. Ces résultats ne cochent pas les étapes
-Windows ci-dessous.
+Référence .NET locale courante au 2026-12-30 : 1 530 tests verts en Debug et en
+Release (après la récupération automatique SQLite opt-in),
+builds Godot Debug/Release à 0/0 et campagne de hooks verte (15/15). Ces résultats ne
+cochent pas les étapes Windows ci-dessous.
 
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence locale : 1 200 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence locale : 1 200 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 530 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 530 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
-- [ ] F5 dans Godot, le statut affiche `Origine : partie neuve`
+- [ ] au premier lancement, le panneau **Reprendre une partie** s'ouvre ; choisir **Nouvelle partie**
+- [ ] F5 dans Godot, saisir un nom puis valider : la sauvegarde est écrite dans `default` et le statut affiche `Origine : partie neuve`
 - [ ] jouer quelques secondes, bouger le personnage, puis **fermer la fenêtre**
 - [ ] le journal dit `sauvegardes : fermeture enregistrée`
 - [ ] le fichier existe : `%APPDATA%\Godot\app_userdata\<projet>\saves\session.db`
 
 ## 3. La reprise
 
-- [ ] relancer, sans argument : le journal dit `reprise : sauvegarde du ...`
+- [ ] relancer, sans argument : le panneau **Reprendre une partie** s'ouvre
+- [ ] choisir le slot `default`, puis **Reprendre ce slot** ; le journal dit `reprise : slot 'default'` et `reprise : sauvegarde du ...`
 - [ ] l'avis `Partie reprise, sauvegarde du ...` s'affiche puis s'efface
 - [ ] le statut affiche `Origine : partie reprise`
 - [ ] le personnage est **là où tu l'avais laissé**, avec les mêmes besoins
@@ -37,6 +40,19 @@ Windows ci-dessous.
       la portée de la pierre
 - [ ] le déplacement se fait au clavier ; le clic de souris n'est pas un contrôle
       implémenté dans cette version
+
+## 3 bis. Choix d'un autre slot
+
+- [ ] avec une sauvegarde `default` et un checkpoint F6, relancer puis choisir `checkpoint` dans le panneau
+- [ ] vérifier que l'avis et le journal identifient le slot `checkpoint`, sans modifier la sauvegarde `default`
+- [ ] saisir un identifiant invalide ou un slot vide et vérifier le refus affiché, sans reprise d'un autre slot
+
+## 3 ter. Sauvegardes nommées et historique
+
+- [ ] avec F5, annuler ou saisir un nom vide : aucune nouvelle sauvegarde n'est écrite
+- [ ] avec F7, choisir une ligne et **Renommer** : le nom change et le payload reste identique ; une reprise lancée après le renommage fonctionne, et une mutation entre liste et relecture est refusée
+- [ ] vérifier qu'un nom dupliqué est accepté et qu'un nom de plus de 64 caractères ou contenant un contrôle est refusé
+- [ ] vérifier que les sauvegardes sans nom s'affichent « Sans nom » et que les slots `default` et `checkpoint` restent distincts
 
 ## 4. Les cas de refus, sans casser le jeu
 
@@ -68,7 +84,11 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--editor-test` | la valeur est épinglée, l'enregistrement passe les règles, la valeur est sur le disque | code 0 ou 1 |
 | `--world-test` | le terrain de chaque zone, un gisement vidé qui quitte le sol, un gisement laissé qui repousse | code 0 ou 1 |
 | `--resume-test` | reprise complète identique, puis restauration partielle d’une région dans un store hôte isolé avec préservation d’une entité sans rapport | code 0 ou 1 |
+| `--checkpoint-test` | sauvegarde `default` intacte, checkpoints distincts dans leur slot, lectures croisées refusées, version de production et restauration | code 0 ou 1 |
+| `--slots-test` | choix exact, déduplication, identifiants invalides et refus sans fallback sur une base isolée | code 0 ou 1 |
+| `--named-saves-test` | F5 nommé, historique, renommage exact, payload stable et refus des noms ou slots invalides sur une base isolée | code 0 ou 1 |
 | `--soak-test` | 1 000 ticks, état complet identique à chaque tick et quatre sauvegardes/restaurations répétées | code 0 ou 1 |
+| `--multi-world-test` | un seul monde avancé, horloges en veille conservées et writers isolés, en modes normal et dynamique | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
@@ -76,23 +96,51 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 ## 4 ter. La campagne sans fenêtre, en une commande
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
-- [ ] elle lance la collision, la transition, l'apparence, l'économie, les événements,
-      l'éditeur, le monde, la reprise et la longue course, un par un, en mode sans fenêtre
+- [ ] elle lance la collision, la transition, l'activité, l'apparence, l'économie, les événements,
+      l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées, la longue course,
+      le multi-mondes et le changement de monde joueur, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 9 hook(s), tous verts`
+      `campagne : 15 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
 
 Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
-## 4 quater. La campagne dans la CI (facultatif, déclenchement manuel)
+## 4 ter bis. Récupération SQLite avec backup explicite
 
-- [ ] depuis l'onglet Actions, lancer le workflow « Campagne de hooks » à la main
-- [ ] il télécharge Godot, compile l'hôte, et lance les neuf hooks sans fenêtre
-- [ ] s'il est vert une première fois, on pourra le brancher sur les Pull Requests
+Ces étapes utilisent une **copie isolée** de la sauvegarde, jamais la base du joueur
+pendant une écriture. Produire le backup avec `BackupAsync` ou avec la base fermée ;
+ne pas copier directement `session.db` pendant une sauvegarde.
 
-Le workflow reste en déclenchement manuel jusqu'à sa première exécution sur GitHub.
+- [ ] Lancer Godot avec `--recovery-backup "C:\chemin\backup-sain.db"` (ou la forme
+      `--recovery-backup=C:\chemin\backup-sain.db`) sur une copie corrompue et vérifier
+      dans `libert-host.log` la restauration depuis ce chemin et la quarantaine
+      `.session.db.corrupt-*` ; la base corrompue n'a pas été effacée.
+- [ ] Vérifier qu'une sauvegarde ou un renommage ultérieur rafraîchit le backup explicite
+      et qu'il reste ouvrable comme une base SQLite standalone.
+- [ ] Sur une autre copie, fournir un backup absent ou invalide : le jeu continue sans
+      sauvegarde, le journal affiche `persistence.automatic_recovery_failed` et le statut conserve
+      `indisponible (persistence.automatic_recovery_failed)` et `la partie continue sans sauvegarde` ; aucune sauvegarde plus ancienne n'est choisie
+      silencieusement.
+- [ ] Vérifier qu'un échec du backup secondaire ne change pas le résultat de la sauvegarde
+      principale commitée et que l'avertissement reste visible dans le journal/le statut.
+
+## 4 ter ter. Calibration du streaming sur la machine cible
+
+- [ ] exécuter trois fois `dotnet run --project benchmarks/Libert.Benchmarks -c Release` et conserver les médianes de transition, de projection initiale et les allocations ;
+- [ ] lancer `godot --headless --path godot -- --view-benchmark --dynamic-world --no-saves` et rapporter les médianes 2D/3D avec et sans LOD ;
+- [ ] lancer en fenêtré `godot --path godot -- --view-benchmark --dynamic-world --no-saves` pour mesurer `FramePostDraw`, puis rapporter le matériel et le renderer ;
+- [ ] ne pas cocher de seuil `MaxEntities`/`MaxDuration` sans une décision séparée : les mesures locales ne valident pas la machine cible et `--dynamic-world` reste opt-in.
+
+## 4 quater. La campagne dans la CI (autorisée, HEAD courant à confirmer)
+
+L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, sans Windows. La validation
+distante doit rester sur une branche de travail ou une Pull Request, jamais sur `main`
+sans décision séparée. La campagne locale de **15 hooks** reste la référence de cette
+revue. Les runs temporaires **#80 / 52974782953** et **#2 / 52974782897** sont verts
+sur `39e61f4`; aucun run sur le HEAD courant du routage et de la traçabilité de `SetSpeed` n’est encore
+revendiqué vert.
 
 ## 5. La preuve automatique de la reprise
 

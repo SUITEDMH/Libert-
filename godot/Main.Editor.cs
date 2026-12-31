@@ -87,6 +87,21 @@ public partial class Main
     /// </summary>
     private void RunEditorHooks()
     {
+        // --checkpoint-test: use the real session save queue with an isolated
+        // database, then prove that the default save and the checkpoint stay distinct.
+        if (_checkpointTest && !_checkpointTestDone && _frameCount == 90 && _session is not null)
+            _ = RunCheckpointTestAsync();
+
+        // --slots-test: use the real panel and exact-slot resume API on an
+        // isolated database, without opening the player's database.
+        if (_slotsTest && !_slotsTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunSlotSelectionTestAsync();
+
+        // --named-saves-test: exercise the real F5/history panels and host writer
+        // on an isolated database, including invalid names and cross-slot refusal.
+        if (_namedSavesTest && !_namedSavesTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunNamedSavesTestAsync();
+
         // --resume-test: once the world is up, save it and open a second session
         // on the capture, on a fresh store, then compare what a player would see.
         if (_resumeTest && !_resumeTestDone && _frameCount == 90 && _session is not null)
@@ -96,6 +111,16 @@ public partial class Main
         // 1000 ticks, with repeated save/stop/restore checkpoints.
         if (_soakTest && !_soakTestStarted && _frameCount == 90 && _session is not null)
             _ = RunSoakTestAsync();
+
+        // --multi-world-test: two isolated worlds use the real host composition,
+        // then the coordinator proves that only the selected world advances.
+        if (_multiWorldTest && !_multiWorldTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunMultiWorldTestAsync();
+
+        // --world-switch-test: drive the real F8 panel and host operations on an
+        // isolated database, rather than inferring player UX from the engine hook.
+        if (_worldSwitchTest && !_worldSwitchTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunWorldSwitchTestAsync();
 
         // --editor-shot: the panel opened on a copy, then the engine
         // photographs its own window, so the rendering can be looked at

@@ -141,6 +141,37 @@ public sealed class SqliteSessionLoaderTests
         Assert.NotNull(loaded.Error);
     }
 
+    [Fact]
+    public async Task LoadSnapshot_InAnotherSlot_IsRefused()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var slot = SaveSlotId.Parse("slot-b");
+        var snapshot = new SessionSnapshot(
+            SnapshotId.New(), SessionId.New(), SnapshotKind.Manual,
+            SessionSnapshot.CurrentFormatVersion, new SimulationInstant(10),
+            DateTimeOffset.UtcNow, "{}", "test", null,
+            SessionSnapshot.IntegrityStatusComplete, slot);
+        Assert.True((await store.SaveAsync(snapshot)).IsSuccess);
+
+        var wrongSlot = await store.LoadAsync(snapshot.Id, SaveSlotId.Default);
+        Assert.True(wrongSlot.IsSuccess, wrongSlot.Error?.Message);
+        Assert.Null(wrongSlot.Value);
+
+        var loader = new SqliteSessionLoader(store);
+        var refused = await loader.LoadSnapshotAsync(snapshot.Id, SaveSlotId.Default);
+        Assert.True(refused.IsFailure);
+        Assert.Equal("composition.no_snapshot", refused.Error?.Code);
+
+        var emptySlot = await loader.LoadSnapshotAsync(snapshot.Id, default(SaveSlotId));
+        Assert.True(emptySlot.IsFailure);
+        Assert.Equal("persistence.invalid_slot_id", emptySlot.Error?.Code);
+
+        var loaded = await loader.LoadSnapshotAsync(snapshot.Id, slot);
+        Assert.True(loaded.IsSuccess, loaded.Error?.Message);
+        Assert.Equal(slot, loaded.Value.SlotId);
+    }
+
     private static SessionCoordinator NewSession(
         ISimulationSystem system, SqliteSessionSnapshotStore store,
         SessionId? id = null)

@@ -272,7 +272,8 @@ public partial class Main
 
         if (_avatar is not null)
         {
-            RemoveChild(_avatar.Root);
+            _avatar.Visible = false;
+            _avatar.Root.QueueFree();
             _avatar = null;
         }
 

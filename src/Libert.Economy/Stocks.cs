@@ -9,7 +9,8 @@ namespace Libert.Economy;
 /// Adds and removes resources on an entity's stock. Quantities are
 /// strictly positive whole units, one line per resource, and a removal
 /// never dips below zero: the rules check before they write, so a refused
-/// call leaves the stock exactly as it was.
+/// call leaves the stock exactly as it was. A malformed stored stock is
+/// refused with `economy.stock_invalid`.
 /// </summary>
 public static class Stocks
 {
@@ -29,6 +30,10 @@ public static class Stocks
                 return Result<long>.Success(0);
             return Result<long>.Failure(stock.Error!);
         }
+
+        var validation = Validate(stock.Value);
+        if (validation.IsFailure)
+            return Result<long>.Failure(validation.Error!);
 
         foreach (var line in stock.Value.Lines)
         {
@@ -58,6 +63,13 @@ public static class Stocks
         if (current.IsFailure
             && current.Error?.Code != "entity.component_missing")
             return Result.Failure(current.Error!);
+
+        if (current.IsSuccess)
+        {
+            var validation = Validate(current.Value);
+            if (validation.IsFailure)
+                return Result.Failure(validation.Error!);
+        }
 
         var lines = current.IsSuccess
             ? current.Value.Lines
@@ -108,6 +120,9 @@ public static class Stocks
         if (current.IsFailure)
             return Result.Failure(Err("economy.insufficient",
                 $"'{holder}' holds no '{resource}'."));
+        var validation = Validate(current.Value);
+        if (validation.IsFailure)
+            return Result.Failure(validation.Error!);
 
         var rebuilt = ImmutableArray.CreateBuilder<StockLine>();
         var found = false;
@@ -137,6 +152,26 @@ public static class Stocks
         return stored.IsSuccess
             ? Result.Success()
             : Result.Failure(stored.Error!);
+    }
+
+    private static Result Validate(Stock stock)
+    {
+        if (stock.Lines.IsDefault)
+            return Result.Failure(Err("economy.stock_invalid",
+                "The stored stock has no valid lines array."));
+
+        var seen = new HashSet<ContentId>();
+        foreach (var line in stock.Lines)
+        {
+            if (line.Quantity < 1
+                || !ContentId.TryParse(line.Resource.Value, out var resource)
+                || resource != line.Resource
+                || !seen.Add(resource))
+                return Result.Failure(Err("economy.stock_invalid",
+                    "The stored stock must contain positive quantities and unique valid resources."));
+        }
+
+        return Result.Success();
     }
 
     private static Error Err(string code, string message)

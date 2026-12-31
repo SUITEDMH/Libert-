@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Libert.Characters;
 using Libert.Core.Identity;
 using Libert.World;
 
@@ -43,11 +44,25 @@ public sealed record WorldResourceDefinition(
     public const int MaxQuantity = 1000;
 }
 
+/// <summary>A social family and the non-player characters declared in it.</summary>
+public sealed record WorldFamilyDefinition(
+    ContentId Id,
+    string Name,
+    ImmutableArray<WorldCharacterDefinition> Members);
+
+/// <summary>A character definition created with its family and initial location.</summary>
+public sealed record WorldCharacterDefinition(
+    ContentId Id,
+    string Name,
+    FamilyRole Role,
+    WorldPosition Position,
+    bool Walker);
+
 /// <summary>
 /// Optional world data in a version-1 content document. The ordinary contents
 /// array and its categories are unchanged; old documents simply have no block.
-/// Resources is an init-only addition so existing constructors and legacy callers
-/// keep an explicitly empty array rather than a default immutable array.
+/// Resources and Families are init-only additions so existing constructors and
+/// legacy callers keep explicitly empty arrays rather than default immutable arrays.
 /// </summary>
 public sealed record WorldContentDefinitions(
     ImmutableArray<WorldScaleDefinition> Scales,
@@ -56,4 +71,11 @@ public sealed record WorldContentDefinitions(
 {
     public ImmutableArray<WorldResourceDefinition> Resources { get; init; }
         = ImmutableArray<WorldResourceDefinition>.Empty;
+
+    public ImmutableArray<WorldFamilyDefinition> Families { get; init; }
+        = ImmutableArray<WorldFamilyDefinition>.Empty;
+
+    public ContentId? PlayerFamily { get; init; }
+
+    public FamilyRole? PlayerRole { get; init; }
 }

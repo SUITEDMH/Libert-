@@ -87,6 +87,8 @@ Les tests de Simulation peuvent référencer Core transitivement ; une référen
 - Aucun cycle de références entre projets n'est autorisé.
 - Les dépendances NuGet sont minimales, explicites et versionnées.
 
+**Audit du 2026-12-30 :** le graphe des `.csproj` ne contient aucun cycle ; Core n'a aucune référence à un projet Libert et Simulation ne référence que Core. Les assemblies Core et Simulation ne référencent ni GodotSharp, ni Microsoft.Data.Sqlite, ni Libert.Persistence/Libert.Composition. Le test `SimulationClockTests.CoreAndSimulation_DoNotReferencePersistenceOrGodot` verrouille cette frontière ; la revue des interfaces publiques reste un chantier distinct.
+
 ## 4. Contrats C# de Core
 
 Les extraits ci-dessous définissent la forme attendue. Ils constituent une spécification de départ, à confirmer par compilation et tests.
