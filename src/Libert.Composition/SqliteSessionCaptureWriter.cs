@@ -103,7 +103,8 @@ public sealed class SqliteSessionCaptureWriter : INamedSessionCaptureWriter
                 > long.MaxValue - capture.Instant.Ticks
             || capture.LastCompletedTickIndex < 0
             || capture.LastCompletedTickIndex == long.MaxValue
-            || capture.Systems.IsDefault)
+            || capture.Systems.IsDefault
+            || (capture.Randomness is not null && capture.Randomness.Streams.IsDefault))
         {
             return ValueTask.FromResult(Result.Failure(new Error(
                 "composition.invalid_capture",
@@ -113,7 +114,8 @@ public sealed class SqliteSessionCaptureWriter : INamedSessionCaptureWriter
         var seenSystems = new HashSet<ContentId>();
         foreach (var system in capture.Systems)
         {
-            if (!ContentId.TryParse(system.SystemId.Value, out _)
+            if (system is null
+                || !ContentId.TryParse(system.SystemId.Value, out _)
                 || !seenSystems.Add(system.SystemId)
                 || system.ContractVersion <= 0
                 || (system.State is not null && string.IsNullOrWhiteSpace(system.State))
@@ -131,7 +133,8 @@ public sealed class SqliteSessionCaptureWriter : INamedSessionCaptureWriter
             var seenStreams = new HashSet<ContentId>();
             foreach (var stream in randomness.Streams)
             {
-                if (!ContentId.TryParse(stream.StreamId.Value, out _)
+                if (stream is null
+                    || !ContentId.TryParse(stream.StreamId.Value, out _)
                     || !seenStreams.Add(stream.StreamId)
                     || string.IsNullOrWhiteSpace(stream.Algorithm)
                     || stream.AlgorithmVersion <= 0)

@@ -107,7 +107,7 @@ public sealed class SqliteSessionLoader
 
     /// <summary>
     /// Restores the latest save of the coordinator's own session in one explicit slot.
-    /// The coordinator must still be Created; it applies the capture itself and ends Paused.
+    /// The coordinator must still be Created; it applies the capture itself and ends Running.
     /// </summary>
     public async ValueTask<Result> RestoreLatestAsync(
         SessionCoordinator session,
