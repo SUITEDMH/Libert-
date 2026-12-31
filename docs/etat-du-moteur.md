@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, lots checkpoint et sélection des slots Godot.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+**État de revue : 2026-12-30, lots checkpoint, slots et sauvegardes nommées Godot.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows ni CI distante.
 
 ## 1. Ce qui tourne, module par module
@@ -14,9 +14,9 @@ Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas v
 | `Libert.World` | 2 200 lignes, 28 fichiers | Positions, échelles exactes, zones, régions, collisions et codecs. |
 | `Libert.Economy` | 559 lignes, 8 fichiers | Stocks, échanges, gisements et repousse. |
 | `Libert.Content` | 2 519 lignes, 17 fichiers | Documents versionnés, catalogue, validation, métadonnées, éditeur et vocabulaire. |
-| `Libert.Persistence` | 882 lignes, 5 fichiers | SQLite v4, migrations, snapshots, slots et rétention. |
+| `Libert.Persistence` | 1 432 lignes, 7 fichiers | SQLite v5, migrations, snapshots, slots, noms facultatifs et rétention. |
 | `Libert.Composition` | 2 897 lignes, 11 fichiers | Codecs, payload, écritures/lectures SQLite, reprise par slot, création transactionnelle, restauration partielle et streaming dynamique. |
-| `godot/` (hôte) | 9 304 lignes, 36 fichiers | Scène, HUD, vues 2D/3D, éditeur, sauvegardes, reprise, streaming, sélection de slots et hooks. |
+| `godot/` (hôte) | 10 058 lignes, 40 fichiers | Scène, HUD, vues 2D/3D, éditeur, sauvegardes nommées, reprise, streaming, slots, historique et hooks. |
 
 Les nombres de lignes sont un instantané de revue, pas une métrique de qualité. Les fichiers de tests et les outils ne sont pas inclus dans ces totaux.
 
@@ -24,27 +24,27 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 460 tests réussis en Debug et 1 460 en Release**, 0 échec (mesure courante du lot slots Godot du 2026-12-30) :
+**1 477 tests réussis en Debug et 1 477 en Release**, 0 échec (mesure courante du lot sauvegardes nommées du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 94 |
-| `Libert.Simulation.Tests` | 273 |
+| `Libert.Simulation.Tests` | 276 |
 | `Libert.Characters.Tests` | 193 |
-| `Libert.Persistence.Tests` | 97 |
+| `Libert.Persistence.Tests` | 106 |
 | `Libert.Content.Tests` | 219 |
 | `Libert.World.Tests` | 136 |
 | `Libert.Economy.Tests` | 43 |
 | `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 190 |
+| `Libert.Composition.Tests` | 195 |
 | `Libert.Robustness.Tests` | 153 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 460** |
+| **Total** | **1 477** |
 
 ### Godot et hooks
 
 - Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
-- Campagne `HookCampaign` : **12/12 hooks verts**, collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots et longue course.
+- Campagne `HookCampaign` : **13/13 hooks verts**, collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées et longue course.
 - Hook social : **10/10 vérifications**.
 - Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
 - Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
@@ -59,7 +59,8 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - La reprise moderne utilise le marqueur, même avec deux personnages portant le même nom.
 - Une sauvegarde legacy sans marqueur est lue uniquement avec un nom exact unique, puis migrée ; un nom absent ou ambigu est refusé.
 - Les trois scénarios SQLite de `PlayerIdentityRestoreTests` couvrent ces cas, y compris une nouvelle sauvegarde après migration.
-- Le schéma SQLite v4 migre les lignes v3 vers `default` sans changer leur payload ; les tests couvrent la rétention par slot et la conservation des checkpoints.
+- Le schéma SQLite v5 ajoute le nom facultatif `SaveName` sans changer les payloads ; la migration v4 conserve les lignes et leurs slots, et les tests couvrent la rétention par slot et la conservation des checkpoints.
+- `SaveName`, `INamedSessionCaptureWriter`, `SaveNamedAsync` et `RenameAsync` transportent un libellé sans en faire une identité : noms dupliqués autorisés, refus des noms invalides et renommage exact `(SnapshotId, SlotId)` sans changer la reprise.
 - `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont des contrats Core purs, avec cinq tests et l'ADR-0009 ; aucune activité par données n'est branchée.
 - Le parseur de capture refuse désormais les champs d'enveloppe JSON inconnus à la racine, sur une entité et sur un composant, avec trois cas de non-régression et aucune écriture partielle.
 - La lecture SQLite vérifie les classes de stockage avec `typeof(...)` : huit lignes altérées sont refusées dans une `Result`, sans conversion implicite ; `UniverseContext NULL` et les migrations legacy restent valides.
@@ -68,8 +69,9 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - `EntityStoreSystem.EncodeSelectedState` encode un fragment validé et `DynamicRegionStreamer.CaptureActiveState` produit la projection du focus sans modifier le store actif. `CaptureState` conserve l’archive complète, y compris les entités gelées.
 - Les budgets atomiques optionnels conservent la projection précédente lors d’un report. Les tests asynchrones couvrent le report d’une préparation terminée, son retry sans doublon de worker et son remplacement explicite par un focus plus récent, sans commit partiel.
 - `DynamicRegionStreamer` expose `GetResourceNodeProjectionState(s)` et `ResourceNodeProjectionState` (`Missing`, `Active`, `Archived`, `PendingLoad`, `PendingUnload`) dans ARCH-010. Ces états sont des previews en lecture seule, sans composant ni codec persisté. Quatre scénarios ciblés couvrent la transition asynchrone bloquée, les préparations obsolètes, la récolte à zéro, la repousse active, l’archive figée et le focus explicite.
-- Le workflow Godot F6 écrit des checkpoints dans le slot dédié `checkpoint` via `HostSessionCaptureWriter`, sans remplacer le slot `default`. Le hook `--checkpoint-test` utilise une base isolée, vérifie deux checkpoints distincts, les lectures croisées refusées, la version de production et la restauration ; la campagne compte **12/12 hooks**.
+- Le workflow Godot F6 écrit des checkpoints dans le slot dédié `checkpoint` via `HostSessionCaptureWriter`, sans remplacer le slot `default`. Le hook `--checkpoint-test` utilise une base isolée, vérifie deux checkpoints distincts, les lectures croisées refusées, la version de production et la restauration ; la campagne compte **13/13 hooks**.
 - Le panneau de reprise permet de choisir exactement `default`, `checkpoint` ou un identifiant explicite validé par `SaveSlotId`, sans fallback vers un autre slot. Le hook `--slots-test` utilise `user://test/slots-test.db` et passe **20 vérifications** sur le panneau, la déduplication, les identifiants invalides et les refus adversariaux.
+- F5 ouvre le dialogue de nom et écrit une sauvegarde manuelle nommée dans `default` ; F7 lit l’historique des slots connus/recherchés et renomme exactement une ligne. Le hook `--named-saves-test` passe **21 vérifications** en modes normal et `--dynamic-world`, sur `user://test/named-saves-test.db`, sans ouvrir la base du joueur.
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues sont comparées à celles de la liste pour refuser toute mutation entre les deux.
@@ -87,7 +89,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 |---|---|
 | Identité du joueur | **Corrigé** : marqueur persistant et identifiant stable ; fallback legacy strict et migration explicitement testée. |
 | Camp | Retrouvé par `DefinitionId`, avec fallback legacy par nom ; une zone absente ou ambiguë reste un refus de démarrage. |
-| Sauvegarde | SQLite v4, slots et checkpoint sont implémentés avec migration `default`, rétention isolée et reprise par slot ; les APIs legacy restent sur `default`. Les workflows Godot F6 et de sélection de reprise par slot sont livrés avec `ProductionGameVersion` et des hooks isolés. L’historique nommé et la validation humaine Windows restent ouverts. |
+| Sauvegarde | SQLite v5, slots, checkpoint et noms facultatifs sont implémentés avec migrations, rétention isolée et reprise par slot ; les APIs legacy restent sur `default`. F5, F6, F7 et la sélection de reprise sont livrés avec `ProductionGameVersion` et des hooks isolés. La validation humaine Windows du parcours reste ouverte. |
 | Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Accepté` après validation du porteur. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté sans validation distincte. |
 | Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. Les budgets atomiques optionnels et le LOD de présentation sont implémentés avec mesures ; la calibration des seuils hard et la politique de simulation lointaine restent à décider. |
 | Capture/restauration | La capture complète et la restauration partielle par région sont testées. L’API de projection en lecture seule des `ResourceNode` est livrée dans ARCH-010 ; la calibration des budgets de transition et la politique de simulation lointaine restent des chantiers distincts. Le chargement asynchrone des scènes Godot n’est pas décidé. |
@@ -96,8 +98,8 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ## 5. Ordre des prochains chantiers, sans nouveau contenu
 
-1. **Finaliser les validations de porteur restantes** : ADR-0009 est `Accepté` pour les contrats minimaux. Les workflows Godot du checkpoint et de sélection des slots sont livrés et testés headless ; l’historique nommé et la validation humaine du parcours joueur restent ouverts.
-2. **N'ajouter un exécuteur d'activités ou un nouveau workflow Godot qu'après validation**, avec tests ciblés puis suite Debug/Release et builds Godot. Les workflows F6 et de slots sont déjà livrés ; aucun contenu JSON n'est ajouté dans cette passe.
+1. **Finaliser les validations de porteur restantes** : ADR-0009 est `Accepté` pour les contrats minimaux. Les workflows Godot du checkpoint, des slots et des sauvegardes nommées sont livrés et testés headless ; la validation humaine du parcours joueur reste ouverte.
+2. **N'ajouter un exécuteur d'activités ou un nouveau workflow Godot qu'après validation**, avec tests ciblés puis suite Debug/Release et builds Godot. Les workflows F5, F6, F7 et de slots sont déjà livrés ; aucun contenu JSON n'est ajouté dans cette passe.
 3. **Conserver le streaming en opt-in `--dynamic-world`** et mesurer transitions, mémoire, temps de chargement et politique de gel/simulation avant toute activation par défaut.
 4. **Valider Windows et autoriser séparément la CI** lorsque le porteur le demande.
 

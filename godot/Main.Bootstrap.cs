@@ -177,6 +177,11 @@ public partial class Main
                 _slotsTest = true;
                 Log("hook de test : choix exact d'un slot et refus adversariaux");
             }
+            else if (argument == "--named-saves-test")
+            {
+                _namedSavesTest = true;
+                Log("hook de test : noms de sauvegarde, historique et renommage adversariaux");
+            }
             else if (argument == "--dynamic-world")
             {
                 _dynamicWorld = true;
@@ -209,15 +214,18 @@ public partial class Main
             }
         }
 
-        if (_checkpointTest && (_resumeTest || _soakTest))
+        if (_checkpointTest && (_resumeTest || _soakTest || _namedSavesTest))
             throw new InvalidOperationException(
-                "--checkpoint-test ne peut pas être combiné avec --resume-test ou --soak-test.");
-        if (_slotsTest && (_checkpointTest || _resumeTest || _soakTest))
+                "--checkpoint-test ne peut pas être combiné avec --resume-test, --soak-test ou --named-saves-test.");
+        if (_slotsTest && (_checkpointTest || _resumeTest || _soakTest || _namedSavesTest))
             throw new InvalidOperationException(
                 "--slots-test ne peut pas être combiné avec un autre hook de session.");
+        if (_namedSavesTest && (_resumeTest || _soakTest))
+            throw new InvalidOperationException(
+                "--named-saves-test ne peut pas être combiné avec --resume-test ou --soak-test.");
 
         // Diagnostic hooks and benchmarks must never wait for a windowed choice.
-        _skipSlotSelection = _newGame || _noSaves || _slotsTest || _viewBenchmark
+        _skipSlotSelection = _newGame || _noSaves || _slotsTest || _namedSavesTest || _viewBenchmark
             || arguments.Any(argument => argument.EndsWith("-test", StringComparison.Ordinal)
                 || argument == "--editor-shot");
     }

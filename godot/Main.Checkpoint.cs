@@ -82,7 +82,7 @@ public partial class Main
 
     private static void ResetCheckpointTestDatabase(string path)
     {
-        foreach (var candidate in new[] { path, path + "-wal", path + "-shm" })
+        foreach (var candidate in new[] { path, path + "-wal", path + "-shm", path + "-journal" })
         {
             if (File.Exists(candidate))
                 File.Delete(candidate);

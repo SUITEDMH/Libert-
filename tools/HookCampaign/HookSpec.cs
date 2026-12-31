@@ -33,6 +33,8 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
             "sauvegarde manuelle conservee, checkpoints distincts, slots isoles et restauration"),
         new("slots", "--slots-test",
             "choix exact d'un slot, deduplication, identifiants invalides et refus sans fallback"),
+        new("named-saves", "--named-saves-test",
+            "nom a F5, historique, renommage exact et refus des noms ou slots invalides"),
         new("soak", "--soak-test",
             "1000 ticks avec captures identiques et quatre sauvegardes/restaurations repetees")
     ];

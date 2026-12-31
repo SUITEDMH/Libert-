@@ -97,6 +97,11 @@ public partial class Main
         if (_slotsTest && !_slotsTestStarted && _frameCount == 90 && _session is not null)
             _ = RunSlotSelectionTestAsync();
 
+        // --named-saves-test: exercise the real F5/history panels and host writer
+        // on an isolated database, including invalid names and cross-slot refusal.
+        if (_namedSavesTest && !_namedSavesTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunNamedSavesTestAsync();
+
         // --resume-test: once the world is up, save it and open a second session
         // on the capture, on a fresh store, then compare what a player would see.
         if (_resumeTest && !_resumeTestDone && _frameCount == 90 && _session is not null)

@@ -40,7 +40,9 @@ public partial class Main
     private string SavesPath
         => ProjectSettings.GlobalizePath(_checkpointTest
             ? "user://test/checkpoint-test.db"
-            : "user://saves/session.db");
+            : _namedSavesTest
+                ? "user://test/named-saves-test.db"
+                : "user://saves/session.db");
 
     /// <summary>
     /// Opens the database, or gives up on saving for this run. A game that cannot
@@ -54,16 +56,15 @@ public partial class Main
             return;
         }
 
-        if (_noSaves && !_checkpointTest)
+        if (_noSaves && !_checkpointTest && !_namedSavesTest)
         {
             Log("sauvegardes : désactivées par --no-saves");
             return;
         }
 
-        // The checkpoint hook always receives --no-saves from the campaign.
-        // It opts into a separate test database instead, so the player's file
-        // is never opened by that hook.
-        if (_checkpointTest)
+        // Test hooks always receive --no-saves from the campaign. They opt into
+        // separate test databases instead, so the player's file is never opened.
+        if (_checkpointTest || _namedSavesTest)
             ResetCheckpointTestDatabase(SavesPath);
 
         var store = new SqliteSessionSnapshotStore(SavesPath, SavesToKeep);
@@ -171,7 +172,7 @@ public partial class Main
         => _sessionWriter is null
             ? null
             : new SessionSaveOptions(_sessionWriter,
-                _checkpointTest ? null : AutomaticSaveEvery);
+                _checkpointTest || _namedSavesTest ? null : AutomaticSaveEvery);
 
     /// <summary>
     /// The window is closing: save, then leave. A refused save is written into the
@@ -202,36 +203,62 @@ public partial class Main
     }
 
     /// <summary>
-    /// The player asked for a save. It goes through the session's queue, so it waits
-    /// for the one in flight instead of writing a second copy of the same state.
+    /// F5 asks for a player-facing name before using the session's ordered save
+    /// queue. The actual write remains in <see cref="SaveManuallyAsync"/>.
     /// </summary>
     private void RequestManualSave()
     {
-        if (_session is not { } session)
+        if (_session is null)
         {
             SetNotice("Pas de session : rien à sauvegarder.");
             return;
         }
-
-        _manualSavePending = true;
-        _ = SaveManuallyAsync(session);
-    }
-
-    private async Task SaveManuallyAsync(SessionCoordinator session)
-    {
-        var saved = await session.SaveAsync(SnapshotKind.Manual);
-        _manualSavePending = false;
-        if (saved.IsSuccess)
+        if (_saves is null || _sessionWriter is null)
         {
-            _lastSaveAtUtc = DateTimeOffset.Now;
-            Log("sauvegardes : sauvegarde demandée enregistrée");
-            SetNotice("Partie enregistrée.");
+            SetNotice("Sauvegarde impossible : sauvegardes désactivées.");
             return;
         }
+        if (_manualSavePending)
+        {
+            SetNotice("Sauvegarde : en cours…");
+            return;
+        }
+        if (_saveNamePanel?.Visible == true)
+            return;
 
-        Log($"sauvegardes : sauvegarde demandée refusée ({saved.Error?.Code} - "
-            + $"{saved.Error?.Message})");
-        SetNotice($"Sauvegarde impossible : {ContentVocabulary.Explain(saved.Error).Sentence}");
+        EnsureSaveNamePanel().Open();
+    }
+
+    private async Task SaveManuallyAsync(SessionCoordinator session, string? saveName = null)
+    {
+        try
+        {
+            var saved = saveName is null
+                ? await session.SaveAsync(SnapshotKind.Manual)
+                : await session.SaveNamedAsync(SnapshotKind.Manual, saveName);
+            if (saved.IsSuccess)
+            {
+                _lastSaveAtUtc = DateTimeOffset.Now;
+                Log($"sauvegardes : sauvegarde demandée enregistrée{(saveName is null ? string.Empty : $" sous « {saveName} »")}");
+                SetNotice(saveName is null
+                    ? "Partie enregistrée."
+                    : $"Partie enregistrée sous « {saveName} ».");
+                return;
+            }
+
+            Log($"sauvegardes : sauvegarde demandée refusée ({saved.Error?.Code} - "
+                + $"{saved.Error?.Message})");
+            SetNotice($"Sauvegarde impossible : {ContentVocabulary.Explain(saved.Error).Sentence}");
+        }
+        catch (Exception exception)
+        {
+            Log($"sauvegardes : exception pendant la sauvegarde : {exception.Message}");
+            SetNotice("Sauvegarde impossible : voir le journal.");
+        }
+        finally
+        {
+            _manualSavePending = false;
+        }
     }
 
     /// <summary>

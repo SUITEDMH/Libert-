@@ -8,7 +8,7 @@
 
 > Document porté à v1.0 le 2026-12-23 : le stockage SQLite, la chaîne de sauvegarde de session et la restauration par systèmes sont écrits, testés et fusionnés (SES-009, SES-012, SES-018). Ce qui reste ouvert est indiqué comme tel ; le format final de tous les domaines du jeu n'est pas prétendu ici.
 > Document porté à v1.3 le 2026-12-23 : les champs de métadonnées d'ARCH-001 §12 (version du jeu, contexte d'univers, statut d'intégrité) sont écrits, lus, migrés (schéma v3) et testés ; la capture hors lock de session est sortie (SES-022, §8.3).
-> Revue d'implémentation le 2026-12-30 : l'identité du joueur est persistée par le composant `character.player`, avec fallback legacy strict. Le socle des slots et du checkpoint est implémenté avec le schéma SQLite v4, ainsi que les workflows Godot F6 et de sélection de reprise par slot, testés headless. Le statut du document reste **Proposé** ; l'historique utilisateur et la validation humaine Windows restent ouverts.
+> Revue d'implémentation le 2026-12-30 : l'identité du joueur est persistée par le composant `character.player`, avec fallback legacy strict. Le socle des slots, du checkpoint et des sauvegardes nommées est implémenté avec le schéma SQLite v5, ainsi que les workflows Godot F5/F6/F7 et de sélection de reprise par slot, testés headless. Le statut du document reste **Proposé** ; la validation humaine Windows du parcours joueur reste ouverte.
 
 ## 1. Objectifs
 
@@ -18,7 +18,7 @@
 - Identifier explicitement les versions du schéma SQLite et du format de sauvegarde ; refuser les versions inconnues plutôt que de les interpréter silencieusement.
 - Garder Core et Simulation indépendants de SQLite ; permettre tous les tests sans démarrer Godot.
 
-Hors périmètre de ce socle : sauvegarde incrémentale, journal d'événements complet, compression, chiffrement, synchronisation cloud et migration automatique des payloads de contenu (ADR-0019). Les slots sont une métadonnée SQLite versionnée et le checkpoint est un type de snapshot distinct ; l'historique nommé reste un chantier séparé. Les workflows Godot F6 et de slots sont implémentés, mais le présent document `Proposé` ne vaut pas validation humaine de ces workflows par le porteur.
+Hors périmètre de ce socle : sauvegarde incrémentale, journal d'événements complet, compression, chiffrement, synchronisation cloud et migration automatique des payloads de contenu (ADR-0019). Les slots sont une métadonnée SQLite versionnée, le checkpoint est un type de snapshot distinct et le nom est une métadonnée facultative hors payload. Les workflows Godot F5/F6/F7 et de slots sont implémentés et testés headless, mais le présent document `Proposé` ne vaut pas validation humaine de ces workflows par le porteur.
 
 ## 2. Découpage des projets
 
@@ -51,6 +51,7 @@ Un `SessionSnapshot` contient au minimum :
 | Kind | `Manual`, `Automatic`, `Decisive` ou `Checkpoint` |
 | FormatVersion | entier strictement positif |
 | SlotId | identifiant de slot non vide ; `default` pour les lignes legacy migrées en v4 |
+| Name | `SaveName` facultatif, non vide si présent, 64 caractères maximum, sans caractère de contrôle ; libellé hors payload et non identité unique |
 | SimulationInstant | ticks monotones, valeur non négative |
 | SavedAtUtc | date de sauvegarde normalisée en UTC |
 | PayloadJson | objet JSON, opaque pour la couche de stockage |
@@ -62,7 +63,7 @@ Le payload porte aussi, pour chaque système capturé, son cycle de vie (`active
 
 Le payload est produit par la chaîne de capture (§5) ; il ne contient ni type SQLite ni référence Godot. Le format initial vaut 1 ; une version inconnue est refusée, aucune conversion implicite. Un contenu qui n'est pas un objet JSON valide est refusé à l'écriture et à la lecture.
 
-Les métadonnées sont arrêtées à l'écriture par le writer de capture (§5) : `GameVersion` provient de sa configuration, `IntegrityStatus` vaut `complete` pour toute écriture neuve, `UniverseContext` est transmis tel quel et `SlotId` provient du writer ou vaut `default` pour les appels legacy. Une ligne créée par une migration porte `legacy` lorsque ses colonnes de métadonnées d'intégrité sont nées après coup ; la migration du slot v4 ne change ni son payload ni son statut d'intégrité.
+Les métadonnées sont arrêtées à l'écriture par le writer de capture (§5) : `GameVersion` provient de sa configuration, `IntegrityStatus` vaut `complete` pour toute écriture neuve, `UniverseContext` est transmis tel quel, `SlotId` provient du writer ou vaut `default` pour les appels legacy et `Name` est transmis uniquement par un appel nommé explicite. Une ligne créée par une migration porte `legacy` lorsque ses colonnes de métadonnées d'intégrité sont nées après coup ; les migrations des slots v4 et des noms v5 ne changent ni le payload ni le statut d'intégrité. `RenameAsync` modifie uniquement `SaveName` pour le couple exact `(SnapshotId, SlotId)`.
 
 Types de sauvegarde (choisis par la session, définis dans Core) :
 
@@ -75,7 +76,7 @@ Seules les sauvegardes automatiques sont limitées : le store garde les plus ré
 
 ## 4. Schéma SQLite
 
-La base utilise `PRAGMA user_version` comme version de schéma. La version courante (4) ajoute `SlotId` à la version 3, qui avait elle-même ajouté les colonnes de métadonnées (§3) :
+La base utilise `PRAGMA user_version` comme version de schéma. La version courante (5) ajoute `SaveName` à la version 4, qui avait elle-même ajouté `SlotId` à la version 3 et les colonnes de métadonnées (§3) :
 
 ```sql
 CREATE TABLE SessionSnapshots (
@@ -90,7 +91,8 @@ CREATE TABLE SessionSnapshots (
     GameVersion TEXT NOT NULL DEFAULT 'unknown',
     UniverseContext TEXT,
     IntegrityStatus TEXT NOT NULL DEFAULT 'legacy',
-    SlotId TEXT NOT NULL DEFAULT 'default'
+    SlotId TEXT NOT NULL DEFAULT 'default',
+    SaveName TEXT
 );
 ```
 
@@ -98,7 +100,7 @@ CREATE TABLE SessionSnapshots (
 
 La version 1 avait `SessionId` pour clé primaire : une session n'avait qu'une sauvegarde, donc une sauvegarde automatique écrasait une sauvegarde décisive. La migration version 1 → 2 préserve les sauvegardes existantes (type `Manual`, jamais supprimé). La migration version 2 → 3 (et 1 → 3, qui l'inclut) ajoute les colonnes de métadonnées avec leurs valeurs par défaut : les lignes d'avant l'ajout deviennent `legacy` avec `GameVersion = 'unknown'`, sans réécriture de payload.
 
-La migration version 3 → 4 exécute `ALTER TABLE SessionSnapshots ADD COLUMN SlotId TEXT NOT NULL DEFAULT 'default'`. Toutes les lignes existantes sont donc rattachées explicitement au slot `default`, sans réécriture de payload, de session, de type ou de métadonnées d'intégrité. Une base v4 plus récente que le binaire reste refusée sans modification.
+La migration version 3 → 4 exécute `ALTER TABLE SessionSnapshots ADD COLUMN SlotId TEXT NOT NULL DEFAULT 'default'`. Toutes les lignes existantes sont donc rattachées explicitement au slot `default`, sans réécriture de payload, de session, de type ou de métadonnées d'intégrité. La migration version 4 → 5 exécute `ALTER TABLE SessionSnapshots ADD COLUMN SaveName TEXT` : les lignes existantes restent sans nom, sans changement de slot, de payload ou d'identité de reprise. Une base dont la version est supérieure à celle connue du binaire reste refusée sans modification.
 
 Conventions : GUID en texte canonique ; temps simulé en entier 64 bits ; dates UTC en ISO 8601 round-trip ; JSON en texte UTF-8 ; clés étrangères activées.
 
@@ -110,7 +112,7 @@ Les migrations sont ordonnées, transactionnelles, et relisent la version dans l
 
 1. Capture en deux temps (SES-022) : sous le lock de session, `EntityStoreSystem.CaptureRawState` copie ids, définitions et valeurs de composants (copie rapide de valeurs immutables, sans codec ni JSON) ; hors du lock, dans la chaîne de fond de `SessionSaveQueue`, `EncodeState` sérialise cette copie en JSON par les `EntityStoreCodec` enregistrés par module. Un état par système, dans l'ordre d'enregistrement (ordre stable) ; les systèmes dont l'encodage est peu coûteux encodent directement sous le lock.
 2. `SessionCoordinator` capture **tous** les systèmes enregistrés (registre obligatoire : un système non référencé ou un état manquant est un refus) et construit le payload JSON.
-3. La session demande l'écriture au writer (`ISessionCaptureWriter`), qui transmet le snapshot au store. Le writer porte le `SaveSlotId` ; le coordinateur n'a pas besoin de connaître SQLite ou le slot, ce qui garde Simulation indépendant de Persistence.
+3. La session demande l'écriture au writer (`ISessionCaptureWriter`), qui transmet le snapshot au store. Le writer porte le `SaveSlotId` ; le coordinateur n'a pas besoin de connaître SQLite ou le slot, ce qui garde Simulation indépendant de Persistence. Un writer `INamedSessionCaptureWriter` peut aussi recevoir `SaveNamedAsync` et le `SaveName` ; sans cette interface, l'écriture nommée est refusée au lieu de perdre silencieusement le nom.
 
 ### 5.2 Cycle de vie de la demande de sauvegarde
 
@@ -141,9 +143,10 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 ### 5.4 Contrat du store (`SqliteSessionSnapshotStore`)
 
 - `InitializeAsync` : ouvre la base, vérifie son intégrité SQLite et applique les migrations ; une base corrompue est refusée avec `persistence.database_initialize_failed`.
-- `SaveAsync` : valide version et contenu (objet JSON), insère dans une transaction ; identifiant déjà utilisé → refus.
+- `SaveAsync` : valide version et contenu (objet JSON), insère dans une transaction ; identifiant déjà utilisé → refus. Le nom facultatif est écrit dans `SaveName` sans modifier le payload.
+- `RenameAsync(snapshotId, slotId, name)` : valide le nom et modifie uniquement la ligne exacte `(SnapshotId, SlotId)` ; une ligne absente ou un autre slot est refusé sans fallback, et les doublons de noms sont autorisés.
 - `BackupAsync(destinationPath)` : copie en ligne SQLite vers un nouveau fichier, sans écraser une destination existante. Le fichier temporaire est écrit dans le dossier de destination puis déplacé atomique ; un échec ou une annulation ne laisse pas de destination partielle.
-- `RecoverAsync(backupPath)` : restauration explicite après un échec d’initialisation, ou pour une base absente. Le backup est copié et validé sur un fichier temporaire (schéma de snapshots reconnu, intégrité et migrations sur la copie), puis chaque snapshot est relu avec les lectures applicatives existantes (`ListAsync`/`LoadAsync`) pour vérifier le JSON et les classes SQLite, notamment `SlotId`. Une copie standalone n’est installée qu’après cette validation. La base courante et ses fichiers `-wal`, `-shm` et `-journal` sont préservés dans une quarantaine `.session.db.corrupt-*` ; une base saine ou active est refusée. Un backup invalide ne modifie pas la base d’origine et la source reste intacte. La récupération automatique reste hors périmètre.
+- `RecoverAsync(backupPath)` : restauration explicite après un échec d’initialisation, ou pour une base absente. Le backup est copié et validé sur un fichier temporaire (schéma de snapshots reconnu, y compris v5 et `SaveName`, intégrité et migrations sur la copie), puis chaque snapshot est relu avec les lectures applicatives existantes (`ListAsync`/`LoadAsync`) pour vérifier le JSON et les classes SQLite, notamment `SlotId` et `SaveName`. Une copie standalone n’est installée qu’après cette validation. La base courante et ses fichiers `-wal`, `-shm` et `-journal` sont préservés dans une quarantaine `.session.db.corrupt-*` ; une base saine ou active est refusée. Un backup invalide ne modifie pas la base d’origine et la source reste intacte. La récupération automatique reste hors périmètre.
 - `LoadAsync` : succès avec valeur nulle si absent ; erreur explicite si format inconnu ou contenu invalide. La surcharge `LoadAsync(snapshotId, slotId)` filtre `SnapshotId` et `SlotId` dans la même requête SQL.
 - `LoadLatestAsync(sessionId)` et `ListAsync(sessionId)` conservent leurs signatures legacy et lisent le slot `default`. Les surcharges avec `SaveSlotId` filtrent explicitement la session et le slot ; `ListAsync(slotId)` décrit toutes les sessions d'un slot.
 - `SessionResume.DecideAsync(store, slotId, ...)` filtre la liste par slot puis relit le `SnapshotId` exact avec le filtre `SnapshotId + SlotId` dans la même requête. Si la ligne change de slot entre ces deux lectures, le rechargement ne trouve rien et la reprise est refusée : elle ne peut pas basculer dans un autre slot. Les métadonnées de session, type, version, instant, horodatage et slot sont également comparées avant de proposer la capture. Les appels legacy de reprise restent sur `default` ; un slot vide donne `Fresh`, jamais une sauvegarde d'un autre slot.
@@ -162,18 +165,19 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 
 ## 7. Tests (exigés, existants)
 
-La suite complète après les derniers incréments compte **1 412 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
+La suite complète après les derniers incréments compte **1 477 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
 
-- migrations idempotentes, répétées, migration des bases versions 1, 2 et 3, migration v3 → v4 vers `default` sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
+- migrations idempotentes, répétées, migration des bases versions 1 à 4, migration v3 → v4 vers `default` et v4 → v5 avec `SaveName` nul sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
 - métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
 - sauvegarde puis relecture exacte ; identifiant déjà utilisé refusé ; payload non objet JSON refusé (écriture) ; payload corrompu détecté (lecture) ; version de snapshot inconnue refusée ;
 - huit lignes altérées avec un mauvais type de stockage SQLite (`INTEGER`/`TEXT`/BLOB) : lecture refusée dans une `Result`, sans exception du provider ni conversion silencieuse ;
 - rétention : limite des automatiques par session et slot, manuelles/décisives/checkpoints jamais supprimées, remplacement des plus anciennes sans effacer un autre slot ;
 - slots : round-trip du `SlotId`, lectures/latest/list par slot, APIs legacy sur `default`, reprise isolée et slot vide sans fallback ; lecture par `(SnapshotId, SlotId)` qui refuse un identifiant connu dans un autre slot ;
+- noms : validation des bornes et caractères de contrôle, round-trip facultatif sans modifier le payload, doublons autorisés, refus des valeurs SQLite invalides, renommage exact `(SnapshotId, SlotId)` et conservation de la décision de reprise ;
 - listes : un `SessionId` vide est refusé avec `persistence.invalid_session_id` dans toutes les surcharges, tandis que `null` continue de lister toutes les sessions (`List_RejectsAnEmptySessionId`) ;
 - sauvegardes physiques : `BackupAsync` produit une base réouvrable et indépendante, refuse une destination existante ou la source, et retourne un refus pour un parent invalide (`BackupAsync_*` dans `SqliteSessionSnapshotStoreTests`) ;
 - intégrité : une page de données altérée avec schéma lisible est refusée à l'initialisation (`CrashResumeAdversarialTests.Initialize_RefusesCorruptedDataPagesInsteadOfAcceptingThem`) ;
-- récupération explicite : `RecoveryAdversarialTests` prouve la restauration depuis un backup sain, la préservation de la base corrompue et de ses sidecars dans la quarantaine, le refus d’un backup invalide ou sans rapport sans modification de l’original, le refus d’un payload JSON invalide et d’un `SlotId` de classe SQLite non texte, et le refus de remplacer une base saine (6/6) ;
+- récupération explicite : `RecoveryAdversarialTests` prouve la restauration depuis un backup sain v5, la préservation de la base corrompue et de ses sidecars dans la quarantaine, le refus d’un backup invalide ou sans rapport sans modification de l’original, le refus d’un payload JSON invalide et d’un `SlotId` de classe SQLite non texte, et le refus de remplacer une base saine (6/6) ;
 - accès avant initialisation ; opération après fermeture (`persistence.store_closed`) ; annulation sans écriture ;
 - sauvegardes simultanées ; fermeture pendant des sauvegardes ; base verrouillée par un autre programme ;
 - fixtures WAL + clés étrangères ; écriture qui échoue sans corrompre l'existant ;
@@ -188,7 +192,7 @@ Aucun test de la liste n'est plus en attente.
 1. **Champs d'ARCH-001 §12** : version du jeu, contexte d'univers et d'époque, statut d'intégrité sont écrits, lus et migrés (schéma v3, §3-§4). La configuration de production est centralisée dans `SqliteSessionCaptureWriter.ProductionGameVersion` (`0.1.0`, commit `003fbfa`) ; les writers Godot default et checkpoint utilisent cette constante et fournissent `EraId` comme contexte. Le câblage de production est livré (§8 bis et `docs/coordination-fin-moteur.md` §4.2).
 2. **Versions de contenus** : implémentées dans `ContentCatalog.DefinitionVersions`, les captures et le writer. Les versions modifiées ou inconnues sont refusées ; un sous-ensemble legacy additif est mis à niveau à la reprise selon les règles testées de `SessionResume`. La convention de référence reste `docs/README.md`.
 3. **Identité du joueur** : les nouvelles captures portent `character.player` sur l'entité. La reprise utilise cet identifiant stable. Une capture legacy sans marqueur n'est acceptée que si le nom legacy est unique ; la migration est persistée au prochain enregistrement. Un nom absent ou ambigu est refusé, jamais deviné.
-4. **Slots, historique et checkpoint dans Godot** : le socle v4, les APIs par slot, le type `Checkpoint`, le workflow F6 et la sélection de reprise par slot sont implémentés et testés headless. L'historique nommé et la validation humaine du parcours joueur restent ouverts ; `Decisive` ne vaut pas validation d'un workflow joueur complet.
+4. **Slots, historique et checkpoint dans Godot** : le socle v5, les APIs par slot et nommées, le type `Checkpoint`, les workflows F5/F6/F7 et la sélection de reprise par slot sont implémentés et testés headless. La validation humaine du parcours joueur reste ouverte ; `Decisive` ne vaut pas validation d'un workflow joueur complet.
 5. **Comparaison des métadonnées de reprise** : la liste et la relecture comparent les champs de `SnapshotInfo` (identité, session, type, format, instant, horodatage et slot), mais `GameVersion`, `UniverseContext` et `IntegrityStatus` n'en font pas partie. L'audit du 2026-12-30 ne conclut pas à un défaut : aucun chemin de mise à jour publique de ces champs n'a été identifié. Il reste à arbitrer si cette limite est documentée ou si le contrat doit être étendu avec des tests adversariaux.
 
 **Point résolu — capture en deux temps (SES-022)** : la copie brute sous lock mesure 10,8 ms à 10 000 entités (0,05 ms à 100), l'encodage se fait hors lock dans la chaîne d'écriture (ARCH-007 §3.3 et §5) ; le budget de tick reste 4 ms. Ce point n'est plus un chantier ouvert.
@@ -214,15 +218,17 @@ Analyse d'impact avant le code, parce que ce qui touche au démarrage touche à 
 d'échec d'ouverture, le comportement hôte reste donc celui décrit ci-dessus, sans
 récupération automatique au démarrage.
 
-**Évolution v4 :** l'analyse initiale du câblage hôte a ensuite été prolongée par les
-slots et le checkpoint. `SessionSaveOptions`, `ISessionCaptureWriter` et le cycle de
-`SessionCoordinator` conservent leurs contrats ; `SqliteSessionSnapshotStore`,
+**Évolution v5 :** l'analyse initiale du câblage hôte a ensuite été prolongée par les
+slots, le checkpoint et les noms. `SessionSaveOptions`, `ISessionCaptureWriter` et le cycle de
+`SessionCoordinator` conservent leurs contrats legacy ; `INamedSessionCaptureWriter` et
+`SaveNamedAsync` ajoutent le chemin nommé sans le supprimer. `SqliteSessionSnapshotStore`,
 `SqliteSessionCaptureWriter`, `SqliteSessionLoader` et `SessionResume` ont des
 surcharges par slot, tandis que leurs appels legacy restent sur `default`. Le code
 hôte utilise `SaveSlotId.Default` pour les écritures legacy et la reprise non interactive,
-et le slot `checkpoint` pour F6. Le panneau de reprise appelle `SessionResume.DecideAsync`
-avec le slot choisi, sans fallback. L'argument `--no-saves` reste réservé aux hooks sans
-fenêtre ; la validation humaine Windows de ce parcours reste ouverte.
+le slot `checkpoint` pour F6 et un nom explicite pour F5. F7 renomme exactement une ligne
+historique sans changer le payload. Le panneau de reprise appelle `SessionResume.DecideAsync`
+avec le slot choisi, sans fallback. Les hooks nommé, checkpoint et slots utilisent des bases
+isolées même avec `--no-saves` ; la validation humaine Windows de ce parcours reste ouverte.
 
 **Décisions prises à ce niveau, et pourquoi** :
 
@@ -257,7 +263,7 @@ création du monde sont sautées, et la vue est reconstruite à partir du store 
 2. ✅ Migrations transactionnelles et idempotentes ; base plus récente refusée.
 3. ✅ Une sauvegarde est écrite entièrement ou pas du tout, et n'en remplace aucune autre.
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
-5. ✅ Gate Release + Debug verte (**1 412 tests** au 2026-12-30) — à relancer sur Windows au moment de la validation.
+5. ✅ Gate Release + Debug verte (**1 477 tests** au 2026-12-30) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
 7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).

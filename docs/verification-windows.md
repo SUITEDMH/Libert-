@@ -4,22 +4,22 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30 : 1 460 tests verts en Debug et en
-Release (lot slots Godot, total inchangé),
-builds Godot Debug/Release à 0/0 et campagne de hooks verte (12/12). Ces résultats ne
+Référence .NET locale courante au 2026-12-30 : 1 477 tests verts en Debug et en
+Release (lot sauvegardes nommées Godot),
+builds Godot Debug/Release à 0/0 et campagne de hooks verte (13/13). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 460 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 460 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 477 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 477 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
 - [ ] au premier lancement, le panneau **Reprendre une partie** s'ouvre ; choisir **Nouvelle partie**
-- [ ] F5 dans Godot, le statut affiche `Origine : partie neuve`
+- [ ] F5 dans Godot, saisir un nom puis valider : la sauvegarde est écrite dans `default` et le statut affiche `Origine : partie neuve`
 - [ ] jouer quelques secondes, bouger le personnage, puis **fermer la fenêtre**
 - [ ] le journal dit `sauvegardes : fermeture enregistrée`
 - [ ] le fichier existe : `%APPDATA%\Godot\app_userdata\<projet>\saves\session.db`
@@ -46,6 +46,13 @@ cochent pas les étapes Windows ci-dessous.
 - [ ] avec une sauvegarde `default` et un checkpoint F6, relancer puis choisir `checkpoint` dans le panneau
 - [ ] vérifier que l'avis et le journal identifient le slot `checkpoint`, sans modifier la sauvegarde `default`
 - [ ] saisir un identifiant invalide ou un slot vide et vérifier le refus affiché, sans reprise d'un autre slot
+
+## 3 ter. Sauvegardes nommées et historique
+
+- [ ] avec F5, annuler ou saisir un nom vide : aucune nouvelle sauvegarde n'est écrite
+- [ ] avec F7, choisir une ligne et **Renommer** : le nom change, le payload et la décision de reprise restent identiques
+- [ ] vérifier qu'un nom dupliqué est accepté et qu'un nom de plus de 64 caractères ou contenant un contrôle est refusé
+- [ ] vérifier que les sauvegardes sans nom s'affichent « Sans nom » et que les slots `default` et `checkpoint` restent distincts
 
 ## 4. Les cas de refus, sans casser le jeu
 
@@ -79,6 +86,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--resume-test` | reprise complète identique, puis restauration partielle d’une région dans un store hôte isolé avec préservation d’une entité sans rapport | code 0 ou 1 |
 | `--checkpoint-test` | sauvegarde `default` intacte, checkpoints distincts dans leur slot, lectures croisées refusées, version de production et restauration | code 0 ou 1 |
 | `--slots-test` | choix exact, déduplication, identifiants invalides et refus sans fallback sur une base isolée | code 0 ou 1 |
+| `--named-saves-test` | F5 nommé, historique, renommage exact, payload stable et refus des noms ou slots invalides sur une base isolée | code 0 ou 1 |
 | `--soak-test` | 1 000 ticks, état complet identique à chaque tick et quatre sauvegardes/restaurations répétées | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
@@ -88,9 +96,9 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
 - [ ] elle lance la collision, la transition, l'activité, l'apparence, l'économie, les événements,
-      l'éditeur, le monde, la reprise, le checkpoint, les slots et la longue course, un par un, en mode sans fenêtre
+      l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées et la longue course, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 12 hook(s), tous verts`
+      `campagne : 13 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
@@ -101,7 +109,7 @@ Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
 
 Les workflows GitHub sont suspendus sur demande de l'utilisateur. Ne pas les relancer,
 les brancher sur des Pull Requests ou les présenter comme validés sans nouvelle
-autorisation explicite. La campagne locale de **12 hooks** reste la référence de cette
+autorisation explicite. La campagne locale de **13 hooks** reste la référence de cette
 revue ; aucun run distant n'est revendiqué.
 
 ## 5. La preuve automatique de la reprise
