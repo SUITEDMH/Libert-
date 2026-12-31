@@ -45,6 +45,10 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
                 optionsEnded = true;
                 continue;
             }
+            if (!optionsEnded && IsPackCommand(args[0])
+                && argument.StartsWith("--", StringComparison.Ordinal)
+                && !IsKnownFlag(args[0], argument))
+                return false;
             if (!optionsEnded && IsValueFlag(args[0], argument))
             {
                 // A value option cannot silently degrade to an absent option:
@@ -67,6 +71,9 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
         }
 
         if (positionals.Count < 2)
+            return false;
+        if (IsPackCommand(args[0])
+            && positionals.Count != (args[0] == "report" ? 2 : 3))
             return false;
 
         commandLine = new CommandLine(args[0], positionals[1], args)
@@ -128,6 +135,9 @@ internal sealed record CommandLine(string Command, string Path, string[] Argumen
     /// <summary>The value declared for an option, or null when it is absent.</summary>
     public string? Option(string name)
         => Options.TryGetValue(name, out var value) ? value : null;
+
+    private static bool IsPackCommand(string command)
+        => command is "import" or "export" or "report";
 
     private static bool IsBooleanFlag(string command, string argument)
         => argument == "--repair"

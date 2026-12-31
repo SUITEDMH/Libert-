@@ -121,6 +121,47 @@ public sealed class ContentEditorCommandLineTests
         Assert.False(commandLine.Repair);
     }
 
+    [Theory]
+    [InlineData("import")]
+    [InlineData("export")]
+    [InlineData("report")]
+    public void PackCommands_UnknownOption_IsRefused(string command)
+    {
+        var args = command switch
+        {
+            "import" => new[] { "import", "target.json", "source.json", "--unknown" },
+            "export" => new[] { "export", "source.json", "destination.json", "--unknown" },
+            _ => new[] { "report", "target.json", "--unknown" }
+        };
+
+        var parsed = CommandLine.TryParse(args, out var commandLine);
+
+        Assert.False(parsed);
+        Assert.Null(commandLine);
+    }
+
+    [Fact]
+    public void PackCommands_ExtraPositional_IsRefused()
+    {
+        Assert.False(CommandLine.TryParse(
+            ["import", "target.json", "source.json", "extra.json"], out _));
+        Assert.False(CommandLine.TryParse(
+            ["export", "source.json", "destination.json", "extra.json"], out _));
+        Assert.False(CommandLine.TryParse(
+            ["report", "target.json", "extra.json"], out _));
+    }
+
+    [Fact]
+    public void PackCommands_DelimiterAllowsOptionLikePath()
+    {
+        var parsed = CommandLine.TryParse(
+            ["import", "target.json", "--", "--replace"], out var commandLine);
+
+        Assert.True(parsed);
+        Assert.Equal("--replace", commandLine.Positional(2));
+        Assert.False(commandLine.Flag("--replace"));
+    }
+
     [Fact]
     public void SetParameter_RepairLikeValueAfterDelimiter_DoesNotEnableRepair()
     {
