@@ -236,6 +236,30 @@ Les temps peuvent varier entre passes, notamment à `N=10 000` ; les passes
 précédentes ont montré une variabilité plus large. Ces instantanés ne sont ni des
 assertions de tests ni des seuils de chargement ou de mémoire.
 
+### Passe de calibration du 2026-12-30 — trois passes Linux Release
+
+Après l'arbitrage de conservation du contrat de reprise, trois exécutions de
+`dotnet run --project benchmarks/Libert.Benchmarks -c Release --no-restore` ont été
+conservées. Les tableaux donnent les fourchettes de ces passes ; les scénarios
+conservent leurs itérations et warmups définis dans le code.
+
+| Mesure | N=100 | N=1 000 | N=10 000 |
+|---|---:|---:|---:|
+| Transition atomique (ms) | 0,988–1,240 | 11,083–11,877 | 58,876–69,810 |
+| Projection initiale (ms) | 0,451–0,523 | 2,640–3,537 | 43,065–81,783 |
+| Allocations initiales (Kio/op) | 273,89–273,98 | 2 934,15–2 934,24 | 25 847,30–25 847,41 |
+| Allocations de transition (Kio/op) | 476,03–476,12 | 4 548,24–4 548,59 | 41 653,72–41 657,43 |
+
+Les passes Godot séparées donnent, avec/sans LOD, **6,893/6,896 ms en 2D** et
+**6,907/6,918 ms en 3D** en headless. La passe Xvfb/Mesa llvmpipe donne
+**19,539/15,920 ms en 2D** et **9,203/9,619 ms en 3D**. Ces petits scénarios ne
+démontrent aucun gain GPU et ne valident aucun seuil de rendu.
+
+La variabilité à `N=10 000` est un signal de calibration, pas un défaut fonctionnel
+nouveau. Aucune valeur `MaxEntities`, `MaxDuration` ou de politique de gel
+n'est activée par cette passe ; les seuils restent à calibrer sur la machine cible
+et `--dynamic-world` reste opt-in.
+
 ### Ordonnanceur — un tick complet
 
 | Systèmes | Coût par `Execute` |
