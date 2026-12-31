@@ -1,6 +1,6 @@
 # ARCH-004 — Persistance et sauvegardes
 
-**Version :** 1.4
+**Version :** 1.5
 **Statut :** Proposé
 **Dépendances :** ARCH-001, ARCH-002, ARCH-003, ARCH-005, ARCH-006
 **Document parent :** ARCH-001 — Architecture générale
@@ -9,6 +9,7 @@
 > Document porté à v1.0 le 2026-12-23 : le stockage SQLite, la chaîne de sauvegarde de session et la restauration par systèmes sont écrits, testés et fusionnés (SES-009, SES-012, SES-018). Ce qui reste ouvert est indiqué comme tel ; le format final de tous les domaines du jeu n'est pas prétendu ici.
 > Document porté à v1.3 le 2026-12-23 : les champs de métadonnées d'ARCH-001 §12 (version du jeu, contexte d'univers, statut d'intégrité) sont écrits, lus, migrés (schéma v3) et testés ; la capture hors lock de session est sortie (SES-022, §8.3).
 > Revue d'implémentation le 2026-12-30 : l'identité du joueur est persistée par le composant `character.player`, avec fallback legacy strict. Le socle des slots, du checkpoint et des sauvegardes nommées est implémenté avec le schéma SQLite v5, ainsi que les workflows Godot F5/F6/F7 et de sélection de reprise par slot, testés headless. Le statut du document reste **Proposé** ; la validation humaine Windows du parcours joueur reste ouverte.
+> Revue v1.5 le 2026-12-30 : les colonnes requises du schéma sont validées à l'initialisation avant migration/WAL et après migration, avec la même règle dans `RecoverAsync`. Une base version courante incomplète est refusée sans modification ; la récupération automatique reste hors périmètre.
 
 ## 1. Objectifs
 
@@ -142,7 +143,7 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 
 ### 5.4 Contrat du store (`SqliteSessionSnapshotStore`)
 
-- `InitializeAsync` : ouvre la base, vérifie son intégrité SQLite et applique les migrations ; une base corrompue est refusée avec `persistence.database_initialize_failed`.
+- `InitializeAsync` : ouvre la base, vérifie son intégrité SQLite et les colonnes requises du schéma avant migration/WAL, puis valide le schéma après migration ; une base corrompue ou incomplète est refusée avec `persistence.database_initialize_failed`.
 - `SaveAsync` : valide version et contenu (objet JSON), insère dans une transaction ; identifiant déjà utilisé → refus. Le nom facultatif est écrit dans `SaveName` sans modifier le payload.
 - `RenameAsync(snapshotId, slotId, name)` : valide le nom et modifie uniquement la ligne exacte `(SnapshotId, SlotId)` ; une ligne absente ou un autre slot est refusé sans fallback, et les doublons de noms sont autorisés.
 - `BackupAsync(destinationPath)` : copie en ligne SQLite vers un nouveau fichier, sans écraser une destination existante. Le fichier temporaire est écrit dans le dossier de destination puis déplacé atomique ; un échec ou une annulation ne laisse pas de destination partielle.
@@ -160,12 +161,12 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 - Une sauvegarde = une seule transaction ; paramètres toujours liés, jamais de concaténation.
 - Mode WAL, attente maximale de 5 secondes si un autre programme verrouille.
 - Échec d'un writer testé : la transaction existante est **préservée** (le témoin écrit avant échec survit, celui d'après est annulé).
-- Le contrôle `PRAGMA integrity_check` est exécuté à l'initialisation, avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La restauration explicite depuis un backup sain utilise `RecoverAsync` et préserve la base corrompue dans une quarantaine (§5.4). La récupération automatique et la reconstruction sans backup restent hors périmètre.
+- Le contrôle `PRAGMA integrity_check` est exécuté à l'initialisation, avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. Les colonnes requises du schéma sont validées au même moment et après migration, avec la même règle dans `RecoverAsync` ; une base version courante incomplète est refusée sans modifier ses octets. La restauration explicite depuis un backup sain utilise `RecoverAsync` et préserve la base corrompue dans une quarantaine (§5.4). La récupération automatique et la reconstruction sans backup restent hors périmètre.
 - Les sauvegardes physiques utilisent `BackupAsync` : copie en ligne SQLite vers un nouveau fichier, sans écraser une destination existante. Copier directement `session.db` pendant une écriture, ou après un arrêt brutal sans `-wal`, reste déconseillé.
 
 ## 7. Tests (exigés, existants)
 
-La suite complète après les derniers incréments comptait **1 486 tests verts en Debug et en Release** (mesure historique) ; la référence courante après l’audit des fondations et les correctifs d’échange est de **1 494 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
+La suite complète après les derniers incréments comptait **1 486 tests verts en Debug et en Release** (mesure historique) ; la référence courante après la validation des schémas SQLite est de **1 517 tests verts en Debug et en Release**. Les couvertures de cette couche sont notamment :
 
 - migrations idempotentes, répétées, migration des bases versions 1 à 4, migration v3 → v4 vers `default` et v4 → v5 avec `SaveName` nul sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
 - métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
@@ -177,6 +178,7 @@ La suite complète après les derniers incréments comptait **1 486 tests verts 
 - listes : un `SessionId` vide est refusé avec `persistence.invalid_session_id` dans toutes les surcharges, tandis que `null` continue de lister toutes les sessions (`List_RejectsAnEmptySessionId`) ;
 - sauvegardes physiques : `BackupAsync` produit une base réouvrable et indépendante, refuse une destination existante ou la source, et retourne un refus pour un parent invalide (`BackupAsync_*` dans `SqliteSessionSnapshotStoreTests`) ;
 - intégrité : une page de données altérée avec schéma lisible est refusée à l'initialisation (`CrashResumeAdversarialTests.Initialize_RefusesCorruptedDataPagesInsteadOfAcceptingThem`) ;
+- schéma incomplet : `DatabaseMigrationTests.CurrentSchemaWithMissingRequiredColumn_IsRefusedBeforeInitialization` refuse une version 5 sans `SaveName` avant WAL, conserve les octets et prouve ensuite `RecoverAsync` depuis un backup sain ;
 - récupération explicite : `RecoveryAdversarialTests` prouve la restauration depuis un backup sain v5, la préservation de la base corrompue et de ses sidecars dans la quarantaine, le refus d’un backup invalide ou sans rapport sans modification de l’original, le refus d’un payload JSON invalide et d’un `SlotId` de classe SQLite non texte, et le refus de remplacer une base saine (6/6) ;
 - accès avant initialisation ; opération après fermeture (`persistence.store_closed`) ; annulation sans écriture ;
 - sauvegardes simultanées ; fermeture pendant des sauvegardes ; base verrouillée par un autre programme ;
@@ -200,7 +202,7 @@ Aucun test de la liste n'est plus en attente.
 
 **Point résolu — capture en deux temps (SES-022)** : la copie brute sous lock mesure 10,8 ms à 10 000 entités (0,05 ms à 100), l'encodage se fait hors lock dans la chaîne d'écriture (ARCH-007 §3.3 et §5) ; le budget de tick reste 4 ms. Ce point n'est plus un chantier ouvert.
 
-**Point livré — récupération explicite après corruption** : `RecoverAsync` restaure un backup sain avec quarantaine et tests adversariaux (`RecoveryAdversarialTests`, 6/6), après validation applicative de tous les snapshots. La récupération automatique reste un chantier ouvert distinct.
+**Point livré — récupération explicite après corruption** : `RecoverAsync` restaure un backup sain avec quarantaine et tests adversariaux (`RecoveryAdversarialTests`, 6/6), après validation applicative de tous les snapshots. L’initialisation refuse aussi une base version courante avec une colonne requise absente, sans la rendre irrécupérable. La récupération automatique reste un chantier ouvert distinct.
 
 ## 8 bis. Câblage de l'hôte (sauvegardes à cadence et à la fermeture)
 
@@ -266,7 +268,7 @@ création du monde sont sautées, et la vue est reconstruite à partir du store 
 2. ✅ Migrations transactionnelles et idempotentes ; base plus récente refusée.
 3. ✅ Une sauvegarde est écrite entièrement ou pas du tout, et n'en remplace aucune autre.
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
-5. ✅ Gate Release + Debug verte sur Linux (**1 486 tests** à ce lot historique ; référence courante **1 494 tests**) — à relancer sur Windows au moment de la validation.
+5. ✅ Gate Release + Debug verte sur Linux (**1 486 tests** à ce lot historique ; référence courante **1 517 tests**) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
 7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).

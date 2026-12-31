@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, audit des fondations transverses, durcissement des échanges et de l’invariant multi-mondes.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+**État de revue : 2026-12-30, audit des fondations transverses, invariant multi-mondes et validation des schémas SQLite.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément.
 
 ## 1. Ce qui tourne, module par module
@@ -24,14 +24,14 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 516 tests réussis en Debug et 1 516 en Release**, 0 échec (mesure courante après le durcissement de l’invariant du coordinateur multi-mondes du 2026-12-30) :
+**1 517 tests réussis en Debug et 1 517 en Release**, 0 échec (mesure courante après la validation des schémas SQLite du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 94 |
 | `Libert.Simulation.Tests` | 295 |
 | `Libert.Characters.Tests` | 194 |
-| `Libert.Persistence.Tests` | 106 |
+| `Libert.Persistence.Tests` | 107 |
 | `Libert.Content.Tests` | 219 |
 | `Libert.World.Tests` | 140 |
 | `Libert.Economy.Tests` | 48 |
@@ -39,7 +39,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.Composition.Tests` | 203 |
 | `Libert.Robustness.Tests` | 155 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 516** |
+| **Total** | **1 517** |
 
 ### Godot et hooks
 
@@ -83,7 +83,9 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Les captures décodées malformées sont refusées par `RestoreSelected` avec `entity.restore_invalid_state` lorsque la liste d’entités, une entité, des composants ou un codec est nul ; aucune exception ne s’échappe et le store reste inchangé. Preuve rouge/verte dans `/tmp/libert-decoded-structure-red.log` et `/tmp/libert-decoded-structure-green.log`.
 - La planification régionale `WorldRegionRestore.CreateGraph` applique la même validation structurelle aux captures décodées : une liste, une entité, des composants ou un codec nul retourne `entity.restore_invalid_state`, sans exception échappée ni mutation. Preuve rouge/verte dans `/tmp/libert-region-decoded-red.log` et `/tmp/libert-region-decoded-green.log`.
 
-- **Invariant du coordinateur multi-mondes durci** : une session enregistrée appartient à un seul `WorldCoordinator`. Les reprises, updates, initialisations, arrêts et `SaveAndStopAsync` directs retournent `session.coordinator_owned` ; un second coordinateur refuse le rattachement avec `world.already_registered`. Les sauvegardes explicites et la pause restent disponibles, car elles ne peuvent pas créer un second monde exécutant. Quatre tests de non-régression couvrent ces contournements et le changement de monde après pause. Preuves : `/tmp/libert-coordinator-ownership-red.log` et `/tmp/libert-coordinator-final-*.log` ; gates courants **1 516/1 516** en Debug et Release, Godot **0/0**, campagne **14/14**, multi-mondes **24/24** en normal et dynamique, reprise dynamique **2/2**.
+- **Invariant du coordinateur multi-mondes durci** : une session enregistrée appartient à un seul `WorldCoordinator`. Les reprises, updates, initialisations, arrêts et `SaveAndStopAsync` directs retournent `session.coordinator_owned` ; un second coordinateur refuse le rattachement avec `world.already_registered`. Les sauvegardes explicites et la pause restent disponibles, car elles ne peuvent pas créer un second monde exécutant. Quatre tests de non-régression couvrent ces contournements et le changement de monde après pause. Preuves : `/tmp/libert-coordinator-ownership-red.log` et `/tmp/libert-coordinator-final-*.log` ; gates de ce lot **1 516/1 516** en Debug et Release, Godot **0/0**, campagne **14/14**, multi-mondes **24/24** en normal et dynamique, reprise dynamique **2/2**.
+
+- **Validation du schéma SQLite à l’initialisation** : une base marquée version courante mais avec une colonne obligatoire absente était acceptée, puis ses lectures/écritures échouaient et `RecoverAsync` restait bloqué. Le schéma requis est maintenant validé avant migration/WAL et après migration ; la même règle est partagée avec la validation des backups. Le test rouge `/tmp/libert-schema-missing-column-red.log` devient vert dans `/tmp/libert-schema-missing-column-green-2.log`, avec octets inchangés sur refus et restauration depuis un backup sain. Gates de ce lot : **1 517/1 517** en Debug et Release, persistance **107/107**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**. La récupération automatique reste hors périmètre.
 
 ### Fondations transverses — preuves du 2026-12-30
 
@@ -96,7 +98,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 ## 3. Ce qui n'est pas prouvé
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
-- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks pour cette passe. Les deux runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais aucun run sur le HEAD courant du durcissement multi-mondes n’est revendiqué ; les workflows ne se déclenchent pas sur cette branche de travail au push.
+- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks pour cette passe. Les deux runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais aucun run sur le HEAD courant de validation des schémas SQLite n’est revendiqué ; les workflows ne se déclenchent pas sur cette branche de travail au push.
 - **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 
@@ -106,7 +108,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 |---|---|
 | Identité du joueur | **Corrigé** : marqueur persistant et identifiant stable ; fallback legacy strict et migration explicitement testée. |
 | Camp | Retrouvé par `DefinitionId`, avec fallback legacy par nom ; une zone absente ou ambiguë reste un refus de démarrage. |
-| Sauvegarde | SQLite v5, slots, checkpoint et noms facultatifs sont implémentés avec migrations, rétention isolée et reprise par slot ; les APIs legacy restent sur `default`. F5, F6, F7 et la sélection de reprise sont livrés avec `ProductionGameVersion` et des hooks isolés. La validation humaine Windows du parcours reste ouverte. |
+| Sauvegarde | SQLite v5, slots, checkpoint et noms facultatifs sont implémentés avec migrations, rétention isolée, validation des colonnes requises à l’initialisation et reprise par slot ; les APIs legacy restent sur `default`. F5, F6, F7 et la sélection de reprise sont livrés avec `ProductionGameVersion` et des hooks isolés. La validation humaine Windows du parcours reste ouverte. |
 | Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Accepté` après validation du porteur. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté sans validation distincte. |
 | Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. Les budgets atomiques optionnels et le LOD de présentation sont implémentés avec mesures ; la calibration des seuils hard sur machine cible reste ouverte. Le gel des zones lointaines est arbitré et conservé, sans rattrapage. |
 | Capture/restauration | La capture complète et la restauration partielle par région sont testées. L’API de projection en lecture seule des `ResourceNode` est livrée dans ARCH-010 ; la calibration des budgets de transition sur machine cible reste un chantier distinct. Le gel des zones lointaines est arbitré et conservé. Le chargement asynchrone des scènes Godot n’est pas décidé. |

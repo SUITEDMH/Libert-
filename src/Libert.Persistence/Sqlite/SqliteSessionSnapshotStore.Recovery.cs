@@ -299,44 +299,7 @@ public sealed partial class SqliteSessionSnapshotStore
         }.ToString());
         connection.Open();
 
-        var version = ReadDatabaseVersion(connection);
-        using var command = CreateCommand(connection, "PRAGMA table_info('SessionSnapshots');");
-        using var reader = command.ExecuteReader();
-        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        while (reader.Read())
-            columns.Add(reader.GetString(1));
-
-        string[] required = version switch
-        {
-            1 => new[] { "SessionId", "FormatVersion", "SimulationTicks", "SavedAtUtc", "PayloadJson" },
-            2 => new[]
-            {
-                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
-                "SimulationTicks", "SavedAtUtc", "PayloadJson"
-            },
-            3 => new[]
-            {
-                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
-                "SimulationTicks", "SavedAtUtc", "PayloadJson", "GameVersion",
-                "UniverseContext", "IntegrityStatus"
-            },
-            4 => new[]
-            {
-                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
-                "SimulationTicks", "SavedAtUtc", "PayloadJson", "GameVersion",
-                "UniverseContext", "IntegrityStatus", "SlotId"
-            },
-            5 => new[]
-            {
-                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
-                "SimulationTicks", "SavedAtUtc", "PayloadJson", "GameVersion",
-                "UniverseContext", "IntegrityStatus", "SlotId", "SaveName"
-            },
-            _ => Array.Empty<string>()
-        };
-        if (required.Length == 0 || required.Any(column => !columns.Contains(column)))
-            throw new FormatException(
-                $"SQLite schema version {version} is not a recognized session snapshot backup.");
+        ValidateSessionSnapshotSchema(connection, ReadDatabaseVersion(connection));
     }
 
     private static Result RecoveryBackupInvalid(Error? error)

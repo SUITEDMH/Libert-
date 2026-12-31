@@ -243,6 +243,32 @@ public sealed class DatabaseMigrationTests
     }
 
     [Fact]
+    public async Task CurrentSchemaWithMissingRequiredColumn_IsRefusedBeforeInitialization()
+    {
+        await using var database = new TestDatabase();
+        await using var backup = new TestDatabase();
+        var saved = TestDatabase.CreateSnapshot();
+        await using (var initialStore = await database.OpenStoreAsync())
+        {
+            Assert.True((await initialStore.SaveAsync(saved)).IsSuccess);
+            Assert.True((await initialStore.BackupAsync(backup.Path)).IsSuccess);
+        }
+        database.Query("ALTER TABLE SessionSnapshots DROP COLUMN SaveName;");
+        var before = await File.ReadAllBytesAsync(database.Path);
+
+        await using var store = new SqliteSessionSnapshotStore(database.Path);
+        var result = await store.InitializeAsync();
+
+        Assert.Equal("persistence.database_initialize_failed", result.Error?.Code);
+        Assert.Equal(before, await File.ReadAllBytesAsync(database.Path));
+        Assert.Equal(5L, database.Query("PRAGMA user_version;"));
+
+        var recovery = await store.RecoverAsync(backup.Path);
+        Assert.True(recovery.IsSuccess, recovery.Error?.Message);
+        Assert.Equal(saved.Id, (await store.LoadAsync(saved.Id)).Value?.Id);
+    }
+
+    [Fact]
     public async Task NewerDatabase_IsRefusedWithoutBeingModified()
     {
         await using var database = new TestDatabase();

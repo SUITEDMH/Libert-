@@ -307,8 +307,13 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
                 $"Database version {version} is newer than supported version {CurrentDatabaseVersion}."));
 
         VerifyIntegrity(connection);
+        if (version > 0)
+            ValidateSessionSnapshotSchema(connection, version);
         if (version < CurrentDatabaseVersion)
+        {
             version = Migrate(connection);
+            ValidateSessionSnapshotSchema(connection, CurrentDatabaseVersion);
+        }
 
         Execute(connection, "PRAGMA journal_mode = WAL;");
         _initialized = true;
@@ -337,6 +342,51 @@ public sealed partial class SqliteSessionSnapshotStore : IAsyncDisposable
                 11,
                 11);
         }
+    }
+
+    // A readable version and a clean integrity check do not prove that the
+    // snapshot table has the columns used by the current read/write contract.
+    // Validate before migration or WAL conversion, and again after a migration.
+    private static void ValidateSessionSnapshotSchema(
+        SqliteConnection connection, int version)
+    {
+        using var command = CreateCommand(connection, "PRAGMA table_info('SessionSnapshots');");
+        using var reader = command.ExecuteReader();
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+            columns.Add(reader.GetString(1));
+
+        string[] required = version switch
+        {
+            1 => new[] { "SessionId", "FormatVersion", "SimulationTicks", "SavedAtUtc", "PayloadJson" },
+            2 => new[]
+            {
+                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
+                "SimulationTicks", "SavedAtUtc", "PayloadJson"
+            },
+            3 => new[]
+            {
+                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
+                "SimulationTicks", "SavedAtUtc", "PayloadJson", "GameVersion",
+                "UniverseContext", "IntegrityStatus"
+            },
+            4 => new[]
+            {
+                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
+                "SimulationTicks", "SavedAtUtc", "PayloadJson", "GameVersion",
+                "UniverseContext", "IntegrityStatus", "SlotId"
+            },
+            5 => new[]
+            {
+                "Sequence", "SnapshotId", "SessionId", "Kind", "FormatVersion",
+                "SimulationTicks", "SavedAtUtc", "PayloadJson", "GameVersion",
+                "UniverseContext", "IntegrityStatus", "SlotId", "SaveName"
+            },
+            _ => Array.Empty<string>()
+        };
+        if (required.Length == 0 || required.Any(column => !columns.Contains(column)))
+            throw new FormatException(
+                $"SQLite schema version {version} is not a recognized session snapshot database.");
     }
 
     /// <returns>The version of the database after the migration.</returns>
