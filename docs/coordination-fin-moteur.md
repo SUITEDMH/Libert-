@@ -113,7 +113,7 @@ Revue des lots : `a971abc` a été adapté sélectivement pour les slots ; `5488
 
 - Exécuter la checklist `docs/verification-windows.md` : compilation, tests Debug/Release, lancement Godot, sauvegarde, reprise, refus `--new-game`/`--no-saves`, hooks et campagne.
 - Valider ou arbitrer le parcours joueur de slots, F5/F7 et l’historique nommé, les contrats ADR-0009 et la politique de streaming ; les workflows Godot sont implémentés et prouvés headless, sans validation Windows.
-- La CI distante et les benchmarks sont autorisés pour cette passe, sans Windows ; conserver l’activation sur une branche de validation. Les runs #80 et #2 sont verts sur `39e61f4`, mais le HEAD courant reste à observer après publication.
+- La CI distante et les benchmarks sont autorisés pour cette passe, sans Windows ; conserver l’activation sur une branche de validation. Les runs #80 et #2 sont verts sur `39e61f4`, mais le commit de fondations `1f4a476` est publié et son run CI reste à observer.
 
 ## 5. Registre de tout le travail restant
 
@@ -134,7 +134,7 @@ Les lignes ci-dessous restent ouvertes jusqu'à preuve et validation. Elles ne s
 | Univers, époques et magie (`SYS-MAGIC`, univers supplémentaires) | Univers et époques supplémentaires avancés ; extension fantastique optionnelle | **Agent B** après nouveau cadrage. Ne pas activer la magie par défaut dans l'univers réaliste actuel. |
 | Art et assets (`SYS-ART`) | Pack Drive, rigs, modularité, éclairage, licences et budgets niveau A | **Porteur/responsable artistique** pour les assets et licences ; code de rendu éventuel attribué séparément. |
 | Plateformes et exploitation (`SYS-OPS`, `SYS-QUALITY`) | Validation Windows, packaging, crash reports, benchmarks reproductibles et licences | **Porteur** pour Windows, licences et autorisations ; **agent B/intégration** pour le packaging et les crash reports après cadrage. |
-| CI distante | Workflows GitHub et run distant vert | **Autorisation CI/benchmarks pour cette passe, sans Windows.** Runs **#80 / 52974782953** et **#2 / 52974782897** : **Success** sur `ci/validation-socle-20261230` à `39e61f4`. Le HEAD courant avec les huit tests et les correctifs d’échange reste à publier puis à observer ; `main` n’est pas modifié. |
+| CI distante | Workflows GitHub et run distant vert | **Autorisation CI/benchmarks pour cette passe, sans Windows.** Runs **#80 / 52974782953** et **#2 / 52974782897** : **Success** sur `ci/validation-socle-20261230` à `39e61f4`. Le commit de fondations `1f4a476` avec les huit tests et les correctifs d’échange est publié, sans run CI à ce stade ; `main` n’est pas modifié. |
 
 ## 6. Règles de collaboration et de livraison
 

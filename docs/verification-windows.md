@@ -118,7 +118,7 @@ L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, san
 distante doit rester sur une branche de travail ou une Pull Request, jamais sur `main`
 sans décision séparée. La campagne locale de **13 hooks** reste la référence de cette
 revue. Les runs temporaires **#80 / 52974782953** et **#2 / 52974782897** sont verts
-sur `39e61f4`; aucun run sur le HEAD courant avec les huit tests et les correctifs
+sur `39e61f4`; aucun run sur le commit de fondations `1f4a476` avec les huit tests et les correctifs
 d’échange n’est encore revendiqué vert.
 
 ## 5. La preuve automatique de la reprise

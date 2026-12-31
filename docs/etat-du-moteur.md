@@ -88,12 +88,12 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - L’audit statique des références de projets ne trouve ni cycle ni dépendance Godot/SQLite/Composition dans Core ou Simulation. Le test `CoreAndSimulation_DoNotReferencePersistenceOrGodot` verrouille les références d’assembly ; il ne remplace pas la revue des contrats publics.
 - `Stocks` refuse maintenant un stock existant malformé (`economy.stock_invalid`) avant lecture, ajout ou retrait. `Trades.Give` prévalide aussi le destinataire et son débordement avant toute écriture ; un repli exact conserve le snapshot du donneur en cas d’échec inattendu.
 - Preuves rouge/verte des trois correctifs d’échange : `/tmp/libert-trade-rollback-red.log` → `/tmp/libert-trade-rollback-green.log`, `/tmp/libert-trade-malformed-red.log` → `/tmp/libert-trade-adversarial-green.log`. Les gates finaux sont consignés dans `/tmp/libert-foundations-final2-*.log`.
-- Les runs GitHub **#80 / 52974782953** (CI) et **#2 / 52974782897** (hooks) sont **Success** sur la branche temporaire `ci/validation-socle-20261230`, commit `39e61f4`. Ils ne valident pas les changements locaux non poussés de cette passe.
+- Les runs GitHub **#80 / 52974782953** (CI) et **#2 / 52974782897** (hooks) sont **Success** sur la branche temporaire `ci/validation-socle-20261230`, commit `39e61f4`. Ils ne valident pas le commit de fondations `1f4a476`, qui n’a pas encore de run CI.
 
 ## 3. Ce qui n'est pas prouvé
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
-- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks pour cette passe. Les deux runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais aucun run sur le HEAD courant avec les huit tests et les correctifs d’échange n’est revendiqué.
+- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks pour cette passe. Les deux runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais aucun run sur le commit de fondations `1f4a476` avec les huit tests et les correctifs d’échange n’est revendiqué.
 - **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 
