@@ -80,6 +80,24 @@ public sealed class EntityCaptureSelectionAdversarialTests
 
         Assert.True(encoded.IsFailure);
         Assert.Equal("entity.capture_state_failed", encoded.Error?.Code);
+
+        var readCodecs = new ComponentCodecRegistry();
+        Assert.True(readCodecs.Register(new ThrowingReadNeedsCodec()).IsSuccess);
+        var readSystem = new EntityStoreSystem(new EntityStore(), readCodecs);
+        var state = State(Entity(Id, Component("ai.needs", new JsonObject())));
+
+        var read = readSystem.ReadCapturedState(state);
+
+        Assert.True(read.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", read.Error?.Code);
+
+        var targetStore = new EntityStore();
+        var target = new EntityStoreSystem(targetStore, readCodecs);
+        var restored = target.RestoreState(state);
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", restored.Error?.Code);
+        Assert.Empty(targetStore.All());
     }
 
     [Fact]
@@ -250,6 +268,18 @@ public sealed class EntityCaptureSelectionAdversarialTests
     {
         Assert.True(codecs.TryGetByKey(ContentId.Parse("ai.needs"), out var codec));
         return new CapturedComponentState(codec, new Needs(50, 70));
+    }
+
+    private sealed class ThrowingReadNeedsCodec : IComponentCodec<Needs>
+    {
+        public ContentId Key { get; } = ContentId.Parse("ai.needs");
+
+        public string Write(Needs component)
+            => new JsonObject { ["hunger"] = component.Hunger, ["energy"] = component.Energy }
+                .ToJsonString();
+
+        public Result<Needs> Read(string json)
+            => throw new InvalidOperationException("Adversarial read failure.");
     }
 
     private sealed class ThrowingNeedsCodec : IComponentCodec<Needs>

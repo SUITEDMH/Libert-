@@ -487,10 +487,20 @@ public sealed class EntityStoreSystem
                 if (!decode)
                     continue;
 
-                var read = codec.Read(valueNode.ToJsonString());
-                if (read.IsFailure)
-                    return Result<CapturedEntityStoreState>.Failure(read.Error!);
-                components.Add(new CapturedComponentState(codec, read.Value));
+                try
+                {
+                    var read = codec.Read(valueNode.ToJsonString());
+                    if (read.IsFailure)
+                        return Result<CapturedEntityStoreState>.Failure(read.Error!);
+                    components.Add(new CapturedComponentState(codec, read.Value));
+                }
+                catch (Exception exception)
+                {
+                    return Result<CapturedEntityStoreState>.Failure(Error.FromException(
+                        "entity.restore_invalid_state",
+                        $"Component '{key}' of entity '{id}' could not be decoded",
+                        ErrorSeverity.Error, exception));
+                }
             }
 
             if (selected)

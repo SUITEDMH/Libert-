@@ -77,6 +77,11 @@ première passe est réservé au planificateur de composition ; il ne permet pas
 
 `EncodeSelectedState` valide la sélection et conserve l’ordre de capture. `CaptureActiveState` applique le planificateur du streamer au focus courant et produit ce fragment sans appeler `Update`. `CaptureRegionState(regionId)` produit de la même manière la fermeture d’une région depuis l’archive complète, même si cette région est actuellement déchargée ; il ne modifie pas la projection active, la synchronisation de l’archive suivant les règles des autres captures. Ces fragments ne sont pas des sauvegardes de session complètes : `CaptureState` continue de capturer l’archive complète, y compris les entités gelées. La validation refuse les identifiants vides, les doublons, les métadonnées impossibles et les composants invalides ; les erreurs de codec sont retournées dans un `Result` (`entity.capture_state_failed`).
 
+Les exceptions levées par `codec.Read` pendant `ReadCapturedState` ou `RestoreState`
+sont converties en `entity.restore_invalid_state`, avec l’exception conservée dans
+l’erreur. La lecture ne touche pas au store et une restauration refusée ne laisse
+aucune entité partielle derrière elle.
+
 ## 3. Fermeture des dépendances
 
 La région demandée doit être présente dans la capture et porter `WorldRegion`. La
