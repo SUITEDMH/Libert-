@@ -24,12 +24,12 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 517 tests réussis en Debug et 1 517 en Release**, 0 échec (mesure courante après la validation des schémas SQLite du 2026-12-30) :
+**1 518 tests réussis en Debug et 1 518 en Release**, 0 échec (mesure courante après le contrat d’annulation de l’arrêt du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 94 |
-| `Libert.Simulation.Tests` | 295 |
+| `Libert.Simulation.Tests` | 296 |
 | `Libert.Characters.Tests` | 194 |
 | `Libert.Persistence.Tests` | 107 |
 | `Libert.Content.Tests` | 219 |
@@ -39,7 +39,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.Composition.Tests` | 203 |
 | `Libert.Robustness.Tests` | 155 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 517** |
+| **Total** | **1 518** |
 
 ### Godot et hooks
 
@@ -86,6 +86,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - **Invariant du coordinateur multi-mondes durci** : une session enregistrée appartient à un seul `WorldCoordinator`. Les reprises, updates, initialisations, arrêts et `SaveAndStopAsync` directs retournent `session.coordinator_owned` ; un second coordinateur refuse le rattachement avec `world.already_registered`. Les sauvegardes explicites et la pause restent disponibles, car elles ne peuvent pas créer un second monde exécutant. Quatre tests de non-régression couvrent ces contournements et le changement de monde après pause. Preuves : `/tmp/libert-coordinator-ownership-red.log` et `/tmp/libert-coordinator-final-*.log` ; gates de ce lot **1 516/1 516** en Debug et Release, Godot **0/0**, campagne **14/14**, multi-mondes **24/24** en normal et dynamique, reprise dynamique **2/2**.
 
 - **Validation du schéma SQLite à l’initialisation** : une base marquée version courante mais avec une colonne obligatoire absente était acceptée, puis ses lectures/écritures échouaient et `RecoverAsync` restait bloqué. Le schéma requis est maintenant validé avant migration/WAL et après migration ; la même règle est partagée avec la validation des backups. Le test rouge `/tmp/libert-schema-missing-column-red.log` devient vert dans `/tmp/libert-schema-missing-column-green-2.log`, avec octets inchangés sur refus et restauration depuis un backup sain. Gates de ce lot : **1 517/1 517** en Debug et Release, persistance **107/107**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**. La récupération automatique reste hors périmètre.
+- **Annulation de l’arrêt du scheduler** : `StopAsync` laissait `OperationCanceledException` s’échapper entre deux systèmes. Le contrat arbitré est désormais de poursuivre le cleanup avec `CancellationToken.None`, puis de retourner `scheduler.stop_cancelled`, sans exception échappée. Le test rouge `/tmp/libert-scheduler-stop-cancel-contract-red.log` devient vert (`/tmp/libert-scheduler-stop-cancel-contract-green.log`) et vérifie les deux arrêts, le token neutre et l’absence de faux échec. Gates de ce lot : **1 518/1 518** en Debug et Release, Simulation **296/296**, Composition **203/203**, Godot **0/0**, campagne **14/14**, reprises dynamiques **2/2** et multi-mondes **24/24**.
 
 ### Fondations transverses — preuves du 2026-12-30
 

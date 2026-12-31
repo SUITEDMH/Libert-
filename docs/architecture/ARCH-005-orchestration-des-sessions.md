@@ -88,6 +88,8 @@ Le coordinateur de session :
 
 L'arrêt appelle les systèmes dans l'ordre inverse de leur initialisation, conformément au contrat du scheduler. Les erreurs de nettoyage sont toutes journalisées ; elles ne doivent pas empêcher les autres systèmes d'être arrêtés. Un arrêt raté peut être redemandé : seuls les systèmes qui ne sont pas encore arrêtés sont repris, et la cause de la première panne reste affichée.
 
+Si le jeton d'annulation est observé pendant l'arrêt, le scheduler ne laisse pas `OperationCanceledException` s'échapper : il poursuit le nettoyage des systèmes restants avec `CancellationToken.None`, puis retourne `scheduler.stop_cancelled`. Un système dont l'arrêt a été annulé sans confirmation reste `Faulted` afin de permettre une nouvelle tentative explicite ; les échecs de nettoyage réels sont conservés et combinés avec cette annulation si nécessaire.
+
 ## 4. Temps et horloge
 
 ### 4.1 Trois notions distinctes

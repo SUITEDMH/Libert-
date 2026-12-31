@@ -29,6 +29,8 @@ internal sealed class FakeSystem(
 
     public Func<Result> OnStop { get; set; } = Result.Success;
 
+    public Func<CancellationToken, ValueTask<Result>>? OnStopAsync { get; set; }
+
     public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
     {
         InitializeCount++;
@@ -44,7 +46,7 @@ internal sealed class FakeSystem(
     public ValueTask<Result> StopAsync(CancellationToken cancellationToken)
     {
         StopCount++;
-        return ValueTask.FromResult(OnStop());
+        return OnStopAsync?.Invoke(cancellationToken) ?? ValueTask.FromResult(OnStop());
     }
 
     public static Error Error(string code) => new(code, $"Message of {code}.", ErrorSeverity.Error);

@@ -4,8 +4,8 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30 : 1 517 tests verts en Debug et en
-Release (après la validation des schémas SQLite),
+Référence .NET locale courante au 2026-12-30 : 1 518 tests verts en Debug et en
+Release (après le contrat d’annulation de l’arrêt),
 builds Godot Debug/Release à 0/0 et campagne de hooks verte (14/14). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
@@ -13,8 +13,8 @@ cochent pas les étapes Windows ci-dessous.
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 517 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 517 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 518 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 518 tests)
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -120,7 +120,7 @@ L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, san
 distante doit rester sur une branche de travail ou une Pull Request, jamais sur `main`
 sans décision séparée. La campagne locale de **14 hooks** reste la référence de cette
 revue. Les runs temporaires **#80 / 52974782953** et **#2 / 52974782897** sont verts
-sur `39e61f4`; aucun run sur le HEAD courant de validation des schémas SQLite n’est encore
+sur `39e61f4`; aucun run sur le HEAD courant du contrat d’annulation de l’arrêt n’est encore
 revendiqué vert.
 
 ## 5. La preuve automatique de la reprise
