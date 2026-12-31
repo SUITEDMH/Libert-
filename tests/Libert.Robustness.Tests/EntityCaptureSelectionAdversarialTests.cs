@@ -114,6 +114,35 @@ public sealed class EntityCaptureSelectionAdversarialTests
     }
 
     [Fact]
+    public void AMalformedDecodedCapture_IsReturnedAsAResultInsteadOfEscaping()
+    {
+        var codecs = Codecs();
+        var store = new EntityStore();
+        var system = new EntityStoreSystem(store, codecs);
+        var malformed = new[]
+        {
+            new CapturedEntityStoreState(null!),
+            new CapturedEntityStoreState([null!]),
+            new CapturedEntityStoreState([
+                new CapturedEntityState(new EntityInfo(Id, null, 0), null!)]),
+            new CapturedEntityStoreState([
+                new CapturedEntityState(new EntityInfo(Id, null, 0), [null!])]),
+            new CapturedEntityStoreState([
+                new CapturedEntityState(new EntityInfo(Id, null, 0),
+                    [new CapturedComponentState(null!, new Needs(50, 70))])])
+        };
+
+        foreach (var capture in malformed)
+        {
+            var restored = system.RestoreSelected(capture, [Id]);
+
+            Assert.True(restored.IsFailure);
+            Assert.Equal("entity.restore_invalid_state", restored.Error?.Code);
+            Assert.Empty(store.All());
+        }
+    }
+
+    [Fact]
     public void ASelectiveRead_SkipsCodecsOutsideTheSelection()
     {
         var codecs = new ComponentCodecRegistry();

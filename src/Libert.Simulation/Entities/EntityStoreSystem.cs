@@ -554,12 +554,26 @@ public sealed class EntityStoreSystem
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(entityIds);
 
+        if (state.Entities is null)
+            return Failure("entity.restore_invalid_state",
+                "The decoded capture has no entity list.");
+
         var byId = new Dictionary<EntityId, CapturedEntityState>();
         foreach (var entity in state.Entities)
         {
+            if (entity is null || entity.Components is null)
+                return Failure("entity.restore_invalid_state",
+                    "The decoded capture contains an invalid entity.");
             if (!byId.TryAdd(entity.Info.Id, entity))
                 return Failure("entity.restore_duplicate_id",
                     $"Entity '{entity.Info.Id}' appears twice in the capture.");
+            foreach (var component in entity.Components)
+            {
+                if (component is null || component.Codec is null
+                    || component.Codec.ComponentType is null)
+                    return Failure("entity.restore_invalid_state",
+                        "The decoded capture contains an invalid component.");
+            }
         }
 
         var selectedIds = new HashSet<EntityId>();
