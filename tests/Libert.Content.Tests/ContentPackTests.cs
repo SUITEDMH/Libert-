@@ -137,6 +137,86 @@ public sealed class ContentPackTests
     }
 
     [Fact]
+    public void ProvenanceReport_IncludesDeterministicJobAndActivityTraceability()
+    {
+        var json = """
+            {
+              "version": 1,
+              "date": "2026-12-30",
+              "contents": [
+                { "id": "test.item.fruit", "category": "item" },
+                { "id": "test.item.wood", "category": "item" },
+                {
+                  "id": "test.job.gatherer",
+                  "category": "job",
+                  "references": ["test.item.wood", "test.item.fruit"],
+                  "parameters": { "produces": { "value": "test.item.fruit" } }
+                },
+                {
+                  "id": "test.activity.harvest",
+                  "category": "activity",
+                  "references": ["test.job.gatherer"],
+                  "parameters": {
+                    "action": { "value": "harvest" },
+                    "resource": { "value": "test.item.fruit" },
+                    "quantity": { "value": 2 }
+                  }
+                }
+              ]
+            }
+            """;
+
+        var report = ContentPack.ProvenanceReport(json);
+
+        Assert.True(report.IsSuccess, report.Error?.Message);
+        var lines = report.Value.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var job = Assert.Single(lines, line =>
+            line.StartsWith("test.job.gatherer\t", StringComparison.Ordinal));
+        Assert.Contains("legacy", job);
+        Assert.Contains("references={test.item.fruit,test.item.wood}", job);
+        Assert.Contains("produces=test.item.fruit", job);
+
+        var activity = Assert.Single(lines, line =>
+            line.StartsWith("test.activity.harvest\t", StringComparison.Ordinal));
+        Assert.Contains("references={test.item.fruit,test.job.gatherer}", activity);
+        Assert.Contains("action=harvest", activity);
+        Assert.Contains("resource=test.item.fruit", activity);
+        Assert.Contains("quantity=2", activity);
+        Assert.Contains("mode=manual", activity);
+    }
+
+    [Fact]
+    public void Build_KeepsRawTraceabilityForSemanticallyInvalidActivity()
+    {
+        var loaded = ContentCatalog.Load("""
+            {
+              "version": 1,
+              "date": "2026-12-30",
+              "contents": [
+                { "id": "test.item.fruit", "category": "item" },
+                {
+                  "id": "test.activity.bad",
+                  "category": "activity",
+                  "parameters": {
+                    "action": { "value": "unknown_action" },
+                    "resource": { "value": "test.item.fruit" }
+                  }
+                }
+              ]
+            }
+            """);
+        Assert.True(loaded.IsSuccess, loaded.Error?.Message);
+
+        var report = ContentProvenanceReport.Build(loaded.Value);
+
+        var activity = Assert.Single(report.Split('\n'), line =>
+            line.StartsWith("test.activity.bad\t", StringComparison.Ordinal));
+        Assert.Contains("references={test.item.fruit}", activity);
+        Assert.Contains("action=unknown_action", activity);
+        Assert.Contains("resource=test.item.fruit", activity);
+    }
+
+    [Fact]
     public void WriteAtomic_ExistingDestination_IsProtectedWithoutForce()
     {
         var folder = Path.Combine(Path.GetTempPath(), "Libert.ContentPack", Guid.NewGuid().ToString("N"));
