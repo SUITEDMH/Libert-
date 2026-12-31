@@ -82,35 +82,46 @@ public sealed class NpcObjectiveSystemAdversarialTests
             store, new NeedsSystem(store), focus: focus, radiusCells: 12,
             levelProvider: (_, _, _) => selected);
         const long engineStep = 166_667;
-        var numerator = (Int128)0;
-        long logicalConsumed = 0;
+        var expectedState = NpcObjectiveState.Initial(initialNeeds);
+        var expectedPending = 0L;
+        var expectedRemainder = 0L;
 
-        for (var step = 0; step < 240; step++)
+        for (var step = 0; step < 250; step++)
         {
-            if (step == 60)
+            if (step == 61)
                 selected = nextLevel;
             var result = system.Execute(new SimulationStepContext(
                 SessionId.New(), step, new SimulationInstant(step),
                 new SimulationDuration(engineStep)));
             Assert.Equal(SystemExecutionStatus.Completed, result.Status);
-            numerator += (Int128)engineStep * NpcSimulationCadence.TicksPerSecond;
-            var totalLogical = (long)(numerator / TimeSpan.TicksPerSecond);
-            var batch = NpcSimulationCadence.For(selected);
-            logicalConsumed = totalLogical - totalLogical % batch;
-        }
 
-        var expected = NpcObjectiveTransition.Advance(
-            NpcObjectiveState.Initial(initialNeeds), logicalConsumed,
-            NpcHabitCatalog.Default);
-        Assert.True(expected.IsSuccess);
-        var runtime = store.Get<NpcObjectiveRuntimeState>(id).Value;
-        Assert.Equal(nextLevel, runtime.Level);
-        Assert.Equal(expected.Value.Needs, store.Get<Needs>(id).Value);
-        Assert.Equal(expected.Value.Objective, runtime.Objective);
-        Assert.Equal((long)(numerator % TimeSpan.TicksPerSecond), runtime.EngineRemainder);
-        var finalBatch = NpcSimulationCadence.For(nextLevel);
-        var finalLogical = (long)(numerator / TimeSpan.TicksPerSecond);
-        Assert.Equal(finalLogical % finalBatch, runtime.PendingTicks);
+            var converted = NpcSimulationTimeAdapter.Convert(
+                new SimulationDuration(engineStep), expectedRemainder);
+            Assert.True(converted.IsSuccess);
+            expectedRemainder = converted.Value.Remainder;
+            for (var logicalTick = 0;
+                logicalTick < converted.Value.LogicalTicks;
+                logicalTick++)
+            {
+                expectedPending++;
+                var batch = NpcSimulationCadence.For(selected);
+                while (expectedPending >= batch)
+                {
+                    expectedPending -= batch;
+                    var advanced = NpcObjectiveTransition.Advance(
+                        expectedState, batch, NpcHabitCatalog.Default);
+                    Assert.True(advanced.IsSuccess);
+                    expectedState = advanced.Value;
+                }
+            }
+
+            var runtime = store.Get<NpcObjectiveRuntimeState>(id).Value;
+            Assert.Equal(selected, runtime.Level);
+            Assert.Equal(expectedPending, runtime.PendingTicks);
+            Assert.Equal(expectedRemainder, runtime.EngineRemainder);
+            Assert.Equal(expectedState.Objective, runtime.Objective);
+            Assert.Equal(expectedState.Needs, store.Get<Needs>(id).Value);
+        }
     }
 
     [Fact]
