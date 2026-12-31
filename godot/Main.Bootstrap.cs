@@ -380,11 +380,7 @@ public partial class Main
         // it start without adding any entity component. A versioned capture that
         // predates the system is left untouched instead of being refused or
         // silently upgraded; that restore keeps the system absent.
-        var restoreHasObjectives = restoreCapture?.Systems.Any(entry =>
-            entry.SystemId == ContentId.Parse("ai.npc_objectives")) == true;
-        var restoreIsLegacy = restoreCapture is not null
-            && restoreCapture.ContentVersions is null;
-        if (restoreCapture is null || restoreHasObjectives || restoreIsLegacy)
+        if (NpcObjectiveComposition.ShouldRegisterForCapture(restoreCapture))
         {
             var objectiveRegistration = scheduler.Register(new NpcObjectiveSystem(
                 store, needsSystem,
