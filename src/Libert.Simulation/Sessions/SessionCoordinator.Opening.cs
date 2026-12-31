@@ -70,9 +70,10 @@ public sealed partial class SessionCoordinator
     /// Prepares a new session from a capture taken earlier. The systems are created
     /// and initialized first, then given their scheduling and captured state, and the
     /// clock, the pending time and the tick index move to the captured values. No time
-    /// is simulated while this runs: the session ends paused, and resuming it is an
-    /// explicit decision of the host. When any check fails, the systems are released,
-    /// the session faults, and the capture is left untouched.
+    /// is simulated while this runs: after all checks, the session ends Running and can
+    /// execute its next update without an explicit resume. The host may pause it
+    /// explicitly if it needs a standby session. When any check fails, the systems are
+    /// released, the session faults, and the capture is left untouched.
     /// </summary>
     public async ValueTask<Result> InitializeRestoredAsync(
         SessionCapture capture,

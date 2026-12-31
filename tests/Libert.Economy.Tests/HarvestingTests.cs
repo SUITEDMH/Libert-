@@ -64,6 +64,20 @@ public sealed class HarvestingTests
         Assert.Equal(0, Stocks.Quantity(store, player, Fruit).Value);
     }
 
+    [Fact]
+    public void TakingWhenTheStockWouldOverflow_LeavesTheNodeAndStockUntouched()
+    {
+        var (store, player, bush) = Bush(3);
+        Assert.True(Stocks.Add(store, player, Fruit, long.MaxValue).IsSuccess);
+
+        var taken = Harvesting.Take(store, player, bush);
+
+        Assert.True(taken.IsFailure);
+        Assert.Equal("economy.quantity_overflow", taken.Error?.Code);
+        Assert.Equal(3, Harvesting.Remaining(store, bush));
+        Assert.Equal(long.MaxValue, Stocks.Quantity(store, player, Fruit).Value);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

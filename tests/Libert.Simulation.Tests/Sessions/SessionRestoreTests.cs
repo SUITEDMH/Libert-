@@ -47,6 +47,20 @@ public sealed class SessionRestoreTests
     }
 
     [Fact]
+    public async Task Restore_PausedCapture_ActivatesRunningWithoutAResumeCall()
+    {
+        var capture = (await SaveAndStopAsync()) with { State = SessionState.Paused };
+        var system = new FakeSystem("test.first", isCritical: true);
+        var (restored, _) = CreateSession(capture.SessionId, system);
+
+        Assert.True((await restored.InitializeRestoredAsync(capture)).IsSuccess);
+
+        Assert.Equal(SessionState.Running, restored.State);
+        Assert.True(restored.Update(TimeSpan.FromSeconds(1)).IsSuccess);
+        Assert.NotEqual(capture.Instant, restored.Clock.CurrentInstant);
+    }
+
+    [Fact]
     public async Task Restore_ContinuesWhereTheSaveLeftOff()
     {
         var capture = await SaveAndStopAsync();

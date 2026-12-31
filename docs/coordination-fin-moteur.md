@@ -10,6 +10,8 @@
 - **Périmètre :** organisation des travaux restants. Ce document ne vaut ni validation fonctionnelle, ni validation Windows, ni autorisation de workflow GitHub.
 
 > Relais multi-mondes du 2026-12-30 : `WorldCoordinator` et le hook headless `--multi-world-test` sont livrés et validés localement. La preuve couvre un monde actif puis un monde en veille, les horloges conservées et les writers isolés. Le parcours joueur de changement de monde reste ouvert et ne doit pas être déduit de ce hook.
+>
+> Audit restauration/récolte du 2026-12-30 : `InitializeRestoredAsync` reste en `Running` après validation, conformément à ARCH-005 §9.2 et aux tests ; le commentaire XML et la formulation obsolète d'ARCH-004 ont été alignés, avec un test pour une capture `Paused`. Le test de récolte refuse un overflow du stock sans modifier le nœud. Aucun échec de suppression ou de mise à jour du nœud après crédit n'a été reproduit via l'API mono-thread d'`EntityStore`, donc aucun correctif spéculatif n'a été ajouté à `Harvesting.Take`. Gates locaux : **1 509/1 509** tests en Debug et Release, builds Godot **0/0**, campagne **14/14**, reprises dynamique **2/2** et multi-mondes **24/24**. Windows et CI distante restent non validés sur ce lot.
 
 ## 1. Objectif et point de départ
 

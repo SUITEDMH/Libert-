@@ -240,7 +240,7 @@ isolées même avec `--no-saves` ; la validation humaine Windows de ce parcours 
 | Une base qui ne s'ouvre pas n'empêche pas de jouer | Un jeu qui ne peut pas sauvegarder reste un jeu ; il le dit une fois et continue. La session est alors créée sans options de sauvegarde, et un `SaveAsync` refuse par `session.saves_not_configured`. |
 | La fermeture sauvegarde puis quitte, même si la sauvegarde est refusée | Un joueur qui demande à quitter ne doit pas être piégé par un disque plein. Le refus est écrit dans le journal avec son code et son message, et la partie n'est pas enregistrée : c'est dit, pas caché. |
 | La cadence est de vingt secondes de temps de jeu | Assez court pour qu'une reprise perde peu, assez long pour ne pas écrire en boucle ; la rétention en garde cinq, donc environ cent secondes d'historique. |
-| La capture d'une fermeture dit `Paused` | La sauvegarde précède l'arrêt, par construction : la reprise part donc d'une session en pause, pas d'une session arrêtée. |
+| La capture d'une fermeture dit `Paused` | La sauvegarde précède l'arrêt, par construction. La restauration active ensuite la session en `Running` selon ARCH-005 §9.2 ; l'état `Paused` de la capture ne demande pas une reprise manuelle. |
 
 **La reprise, telle qu'elle est branchée** : au démarrage, `SessionResume.DecideAsync`
 lit la plus récente sauvegarde et rend `Fresh`, `Resumable` ou `Refused`. Une sauvegarde
