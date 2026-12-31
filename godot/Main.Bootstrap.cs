@@ -197,6 +197,11 @@ public partial class Main
                 _multiWorldTest = true;
                 Log("hook de test : deux mondes en veille pilotés par le coordinateur hôte");
             }
+            else if (argument == "--world-switch-test")
+            {
+                _worldSwitchTest = true;
+                Log("hook de test : parcours joueur F8, création et bascule de mondes");
+            }
             else if (argument == "--world-test")
             {
                 _worldTest = true;
@@ -229,14 +234,21 @@ public partial class Main
             throw new InvalidOperationException(
                 "--named-saves-test ne peut pas être combiné avec --resume-test ou --soak-test.");
         if (_multiWorldTest && (_resumeTest || _soakTest || _checkpointTest
-            || _slotsTest || _namedSavesTest))
+            || _slotsTest || _namedSavesTest || _worldSwitchTest))
             throw new InvalidOperationException(
                 "--multi-world-test ne peut pas être combiné avec un autre hook de session.");
+        if (_worldSwitchTest && (_resumeTest || _soakTest || _checkpointTest
+            || _slotsTest || _namedSavesTest || _multiWorldTest))
+            throw new InvalidOperationException(
+                "--world-switch-test ne peut pas être combiné avec un autre hook de session.");
 
         // Diagnostic hooks and benchmarks must never wait for a windowed choice.
         _skipSlotSelection = _newGame || _noSaves || _slotsTest || _namedSavesTest || _viewBenchmark
             || arguments.Any(argument => argument.EndsWith("-test", StringComparison.Ordinal)
                 || argument == "--editor-shot");
+        _playerWorldsEnabled = _worldSwitchTest || !arguments.Any(argument =>
+            argument.EndsWith("-test", StringComparison.Ordinal)
+            || argument == "--editor-shot" || argument == "--view-benchmark");
     }
     /// <summary>Subscribes the host log to the domain events.</summary>
     /// <summary>
@@ -368,9 +380,14 @@ public partial class Main
         return scheduler;
     }
 
-    private async Task BuildSessionAsync()
+    private async Task BuildSessionAsync(
+        EntityStore? store = null,
+        SessionCapture? capture = null,
+        HostSessionCaptureWriter? sessionWriter = null,
+        bool useStartupCapture = true,
+        SessionId? sessionId = null)
     {
-        var store = RequireStore();
+        store ??= RequireStore();
         // One list, owned by the composition root: it holds every codec the
         // modules ship, because the store refuses to capture a component it
         // cannot encode and takes the whole save with it.
@@ -379,19 +396,29 @@ public partial class Main
         if (_dynamicWorld)
         {
             _dynamicRegions = new DynamicRegionStreamer(
-                store, codecs, focusProvider: () => _habitant,
+                store, codecs, focusProvider: () => PlayerFocus(store),
                 radiusCells: _simulationRadius,
                 asyncOptions: new DynamicRegionAsyncOptions(
                     () => SessionCodecs.Build()));
         }
-        var scheduler = BuildScheduler(store, codecs, randomness, () => _habitant,
+        var scheduler = BuildScheduler(store, codecs, randomness, () => PlayerFocus(store),
             dynamicRegions: _dynamicRegions);
 
-        var capture = RestorableCapture();
-        _session = new SessionCoordinator(capture?.SessionId ?? SessionId.New(), scheduler,
-            randomness: randomness, saveOptions: SaveOptions());
+        var selectedCapture = useStartupCapture ? RestorableCapture() : capture;
+        var resolvedSessionId = sessionId ?? selectedCapture?.SessionId ?? SessionId.New();
 
-        if (capture is null)
+        // Player worlds always write to slots derived from their own session id.
+        // This also moves a legacy default resume onto its dedicated destination
+        // without changing the diagnostic hooks, which keep their fixed writers.
+        if (useStartupCapture && _playerWorldsEnabled)
+            (_writer, _sessionWriter) = CreateWorldWriters(resolvedSessionId);
+
+        _session = new SessionCoordinator(
+            resolvedSessionId, scheduler,
+            randomness: randomness,
+            saveOptions: SaveOptionsForWriter(sessionWriter ?? _sessionWriter));
+
+        if (selectedCapture is null)
         {
             Log("initialisation de la session…");
             var initialized = await _session.InitializeAsync();
@@ -401,8 +428,8 @@ public partial class Main
             return;
         }
 
-        Log($"reprise de la session {capture.SessionId}…");
-        var restored = await _session.InitializeRestoredAsync(capture);
+        Log($"reprise de la session {selectedCapture.SessionId}…");
+        var restored = await _session.InitializeRestoredAsync(selectedCapture);
         if (!restored.IsSuccess)
             throw new InvalidOperationException(
                 $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
@@ -410,6 +437,16 @@ public partial class Main
         _resumeSummary = _resumeSlot == SaveSlotId.Default
             ? "partie reprise"
             : $"partie reprise - slot '{_resumeSlot.Value}'";
+    }
+
+    /// <summary>
+    /// Resolves the focus from the store owned by this scheduler, never from a
+    /// mutable host field that could later belong to another world.
+    /// </summary>
+    private static EntityId? PlayerFocus(EntityStore store)
+    {
+        var player = CharacterLookup.Player(store);
+        return player.IsSuccess ? player.Value : null;
     }
     /// <summary>The player character: created and given needs, before it is placed.</summary>
     private void CreateInhabitant()

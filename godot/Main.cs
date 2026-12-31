@@ -330,6 +330,10 @@ public partial class Main : Control
         if (_session is null || _status is null || _store is null)
             return;
 
+        PollWorldPanelKey();
+        if (_worldPanel?.Visible == true)
+            return;
+
         if (_viewBenchmarkRunning)
             return;
         if (_viewBenchmark && !_viewBenchmarkStarted
@@ -372,7 +376,7 @@ public partial class Main : Control
 
             if (_session.State == SessionState.Running)
             {
-                var update = _session.Update(TimeSpan.FromSeconds(delta));
+                var update = UpdateActiveWorld(TimeSpan.FromSeconds(delta));
                 if (update.IsSuccess && _session.State == SessionState.Running)
                 {
                     if (!_announcedFirstTick

@@ -33,7 +33,9 @@ public partial class Main
     /// Finds the player, the camp and every drawn entity of the restored store, and
     /// draws what the view needs. Runs instead of the creation steps.
     /// </summary>
-    private void AdoptRestoredWorld()
+    private void AdoptRestoredWorld() => AdoptWorldViews(resumed: true);
+
+    private void AdoptWorldViews(bool resumed)
     {
         var store = RequireStore();
 
@@ -84,7 +86,9 @@ public partial class Main
         DrawRestoredStone(store);
         DrawRestoredBushes(store);
 
-        Log($"reprise : {_npcs.Count} PNJ et la pierre retrouvés dans le store restauré");
+        Log(resumed
+            ? $"reprise : {_npcs.Count} PNJ et la pierre retrouvés dans le store restauré"
+            : $"monde : {_npcs.Count} PNJ et la pierre relus dans le store actif");
     }
 
     private EntityId FindCampZone(EntityStore store)

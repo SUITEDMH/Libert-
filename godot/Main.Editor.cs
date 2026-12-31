@@ -117,6 +117,11 @@ public partial class Main
         if (_multiWorldTest && !_multiWorldTestStarted && _frameCount == 90 && _session is not null)
             _ = RunMultiWorldTestAsync();
 
+        // --world-switch-test: drive the real F8 panel and host operations on an
+        // isolated database, rather than inferring player UX from the engine hook.
+        if (_worldSwitchTest && !_worldSwitchTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunWorldSwitchTestAsync();
+
         // --editor-shot: the panel opened on a copy, then the engine
         // photographs its own window, so the rendering can be looked at
         // without describing it.

@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, fondations transverses, invariant multi-mondes, persistance et routage/traçabilité de `SetSpeed`.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
+**État de revue : 2026-12-30, fondations transverses, invariant multi-mondes, parcours joueur multi-mondes, persistance et routage/traçabilité de `SetSpeed`.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément.
 
 ## 1. Ce qui tourne, module par module
@@ -44,12 +44,13 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 ### Godot et hooks
 
 - Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
-- Campagne `HookCampaign` : **14/14 hooks verts**, collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course et multi-mondes.
+- Campagne `HookCampaign` : **15/15 hooks verts**, collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course, multi-mondes et changement de monde joueur.
 - Hook social : **10/10 vérifications**.
 - Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
 - Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
 - Reprise avec `--dynamic-world` : **RÉUSSI, 2 vérifications** ; le streaming conserve l'archive complète et restaure la projection.
 - Hook multi-mondes : **24/24 vérifications** en modes normal et `--dynamic-world`, avec un seul monde avancé et les horloges en veille conservées.
+- Hook joueur `--world-switch-test` : **47/47 vérifications** en modes normal et `--dynamic-world`, couvrant F8, la création et la bascule, les vues 2D et la salle 3D réattachées, F5/F6/F7 dans les slots dédiés et l’absence de sauvegarde implicite. Le panneau est aussi contrôlé visuellement sous Xvfb, sans fuite RID/ObjectDB à la sortie.
 - Les hooks `--transition-test` et `--view-benchmark` sont verts ; les passes Xvfb et headless du benchmark de vue sortent **0**.
 - Les hooks de test utilisent des bases isolées ou `--no-saves` ; ils n'écrivent pas dans la sauvegarde du joueur.
 
@@ -72,7 +73,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - `DynamicRegionStreamer` expose `GetResourceNodeProjectionState(s)` et `ResourceNodeProjectionState` (`Missing`, `Active`, `Archived`, `PendingLoad`, `PendingUnload`) dans ARCH-010. Ces états sont des previews en lecture seule, sans composant ni codec persisté. Quatre scénarios ciblés couvrent la transition asynchrone bloquée, les préparations obsolètes, la récolte à zéro, la repousse active, l’archive figée et le focus explicite.
 - Le workflow Godot F6 écrit des checkpoints dans le slot dédié `checkpoint` via `HostSessionCaptureWriter`, sans remplacer le slot `default`. Le hook `--checkpoint-test` utilise une base isolée, vérifie deux checkpoints distincts, les lectures croisées refusées, la version de production et la restauration ; la campagne compte **13/13 hooks**.
 - Le panneau de reprise permet de choisir exactement `default`, `checkpoint` ou un identifiant explicite validé par `SaveSlotId`, sans fallback vers un autre slot. Le hook `--slots-test` utilise `user://test/slots-test.db` et passe **20 vérifications** sur le panneau, la déduplication, les identifiants invalides et les refus adversariaux.
-- F5 ouvre le dialogue de nom et écrit une sauvegarde manuelle nommée dans `default` ; F7 lit l’historique des slots connus/recherchés et renomme exactement une ligne. Le hook `--named-saves-test` passe **21 vérifications** en modes normal et `--dynamic-world`, sur `user://test/named-saves-test.db`, sans ouvrir la base du joueur.
+- F5 ouvre le dialogue de nom et écrit une sauvegarde manuelle nommée dans le slot du monde actif : `default` pour les workflows legacy/diagnostics, `world-{SessionId:D}` pour le parcours joueur. F7 lit l’historique des slots connus/recherchés, inclut les slots actifs et renomme exactement une ligne. Le hook `--named-saves-test` passe **21 vérifications** en modes normal et `--dynamic-world`, sur `user://test/named-saves-test.db`, sans ouvrir la base du joueur.
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée. Une exception levée par `codec.Read` pendant `ReadCapturedState` ou `RestoreState`, ou par `codec.Write` lors de la comparaison d’une entité existante dans `RestoreSelected`, est convertie en `entity.restore_invalid_state`, sans écriture partielle.
 - Les métadonnées d’une entrée de codec fournie par une capture décodée peuvent également lever une exception. `RestoreSelected` et `WorldRegionRestore.CreateGraph` convertissent désormais ces échecs en `entity.restore_invalid_state`, avant toute mutation. Deux tests adversariaux passent du rouge (`InvalidOperationException`) au vert ; les gates de ce correctif étaient **1 486/1 486** en Debug et Release, Godot **0/0**, campagne **13/13** et reprise dynamique **2 vérifications**.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
@@ -114,7 +115,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Accepté` après validation du porteur. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté sans validation distincte. |
 | Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. Les budgets atomiques optionnels et le LOD de présentation sont implémentés avec mesures ; la calibration des seuils hard sur machine cible reste ouverte. Le gel des zones lointaines est arbitré et conservé, sans rattrapage. |
 | Capture/restauration | La capture complète et la restauration partielle par région sont testées. L’API de projection en lecture seule des `ResourceNode` est livrée dans ARCH-010 ; la calibration des budgets de transition sur machine cible reste un chantier distinct. Le gel des zones lointaines est arbitré et conservé. Le chargement asynchrone des scènes Godot n’est pas décidé. |
-| Multi-mondes | L’invariant d’un seul monde exécutant par `WorldCoordinator` est prouvé, y compris contre les appels directs de cycle de vie et le double rattachement. Le parcours joueur de changement de monde reste un chantier distinct. |
+| Multi-mondes | L’invariant d’un seul monde exécutant par `WorldCoordinator` est prouvé, y compris contre les appels directs de cycle de vie et le double rattachement. Le parcours joueur F8 est livré : création et bascule explicite, monde en pause en mémoire, vues réattachées, slots dédiés et absence de sauvegarde implicite. |
 | Métadonnées de reprise | `Name` est comparé entre la liste et la relecture. La limite de `GameVersion`, `UniverseContext` et `IntegrityStatus` est documentée et conservée (arbitrage du 2026-12-30), sans extension du contrat `SnapshotInfo`. |
 | Fichiers longs | Plusieurs fichiers restent au-dessus de 300 lignes ; leur réduction est une dette de lisibilité, pas un blocage fonctionnel démontré. |
 | Validation humaine | Windows, assets/licences et arbitrages `Proposée`/`À confirmer`/`Ouverte` restent ouverts. |

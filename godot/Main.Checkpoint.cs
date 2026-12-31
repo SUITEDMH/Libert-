@@ -60,7 +60,12 @@ public partial class Main
             var saved = await session.SaveAsync(SnapshotKind.Checkpoint);
             if (saved.IsSuccess)
             {
-                Log($"sauvegardes : checkpoint enregistré dans le slot '{CheckpointSlot}'");
+                var slot = _hostWorlds.TryGetValue(session.Id, out var entry)
+                    ? entry.CheckpointSaveSlot
+                    : _playerWorldsEnabled
+                        ? WorldCheckpointSaveSlot(session.Id)
+                        : CheckpointSlot;
+                Log($"sauvegardes : checkpoint enregistré dans le slot '{slot.Value}'");
                 SetNotice("Checkpoint enregistré sans remplacer la sauvegarde existante.");
                 return;
             }

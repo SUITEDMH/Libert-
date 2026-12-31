@@ -32,7 +32,7 @@ public partial class Main
     {
         try
         {
-            var resumed = await session.ResumeAsync();
+            var resumed = await ResumeSessionThroughCoordinatorAsync(session);
             if (resumed.IsSuccess)
             {
                 Log("session : reprise demandée par le joueur");

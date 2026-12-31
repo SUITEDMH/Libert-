@@ -132,6 +132,15 @@ public partial class Main
 
         var slotIds = SlotSelectionKnownSlotIds
             .Concat(_slotChoices.Keys)
+            .Concat(_playerWorldsEnabled && _session is not null
+                ? new[]
+                {
+                    WorldSaveSlot(_session.Id).Value,
+                    WorldCheckpointSaveSlot(_session.Id).Value
+                }
+                : Array.Empty<string>())
+            .Concat(_hostWorlds.Values.Select(entry => entry.SaveSlot.Value))
+            .Concat(_hostWorlds.Values.Select(entry => entry.CheckpointSaveSlot.Value))
             .Distinct(StringComparer.Ordinal);
         var entries = new List<SnapshotInfo>();
         foreach (var id in slotIds)

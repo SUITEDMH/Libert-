@@ -25,6 +25,7 @@ public partial class Main
         var needs = _store.Get<Needs>(_habitant);
         return "Libert - hôte Godot\n"
             + $"Tick : {_session.LastCompletedTickIndex?.ToString() ?? "-"}\n"
+            + $"Monde : {WorldStatusLine()}\n"
             + $"Horloge : {_session.Clock.CurrentInstant.Ticks} ticks"
             + $" (vitesse {_session.Clock.Speed.Factor}×)\n"
             + (needs.IsSuccess
@@ -44,7 +45,7 @@ public partial class Main
             + " - P : changer la tenue"
             + " - C : contenu"
             + " - H : famille - F : alliance - G : conflit - K : escalade"
-            + " - F5 : sauvegarder - F6 : checkpoint - F7 : historique"
+            + " - F5 : sauvegarder - F6 : checkpoint - F7 : historique - F8 : mondes"
             + (InteractionHint() is { } interaction
                 ? $" - {interaction}"
                 : string.Empty)

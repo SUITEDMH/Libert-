@@ -38,11 +38,13 @@ public partial class Main
     private DateTimeOffset? _lastSaveAtUtc;
 
     private string SavesPath
-        => ProjectSettings.GlobalizePath(_checkpointTest
-            ? "user://test/checkpoint-test.db"
-            : _namedSavesTest
-                ? "user://test/named-saves-test.db"
-                : "user://saves/session.db");
+        => ProjectSettings.GlobalizePath(_worldSwitchTest
+            ? "user://test/world-switch-test.db"
+            : _checkpointTest
+                ? "user://test/checkpoint-test.db"
+                : _namedSavesTest
+                    ? "user://test/named-saves-test.db"
+                    : "user://saves/session.db");
 
     /// <summary>
     /// Opens the database, or gives up on saving for this run. A game that cannot
@@ -56,7 +58,7 @@ public partial class Main
             return;
         }
 
-        if (_noSaves && !_checkpointTest && !_namedSavesTest)
+        if (_noSaves && !_checkpointTest && !_namedSavesTest && !_worldSwitchTest)
         {
             Log("sauvegardes : désactivées par --no-saves");
             return;
@@ -64,7 +66,7 @@ public partial class Main
 
         // Test hooks always receive --no-saves from the campaign. They opt into
         // separate test databases instead, so the player's file is never opened.
-        if (_checkpointTest || _namedSavesTest)
+        if (_checkpointTest || _namedSavesTest || _worldSwitchTest)
             ResetCheckpointTestDatabase(SavesPath);
 
         var store = new SqliteSessionSnapshotStore(SavesPath, SavesToKeep);
@@ -169,10 +171,15 @@ public partial class Main
 
     /// <summary>What the session needs to save by itself, or null when it cannot.</summary>
     private SessionSaveOptions? SaveOptions()
-        => _sessionWriter is null
+        => SaveOptionsForWriter(_sessionWriter);
+
+    private SessionSaveOptions? SaveOptionsForWriter(HostSessionCaptureWriter? writer)
+        => writer is null
             ? null
-            : new SessionSaveOptions(_sessionWriter,
-                _checkpointTest || _namedSavesTest ? null : AutomaticSaveEvery);
+            : new SessionSaveOptions(writer,
+                _checkpointTest || _namedSavesTest || _worldSwitchTest
+                    ? null
+                    : AutomaticSaveEvery);
 
     /// <summary>
     /// The window is closing: save, then leave. A refused save is written into the
@@ -185,13 +192,22 @@ public partial class Main
             return;
         _closing = true;
 
-        if (_session is { } session)
+        if (_worldPanel?.Visible == true)
+            await CloseWorldPanelAsync();
+
+        if (_session is not null)
         {
-            var saved = await session.SaveAndStopAsync();
+            var saved = await SaveAndStopActiveWorldAsync();
             Log(saved.IsSuccess
                 ? "sauvegardes : fermeture enregistrée"
                 : $"sauvegardes : fermeture refusée ({saved.Error?.Code} - "
-                    + $"{saved.Error?.Message}), la partie n'est pas enregistrée");
+                + $"{saved.Error?.Message}), la partie n'est pas enregistrée");
+            if (_worldCoordinator is not null)
+            {
+                _hostWorlds.Clear();
+                _hostWorldOrder.Clear();
+                _worldCoordinator = null;
+            }
         }
 
         await CloseSavesAsync();

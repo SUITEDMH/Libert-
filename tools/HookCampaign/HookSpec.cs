@@ -39,6 +39,9 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
             "1000 ticks avec captures identiques et quatre sauvegardes/restaurations repetees"),
         new("multi-world", "--multi-world-test",
             "deux mondes reals pilotés par l hote : un seul avance, les horloges en veille "
-            + "sont conservees et chaque sauvegarde utilise son propre writer")
+            + "sont conservees et chaque sauvegarde utilise son propre writer"),
+        new("world-switch", "--world-switch-test",
+            "panneau joueur F8 : creation, bascule retour, vues reparelles, slots dedies "
+            + "et absence de sauvegarde implicite")
     ];
 }
