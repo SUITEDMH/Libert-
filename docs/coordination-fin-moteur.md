@@ -9,6 +9,8 @@
 - **Document parent :** `docs/etat-du-moteur.md`
 - **Périmètre :** organisation des travaux restants. Ce document ne vaut ni validation fonctionnelle, ni validation Windows, ni autorisation de workflow GitHub.
 
+> Relais multi-mondes du 2026-12-30 : `WorldCoordinator` et le hook headless `--multi-world-test` sont livrés et validés localement. La preuve couvre un monde actif puis un monde en veille, les horloges conservées et les writers isolés. Le parcours joueur de changement de monde reste ouvert et ne doit pas être déduit de ce hook.
+
 ## 1. Objectif et point de départ
 
 L'objectif est de **finir le moteur avec l'ensemble des chantiers encore ouverts**, en travaillant en parallèle sans refaire les mêmes tâches. Les fondations et le câblage hôte sont traités d'abord ; les extensions de gameplay et de contenus sont planifiées ensuite, avec leurs validations propres.
