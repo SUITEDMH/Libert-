@@ -188,7 +188,9 @@ public sealed record SessionCapturePayload(
             if (instantTicks < 0 || lastCompletedTickIndex < 0
                 || lastCompletedTickIndex == long.MaxValue || stepTicks <= 0 ||
                 speedFactor < 0m || pendingDurationTicks < 0 ||
-                pendingFractionalTicks < 0m || pendingFractionalTicks >= 1m)
+                pendingFractionalTicks < 0m || pendingFractionalTicks >= 1m ||
+                pendingDurationTicks + pendingFractionalTicks
+                    > long.MaxValue - instantTicks)
             {
                 return Failure("Capture payload contains out-of-range values.");
             }

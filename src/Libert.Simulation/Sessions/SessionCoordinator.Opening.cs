@@ -111,7 +111,9 @@ public sealed partial class SessionCoordinator
                     || capture.LastCompletedTickIndex == long.MaxValue
                     || capture.PendingDuration.IsNegative
                     || capture.PendingFractionalTicks < 0m
-                    || capture.PendingFractionalTicks >= 1m)
+                    || capture.PendingFractionalTicks >= 1m
+                    || capture.PendingDuration.Ticks + capture.PendingFractionalTicks
+                        > long.MaxValue - capture.Instant.Ticks)
                     return Result.Failure(new Error("session.invalid_capture",
                         "The captured time values are out of range.", ErrorSeverity.Error));
 

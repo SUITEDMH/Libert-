@@ -167,6 +167,24 @@ public sealed class SqliteSessionCaptureWriterTests
     }
 
     [Fact]
+    public async Task WriteAsync_RejectsTimeBeyondRemainingTimelineWithoutWriting()
+    {
+        await using var database = new TestDatabase();
+        await using var store = await database.OpenStoreAsync();
+        var writer = new SqliteSessionCaptureWriter(store);
+        var capture = Capture(
+            instantTicks: long.MaxValue - 5,
+            pendingDurationTicks: 6,
+            pendingFractionalTicks: 0m);
+
+        var result = await writer.WriteAsync(capture);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture", result.Error?.Code);
+        Assert.Empty((await store.ListAsync()).Value);
+    }
+
+    [Fact]
     public async Task WriteAsync_BeforeInitialize_PropagatesTheStoreFailure()
     {
         await using var database = new TestDatabase();
@@ -250,6 +268,20 @@ public sealed class SqliteSessionCaptureWriterTests
         var payload = SessionCapturePayload.ToJson(Capture())
             .Replace("\"lastCompletedTickIndex\":1",
                 "\"lastCompletedTickIndex\":9223372036854775807");
+
+        var result = SessionCapturePayload.FromJson(payload);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("composition.invalid_capture_payload", result.Error?.Code);
+    }
+
+    [Fact]
+    public void FromJson_RejectsTimeBeyondRemainingTimeline()
+    {
+        var payload = SessionCapturePayload.ToJson(Capture(
+            instantTicks: long.MaxValue - 5,
+            pendingDurationTicks: 6,
+            pendingFractionalTicks: 0m));
 
         var result = SessionCapturePayload.FromJson(payload);
 

@@ -99,6 +99,8 @@ public sealed class SqliteSessionCaptureWriter : INamedSessionCaptureWriter
             || capture.Step.Ticks <= 0 || capture.Speed.Factor < 0m
             || capture.PendingDuration.Ticks < 0
             || capture.PendingFractionalTicks < 0m || capture.PendingFractionalTicks >= 1m
+            || capture.PendingDuration.Ticks + capture.PendingFractionalTicks
+                > long.MaxValue - capture.Instant.Ticks
             || capture.LastCompletedTickIndex < 0
             || capture.LastCompletedTickIndex == long.MaxValue
             || capture.Systems.IsDefault)
