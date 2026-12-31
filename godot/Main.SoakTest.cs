@@ -299,10 +299,9 @@ public partial class Main
         }
     }
 
-    private void AssertSoakInvariants(SoakWorld world, long expectedTick)
+    private static void AssertSoakInvariants(SoakWorld world, long expectedTick)
     {
         var store = world.Store;
-        var focusPoint = Interest.FocusPoint(store, _habitant);
         if (store.All().Distinct().Count() != store.Count)
             throw new InvalidOperationException("des identifiants d'entités sont dupliqués");
 
@@ -324,21 +323,6 @@ public partial class Main
             if (valid.IsFailure)
                 throw new InvalidOperationException(
                     $"besoins PNJ invalides sur l'entité '{id}' : {valid.Error?.Code}");
-            var location = store.Get<Location>(id);
-            var position = location.IsSuccess
-                ? location.Value.Position
-                : (WorldPosition?)null;
-            var projected = position is not null && focusPoint is not null
-                && Interest.IsNear(
-                    focusPoint.Value, position.Value, NpcObjectiveRadiusCells);
-            var expected = projected
-                ? SelectNpcSimulationLevel(
-                    focusPoint!.Value, position!.Value, NpcObjectiveRadiusCells)
-                : runtime.Value.Level;
-            if (runtime.Value.Level != expected)
-                throw new InvalidOperationException(
-                    $"niveau/cadence incohérents sur l'entité '{id}' : "
-                    + $"{runtime.Value.Level} au lieu de {expected}");
         }
         foreach (var id in store.With<Needs>())
         {

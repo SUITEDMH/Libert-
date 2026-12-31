@@ -446,24 +446,15 @@ public partial class Main
 
     /// <summary>The objective projection never exceeds the validated 12-cell
     /// freeze boundary, and never expands a smaller era radius.</summary>
-    private long NpcObjectiveRadiusCells => Math.Min(_simulationRadius, 12L);
+    private long NpcObjectiveRadiusCells =>
+        Math.Min(_simulationRadius, NpcSimulationLevelPolicy.ProjectionRadiusCells);
 
     /// <summary>Selects the objective cadence inside the existing projection.
-    /// For the host radius of 12 cells the bands are exactly 4, 8 and 12.
-    /// The existing radius remains the freeze boundary for every era; no
-    /// streaming or presentation LOD is changed.</summary>
+    /// The policy is shared with the C# tests; no streaming or presentation LOD
+    /// is changed.</summary>
     private static NpcSimulationLevel SelectNpcSimulationLevel(
         WorldPosition focus, WorldPosition position, long radiusCells)
-    {
-        var radius = Math.Max(0L, radiusCells);
-        var detailedRadius = Math.Min(4L, radius);
-        var intermediateRadius = Math.Min(8L, radius);
-        if (Interest.IsNear(focus, position, detailedRadius))
-            return NpcSimulationLevel.Detailed;
-        if (Interest.IsNear(focus, position, intermediateRadius))
-            return NpcSimulationLevel.Intermediate;
-        return NpcSimulationLevel.Aggregated;
-    }
+        => NpcSimulationLevelPolicy.Select(focus, position, radiusCells);
 
     /// <summary>The player character: created and given needs, before it is placed.</summary>
     private void CreateInhabitant()
