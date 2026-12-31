@@ -1,0 +1,59 @@
+# Plan d’achèvement du moteur Libert
+
+- **Version :** 1.0
+- **Date :** 2026-12-30
+- **Statut :** Proposé — à exécuter par incrément validé
+- **Documents liés :** `docs/ROADMAP.md`, `docs/matrice-ecart-canonique.md`, `docs/verification-windows.md`
+
+## Objectif
+
+Stabiliser le moteur et ses fondations transverses, terminer les systèmes de jeu par vertical slices, puis construire le monde préhistorique avec les sprites et animations fournis. Le fait qu’une suite de tests soit verte ne suffit pas à déclarer un système canonique terminé.
+
+## Point de départ et preuves à distinguer
+
+- Le checkout Windows affiché à `27f7201` présente **1 709 tests réussis en Debug et 1 709 en Release** pour les suites listées, ainsi que des builds Godot Debug et Release réussis.
+- La campagne Windows de hooks ne s’est pas exécutée : le chemin de l’exécutable Godot était encore un placeholder. Les hooks, la reprise et le rendu Windows restent donc à valider avec le vrai exécutable.
+- Ces résultats ne valident pas les changements testament non commités du worktree local ni les correctifs encore à appliquer issus de l’audit du streamer.
+- L’audit local en lecture seule a trouvé deux défauts à traiter : la conversion d’une version de définition négative en `int`, et le décodage d’un testament invalide hors de la fermeture régionale. Le cas d’une région distante invalide reste à arbitrer.
+
+## Ordre recommandé
+
+| Phase | Chantier | Résultat attendu |
+|---|---|---|
+| 0 | **Consolider l’existant** | Corriger les deux défauts confirmés de capture/restauration, arbitrer la validation des régions distantes, rejouer les tests du testament et effectuer la vraie campagne Windows avec des bases isolées. |
+| 1 | **Pipeline de contenu** | Import/export, localisation, provenance et versions de définitions traçables, sans écriture partielle sur un pack refusé. |
+| 2 | **Activités et métiers** | Exécuteur générique, effets différés, activités et métiers pilotés par les documents, avec annulation et rollback maîtrisés. |
+| 3 | **Simulation de vie** | Objectifs/habitudes PNJ et parité des niveaux de simulation, maladies et handicaps, mémoire/préférences/relations, extensions de lignée si arbitrées. |
+| 4 | **Économie et société** | Demande, prix, monnaie, propriété et faillite ; droits de transfert et parts mixtes ; institutions, droit, titres et politique. |
+| 5 | **Systèmes P3** | Combat/guerre, transport et apprentissage en vertical slices. La magie reste une extension optionnelle pour un univers fantastique distinct. |
+| 6 | **Monde préhistorique et assets** | Réutiliser les documents préhistoriques existants, inventorier les sprites/animations et leurs licences, intégrer atlas et animations, puis valider les vues 2D/3D, la sauvegarde, le streaming et les hooks. |
+
+Les phases ne doivent pas être confondues avec une promesse de date. Chaque phase peut être découpée en plusieurs livraisons, et les arbitrages `Proposé`, `À confirmer` ou `Ouvert` restent ouverts tant qu’ils ne sont pas validés.
+
+## Bug hunter et tests adversariaux
+
+Pour chaque incrément, prévoir au minimum :
+
+1. un test adversarial reproduisant le défaut avant correction, puis le test vert après correction ;
+2. les cas limites : valeurs minimales/maximales, entrées malformées, doublons, références absentes, annulation, travail obsolète et absence de mutation après refus ;
+3. les invariants de sauvegarde/restauration, de rollback, de conservation des unités et d’isolation des mondes ;
+4. les hooks Godot nouveaux ou modifiés, avec bases de test isolées ou `--no-saves` ;
+5. les reprises dynamique et multi-mondes, le soak et les captures visuelles lorsque le rendu ou une transition est concerné.
+
+## Porte de validation de chaque incrément
+
+- relire le diff et vérifier l’absence de changement hors périmètre ;
+- exécuter les tests ciblés, puis la solution complète en Debug et Release ;
+- compiler Godot en Debug et Release sans avertissement ni erreur ;
+- rejouer la campagne de hooks avec le vrai exécutable Godot ;
+- faire la validation Windows humaine pour le rendu, les transitions, les panneaux et les sauvegardes ;
+- ne pas activer par défaut le streaming dynamique ni modifier les seuils sans mesure et décision séparée ;
+- ne pas pousser, fusionner ou supprimer de branche sans autorisation explicite.
+
+## Assets préhistoriques
+
+Avant l’intégration visuelle, faire l’inventaire des fichiers fournis : formats, atlas, frames, animations, licences et provenance. Je ne vois pas ces assets dans le worktree actuel ; leur emplacement ou le dossier Drive exact reste à fournir. Les tests doivent couvrir les fichiers manquants ou corrompus, les frames hors bornes, la parité 2D/3D et la conservation de l’état visuel après reprise.
+
+## Prochaine action
+
+Commencer par la phase 0 : consolidation de l’audit, correctifs adversariaux et campagne Windows réelle, avant d’ouvrir un nouveau système de jeu.

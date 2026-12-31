@@ -54,7 +54,9 @@ public partial class Main
                 ? "user://test/checkpoint-test.db"
                 : _namedSavesTest
                     ? "user://test/named-saves-test.db"
-                    : "user://saves/session.db");
+                    : _testamentTest
+                        ? "user://test/testament-test.db"
+                        : "user://saves/session.db");
 
     /// <summary>
     /// Opens the database, or gives up on saving for this run. A game that cannot
@@ -68,7 +70,8 @@ public partial class Main
             return;
         }
 
-        if (_noSaves && !_checkpointTest && !_namedSavesTest && !_worldSwitchTest)
+        if (_noSaves && !_checkpointTest && !_namedSavesTest && !_worldSwitchTest
+            && !_testamentTest)
         {
             Log("sauvegardes : désactivées par --no-saves");
             return;
@@ -76,7 +79,7 @@ public partial class Main
 
         // Test hooks always receive --no-saves from the campaign. They opt into
         // separate test databases instead, so the player's file is never opened.
-        if (_checkpointTest || _namedSavesTest || _worldSwitchTest)
+        if (_checkpointTest || _namedSavesTest || _worldSwitchTest || _testamentTest)
             ResetCheckpointTestDatabase(SavesPath);
 
         SqliteSessionSnapshotStore store;
@@ -225,7 +228,7 @@ public partial class Main
         => writer is null
             ? null
             : new SessionSaveOptions(writer,
-                _checkpointTest || _namedSavesTest || _worldSwitchTest
+                _checkpointTest || _namedSavesTest || _worldSwitchTest || _testamentTest
                     ? null
                     : AutomaticSaveEvery);
 

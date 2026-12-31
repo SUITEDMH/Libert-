@@ -41,6 +41,7 @@ public static class SessionCodecs
         Register(codecs, new FamilyCodec());
         Register(codecs, new FamilyMembershipCodec());
         Register(codecs, new FamilySuccessionCodec());
+        Register(codecs, new InheritancePlanCodec());
         Register(codecs, new FamilyAlliancesCodec());
         Register(codecs, new FamilyConflictsCodec());
         Register(codecs, new SocialRelationsCodec());
@@ -48,6 +49,7 @@ public static class SessionCodecs
         Register(codecs, new SkillsCodec());
         Register(codecs, new OccupationCodec());
         Register(codecs, new StockCodec());
+        Register(codecs, new InheritanceSettlementCodec());
         Register(codecs, new ResourceNodeCodec());
         return codecs;
     }

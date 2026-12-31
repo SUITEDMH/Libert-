@@ -374,6 +374,7 @@ public partial class Main : Control
             PollResumeKey();
             PollCheckpointKey();
             PollSaveHistoryKey();
+            PollTestamentKey();
 
             if (_session.State == SessionState.Running)
             {

@@ -4,6 +4,7 @@ using Libert.Core.Identity;
 using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
+using Libert.Economy;
 using Libert.Simulation.Systems;
 
 namespace Libert.AI;
@@ -18,7 +19,9 @@ namespace Libert.AI;
 /// (ARCH-001 §9). One crossing to zero asks for the pause, exactly like
 /// the needs coupling, and never re-asks on later runs. When the deceased
 /// is a family Head, the same pass also invokes the Characters succession
-/// command, including when restoring an already-dead Head.
+/// command, including when restoring an already-dead Head. After death and
+/// authority, the Economy inheritance command settles any personal stock
+/// according to the family patrimony or the persisted testament.
 /// </summary>
 public sealed class AgingSystem : ISimulationSystem
 {
@@ -90,6 +93,11 @@ public sealed class AgingSystem : ISimulationSystem
                 if (restoredSuccession.IsFailure)
                     return SystemExecutionResult.Failed(restoredSuccession.Error!);
 
+                var restoredInheritance = Inheritance.SettleOnDeath(
+                    _store, id, context.Instant);
+                if (restoredInheritance.IsFailure)
+                    return SystemExecutionResult.Failed(restoredInheritance.Error!);
+
                 continue;
             }
 
@@ -124,6 +132,13 @@ public sealed class AgingSystem : ISimulationSystem
                 _store, id, context.Instant, _events, context.SessionId);
             if (succession.IsFailure)
                 return SystemExecutionResult.Failed(succession.Error!);
+
+            // Inheritance is a separate, retryable fact after death and
+            // authority. Its own transaction protects every stock on refusal.
+            var inheritance = Inheritance.SettleOnDeath(
+                _store, id, context.Instant);
+            if (inheritance.IsFailure)
+                return SystemExecutionResult.Failed(inheritance.Error!);
 
             // The first crossing to zero pauses, later runs stay silent.
             pauseRequested = true;

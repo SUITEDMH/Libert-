@@ -12,9 +12,9 @@ public readonly record struct StockLine(ContentId Resource, long Quantity);
 /// resource: the service merges and removes lines, a capture always sees
 /// one consistent value. A character with no component holds nothing.
 /// Record equality compares <see cref="Lines"/> by backing array: compare
-/// the lines element-wise, not the record. Production and markets come
-/// with the rest of the Economy module (ARCH-001 §7); this is the base
-/// the exchanges need.
+/// the lines element-wise, not the record. Production, markets and inheritance
+/// share this base (ARCH-001 §7); the same component also represents a
+/// family patrimony when attached to a family entity.
 /// </summary>
 public sealed record Stock(ImmutableArray<StockLine> Lines)
     : IEntityComponent

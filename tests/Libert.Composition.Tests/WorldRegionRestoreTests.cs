@@ -335,6 +335,34 @@ public sealed class WorldRegionRestoreTests
         Assert.True(Conflicts.AreInConflict(target, family, rival).Value);
     }
 
+    [Fact]
+    public void RestoreRegion_FromJson_ClosesInheritancePlanReferences()
+    {
+        var codecs = SessionCodecs.Build();
+        var source = new EntityStore();
+        var zone = Zone(source, Guid.NewGuid(), "zone", new ZoneBounds(0, 0, 10, 10));
+        var region = Region(source, Guid.NewGuid(), "base", new ZoneBounds(0, 0, 10, 10), [zone]);
+        var owner = CharacterFactory.Create(source, "Owner", SimulationInstant.Zero).Value;
+        var recipient = CharacterFactory.Create(source, "Recipient", SimulationInstant.Zero).Value;
+        Assert.True(source.Add(owner, new Location(new WorldPosition(5, 5))).IsSuccess);
+        Assert.True(source.Add(recipient, new Location(new WorldPosition(200, 200))).IsSuccess);
+        Assert.True(InheritancePlans.SetEqual(source, owner, [recipient],
+            SimulationInstant.Zero).IsSuccess);
+        var capture = new EntityStoreSystem(source, codecs).CaptureState();
+        Assert.NotNull(capture);
+        var target = new EntityStore();
+        var targetSystem = new EntityStoreSystem(target, codecs);
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, capture, region);
+
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.True(target.Contains(owner));
+        Assert.True(target.Contains(recipient),
+            "A testament must retain every selected beneficiary in the closure.");
+        Assert.Equal(recipient, InheritancePlans.Get(target, owner).Value!
+            .Beneficiaries[0].Recipient);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

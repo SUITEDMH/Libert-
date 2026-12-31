@@ -170,6 +170,11 @@ public partial class Main
                 _socialTest = true;
                 Log("hook de test : commandes et refus sociaux");
             }
+            else if (argument == "--testament-test")
+            {
+                _testamentTest = true;
+                Log("hook de test : panneau du testament et enregistrement moteur");
+            }
             else if (argument == "--screenshot-test")
             {
                 _screenshotTest = true;
@@ -254,7 +259,8 @@ public partial class Main
         }
 
         if (_recoveryBackupArgument is not null
-            && (_slotsTest || _checkpointTest || _namedSavesTest || _worldSwitchTest))
+            && (_slotsTest || _checkpointTest || _namedSavesTest || _worldSwitchTest
+                || _testamentTest))
             throw new InvalidOperationException(
                 "--recovery-backup ne peut pas être combiné avec un hook utilisant une base isolée.");
         if (_checkpointTest && (_resumeTest || _soakTest || _namedSavesTest))

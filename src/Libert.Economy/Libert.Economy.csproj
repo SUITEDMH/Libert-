@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
+    <ProjectReference Include="../Libert.Characters/Libert.Characters.csproj" />
     <!-- The module ships a system of its own (world.regrowth), like Libert.AI: a
          module that runs in the simulation references it, and Simulation still
          references nothing but Core. -->

@@ -44,7 +44,7 @@ public partial class Main
             + "\nDéplacement : ZQSD / WASD / flèches"
             + " - P : changer la tenue"
             + " - C : contenu"
-            + " - H : famille - F : alliance - G : conflit - K : escalade"
+            + " - H : famille - F : alliance - G : conflit - K : escalade - T : testament"
             + " - F5 : sauvegarder - F6 : checkpoint - F7 : historique - F8 : mondes"
             + (InteractionHint() is { } interaction
                 ? $" - {interaction}"

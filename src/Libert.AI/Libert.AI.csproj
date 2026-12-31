@@ -7,6 +7,7 @@
     <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
     <ProjectReference Include="../Libert.Simulation/Libert.Simulation.csproj" />
     <ProjectReference Include="../Libert.Characters/Libert.Characters.csproj" />
+    <ProjectReference Include="../Libert.Economy/Libert.Economy.csproj" />
     <ProjectReference Include="../Libert.World/Libert.World.csproj" />
   </ItemGroup>
 </Project>

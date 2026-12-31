@@ -20,6 +20,8 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
             "la tenue a des caracteristiques, deux changements les changent, la salle s'ouvre"),
         new("economy", "--economy-test",
             "metier assigne, stock, echange accepte et quantites justes"),
+        new("testament", "--testament-test",
+            "panneau du testament : defaut familial, bénéficiaires, parts égales et pondérées, sauvegarde"),
         new("events", "--events-test",
             "une naissance est enregistree et l'abonne du journal l'entend"),
         new("editor", "--editor-test",

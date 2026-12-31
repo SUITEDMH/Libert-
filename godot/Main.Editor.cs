@@ -134,6 +134,11 @@ public partial class Main
         if (_worldSwitchTest && !_worldSwitchTestStarted && _frameCount == 90 && _session is not null)
             _ = RunWorldSwitchTestAsync();
 
+        // --testament-test: drive the real T panel and the character-module write,
+        // then read the exact snapshot from an isolated database.
+        if (_testamentTest && !_testamentTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunTestamentTestAsync();
+
         // --editor-shot: the panel opened on a copy, then the engine
         // photographs its own window, so the rendering can be looked at
         // without describing it.

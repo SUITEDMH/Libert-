@@ -154,7 +154,7 @@ public static class Stocks
             : Result.Failure(stored.Error!);
     }
 
-    private static Result Validate(Stock stock)
+    internal static Result Validate(Stock stock)
     {
         if (stock.Lines.IsDefault)
             return Result.Failure(Err("economy.stock_invalid",

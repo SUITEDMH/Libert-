@@ -506,6 +506,7 @@ public static class WorldRegionRestore
         ContentId.Parse("character.relations"),
         ContentId.Parse("character.family"),
         ContentId.Parse("family.succession"),
+        ContentId.Parse("character.inheritance_plan"),
         ContentId.Parse("family.alliances"),
         ContentId.Parse("family.conflicts")
     ];
@@ -558,6 +559,13 @@ public static class WorldRegionRestore
                     break;
                 case FamilySuccession succession:
                     yield return succession.Heir;
+                    break;
+                case InheritancePlan plan:
+                    if (!plan.Beneficiaries.IsDefault)
+                    {
+                        foreach (var beneficiary in plan.Beneficiaries)
+                            yield return beneficiary.Recipient;
+                    }
                     break;
                 case FamilyAlliances alliances:
                     if (!alliances.Links.IsDefault)
