@@ -204,14 +204,22 @@ public sealed partial class DynamicRegionStreamer
         if (planned.IsFailure)
             return Result<DynamicRegionUpdate>.Failure(planned.Error!);
         var desired = planned.Value.EntityIds;
+        var activeOrder = Store.OrderedEntities;
         var toLoad = desired
             .Where(id => !Store.Contains(id))
             .ToArray();
-        var originalOrder = Store.All();
-        var toUnload = originalOrder
+        var toUnload = activeOrder
             .Where(id => !desired.Contains(id))
             .ToArray();
         var work = new DynamicRegionTransitionWork(toLoad.Length, toUnload.Length);
+
+        // A transition needs a detached order for rollback. A stable update
+        // can keep the read-only view because it performs no store mutation.
+        // Take the snapshot before the optional budget estimator as well.
+        IReadOnlyList<EntityId> rollbackOrder = activeOrder;
+        if (work.EntityCount > 0)
+            rollbackOrder = Store.All();
+
         var budget = CheckTransitionBudget(work);
         if (budget.IsFailure)
             return Result<DynamicRegionUpdate>.Failure(budget.Error!);
@@ -253,7 +261,7 @@ public sealed partial class DynamicRegionStreamer
             if (removal.IsFailure)
             {
                 var rollback = RollbackProjection(loaded, removed, captured.Value);
-                _ = Store.ReorderCreation(originalOrder);
+                _ = Store.ReorderCreation(rollbackOrder);
                 return Result<DynamicRegionUpdate>.Failure(
                     rollback is null ? removal.Error! : Error.Combine(
                         "world.dynamic_projection_rollback_failed",
@@ -265,30 +273,37 @@ public sealed partial class DynamicRegionStreamer
         // ReorderCreation advances both order and state versions even when the
         // requested order is already current. Avoid that no-op: dynamic streaming
         // runs every tick and must not invalidate the spatial index needlessly.
-        var archiveOrder = _archiveStore.All();
-        var expectedActiveOrder = archiveOrder.Where(Store.Contains).ToArray();
-        if (!Store.All().SequenceEqual(expectedActiveOrder))
+        var archiveOrder = _archiveStore.OrderedEntities;
+        activeOrder = Store.OrderedEntities;
+        if (!HasCanonicalOrder(activeOrder, archiveOrder, Store))
         {
             var reordered = Store.ReorderCreation(archiveOrder);
             if (reordered.IsFailure)
             {
                 var rollback = RollbackProjection(loaded, removed, captured.Value);
-                _ = Store.ReorderCreation(originalOrder);
+                _ = Store.ReorderCreation(rollbackOrder);
                 return Result<DynamicRegionUpdate>.Failure(
                     rollback is null ? reordered.Error! : Error.Combine(
                         "world.dynamic_projection_rollback_failed",
                         "The dynamic projection and its rollback both failed.",
                         ErrorSeverity.Critical, reordered.Error!, rollback));
             }
+            activeOrder = Store.OrderedEntities;
         }
 
         // From here on, archive-minus-active is exactly the frozen set. This
         // also lets SynchronizeArchive distinguish an intentional deletion from
-        // an entity that is merely unloaded.
-        _unloaded = archiveOrder
-            .Where(id => !Store.Contains(id))
-            .ToHashSet();
-        _order = archiveOrder.ToList();
+        // an entity that is merely unloaded. Reuse both collections when the
+        // archive order and the active projection are unchanged.
+        if (work.EntityCount > 0
+            || !HasSameOrder(archiveOrder, _order)
+            || !HasSameActiveProjection(activeOrder))
+        {
+            _unloaded = archiveOrder
+                .Where(id => !Store.Contains(id))
+                .ToHashSet();
+            _order = archiveOrder.ToList();
+        }
 
         _deferredTransition = null;
         watch.Stop();
@@ -304,6 +319,50 @@ public sealed partial class DynamicRegionStreamer
             BudgetExceeded = overDuration,
             SupersededPendingTransition = supersededPending,
         });
+    }
+
+    private static bool HasCanonicalOrder(
+        IReadOnlyList<EntityId> activeOrder,
+        IReadOnlyList<EntityId> archiveOrder,
+        EntityStore store)
+    {
+        var activeIndex = 0;
+        foreach (var id in archiveOrder)
+        {
+            if (!store.Contains(id))
+                continue;
+            if (activeIndex >= activeOrder.Count || activeOrder[activeIndex] != id)
+                return false;
+            activeIndex++;
+        }
+        return activeIndex == activeOrder.Count;
+    }
+
+    private static bool HasSameOrder(
+        IReadOnlyList<EntityId> left, IReadOnlyList<EntityId> right)
+    {
+        if (left.Count != right.Count)
+            return false;
+        for (var index = 0; index < left.Count; index++)
+        {
+            if (left[index] != right[index])
+                return false;
+        }
+        return true;
+    }
+
+    private bool HasSameActiveProjection(IReadOnlyList<EntityId> activeOrder)
+    {
+        var activeIndex = 0;
+        foreach (var id in _order)
+        {
+            if (_unloaded.Contains(id))
+                continue;
+            if (activeIndex >= activeOrder.Count || activeOrder[activeIndex] != id)
+                return false;
+            activeIndex++;
+        }
+        return activeIndex == activeOrder.Count;
     }
 
     private Result<TransitionBudgetCheck> CheckTransitionBudget(

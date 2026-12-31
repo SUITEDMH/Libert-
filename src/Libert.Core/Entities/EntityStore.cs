@@ -327,6 +327,10 @@ public sealed class EntityStore
     /// </summary>
     public ImmutableArray<EntityId> All() => [.. _creationOrder];
 
+    // Composition consumes this read-only view on its hot projection path. The
+    // public All() API keeps returning a detached immutable snapshot.
+    internal IReadOnlyList<EntityId> OrderedEntities => _creationOrder;
+
     /// <summary>
     /// Applies a validated synchronization delta as one store transition. All
     /// inputs and the canonical order are checked before any dictionary is
