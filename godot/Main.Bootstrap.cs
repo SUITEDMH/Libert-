@@ -192,6 +192,11 @@ public partial class Main
                 _soakTest = true;
                 Log("hook de test : longue course avec restaurations répétées");
             }
+            else if (argument == "--multi-world-test")
+            {
+                _multiWorldTest = true;
+                Log("hook de test : deux mondes en veille pilotés par le coordinateur hôte");
+            }
             else if (argument == "--world-test")
             {
                 _worldTest = true;
@@ -223,6 +228,10 @@ public partial class Main
         if (_namedSavesTest && (_resumeTest || _soakTest))
             throw new InvalidOperationException(
                 "--named-saves-test ne peut pas être combiné avec --resume-test ou --soak-test.");
+        if (_multiWorldTest && (_resumeTest || _soakTest || _checkpointTest
+            || _slotsTest || _namedSavesTest))
+            throw new InvalidOperationException(
+                "--multi-world-test ne peut pas être combiné avec un autre hook de session.");
 
         // Diagnostic hooks and benchmarks must never wait for a windowed choice.
         _skipSlotSelection = _newGame || _noSaves || _slotsTest || _namedSavesTest || _viewBenchmark

@@ -112,6 +112,11 @@ public partial class Main
         if (_soakTest && !_soakTestStarted && _frameCount == 90 && _session is not null)
             _ = RunSoakTestAsync();
 
+        // --multi-world-test: two isolated worlds use the real host composition,
+        // then the coordinator proves that only the selected world advances.
+        if (_multiWorldTest && !_multiWorldTestStarted && _frameCount == 90 && _session is not null)
+            _ = RunMultiWorldTestAsync();
+
         // --editor-shot: the panel opened on a copy, then the engine
         // photographs its own window, so the rendering can be looked at
         // without describing it.

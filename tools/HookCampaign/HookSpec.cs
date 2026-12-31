@@ -36,6 +36,9 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
         new("named-saves", "--named-saves-test",
             "nom a F5, historique, renommage exact et refus des noms ou slots invalides"),
         new("soak", "--soak-test",
-            "1000 ticks avec captures identiques et quatre sauvegardes/restaurations repetees")
+            "1000 ticks avec captures identiques et quatre sauvegardes/restaurations repetees"),
+        new("multi-world", "--multi-world-test",
+            "deux mondes reals pilotés par l hote : un seul avance, les horloges en veille "
+            + "sont conservees et chaque sauvegarde utilise son propre writer")
     ];
 }
