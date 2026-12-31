@@ -398,19 +398,19 @@ public partial class Main
 
         var reconciled = _room.GetWorldPosition();
 
-        // The room hands back a position taken while it ran. It must pass the same
-        // rule as a step: the camp is free today, so this never fires, and that is
-        // exactly why it has to be here, where a wider room would not break it
-        // silently.
-        var free = Steps.IsCellFree(_store, reconciled);
-        var stoneHere = _store.Get<Location>(_stone);
-        var takenByStone = !StoneCarried && _stone != default && stoneHere.IsSuccess
-            && stoneHere.Value.Position == reconciled;
-        if (free.IsFailure || !free.Value || takenByStone)
+        // The room hands back a position taken while it ran. Reconciliation
+        // deliberately does not apply the one-cell step rule, but it uses the
+        // same collision and ground-stone checks before the engine owns the write.
+        var reconciliation = PlayerSteps.Reconcile(
+            _store, _habitant, _stone == default ? (EntityId?)null : _stone, reconciled);
+        if (reconciliation.IsFailure
+            || reconciliation.Value != PlayerStepStatus.Moved)
         {
-            var why = free.IsFailure ? free.Error?.Code
-                : takenByStone ? "pierre au sol"
-                : "collision";
+            var why = reconciliation.IsFailure
+                ? reconciliation.Error?.Code
+                : reconciliation.Value == PlayerStepStatus.StoneBlocked
+                    ? "pierre au sol"
+                    : "collision";
             SetNotice("Sortie de la salle refusée : impossible de reprendre cette position.");
             Log($"retour vers 2D : position réconciliée ({reconciled.X}, {reconciled.Y})"
                 + $" refusée ({why}), la position 2D est conservée");
@@ -422,18 +422,9 @@ public partial class Main
             return;
         }
 
-        var stored = _store.Set(_habitant, new Location(reconciled));
-        if (stored.IsSuccess)
-        {
-            Log($"retour vers 2D : position réconciliée "
-                + $"({reconciled.X}, {reconciled.Y})");
-            SynchronizeDynamicRegions();
-        }
-        else
-        {
-            Log($"retour vers 2D : réconciliation refusée : {stored.Error?.Code}");
-            SetNotice($"Réconciliation refusée : {stored.Error?.Code}");
-        }
+        Log($"retour vers 2D : position réconciliée "
+            + $"({reconciled.X}, {reconciled.Y})");
+        SynchronizeDynamicRegions();
 
         _room.QueueFree();
         _room = null;
