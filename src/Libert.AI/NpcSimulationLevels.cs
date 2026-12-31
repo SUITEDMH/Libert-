@@ -30,7 +30,7 @@ public static class NpcSimulationLevels
         bool isProjected = true)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        if (!Enum.IsDefined(typeof(NpcSimulationLevel), level))
+        if (!Enum.IsDefined(level))
             return Failure("ai.npc_simulation_level_invalid", "The simulation level is invalid.");
 
         if (!isProjected)

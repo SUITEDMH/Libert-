@@ -22,9 +22,11 @@ public static class NpcObjectiveRules
 
     public static Result ValidateHabit(NpcHabit habit)
     {
-        if (!ContentId.TryParse(habit.Id.Value, out _))
+        // ContentId values are created only by Parse/TryParse; default(ContentId)
+        // is the sole invalid typed value. Raw JSON is parsed before this check.
+        if (string.IsNullOrEmpty(habit.Id.Value))
             return Invalid("ai.npc_habit_id_invalid", "A habit requires a valid ContentId.");
-        if (!Enum.IsDefined(typeof(NpcObjectiveKind), habit.Kind))
+        if (!Enum.IsDefined(habit.Kind))
             return Invalid("ai.npc_habit_kind_invalid", "The habit objective kind is invalid.");
         if (habit.DurationTicks <= 0)
             return Invalid("ai.npc_habit_duration_invalid", "A habit duration must be positive.");
@@ -38,7 +40,7 @@ public static class NpcObjectiveRules
 
     public static Result ValidateObjective(NpcObjective objective)
     {
-        if (!Enum.IsDefined(typeof(NpcObjectiveKind), objective.Kind))
+        if (!Enum.IsDefined(objective.Kind))
             return Invalid("ai.npc_objective_kind_invalid", "The objective kind is invalid.");
         if (objective.DurationTicks <= 0)
             return Invalid(
@@ -58,7 +60,7 @@ public static class NpcObjectiveRules
             return Result.Success();
         }
 
-        if (!ContentId.TryParse(habitId.Value, out _))
+        if (string.IsNullOrEmpty(habitId.Value))
             return Invalid("ai.npc_objective_habit_invalid", "The habit ContentId is invalid.");
         return Result.Success();
     }

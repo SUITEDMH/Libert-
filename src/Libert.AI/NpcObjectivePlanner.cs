@@ -13,14 +13,27 @@ public static class NpcObjectivePlanner
     /// </summary>
     public static Result<NpcObjective?> Select(
         Needs needs, NpcObjective? current, NpcHabitCatalog catalog)
+        => SelectCore(needs, current, catalog, validate: true);
+
+    /// <summary>Selects after the runtime caller has validated needs and the
+    /// current objective. The catalogue owns validated habit definitions.</summary>
+    internal static Result<NpcObjective?> SelectValidated(
+        Needs needs, NpcObjective? current, NpcHabitCatalog catalog)
+        => SelectCore(needs, current, catalog, validate: false);
+
+    private static Result<NpcObjective?> SelectCore(
+        Needs needs, NpcObjective? current, NpcHabitCatalog catalog, bool validate)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        var validNeeds = NpcObjectiveRules.ValidateNeeds(needs);
-        if (validNeeds.IsFailure)
-            return Result<NpcObjective?>.Failure(validNeeds.Error!);
-        var validCurrent = ValidateCurrent(current, catalog);
-        if (validCurrent.IsFailure)
-            return Result<NpcObjective?>.Failure(validCurrent.Error!);
+        if (validate)
+        {
+            var validNeeds = NpcObjectiveRules.ValidateNeeds(needs);
+            if (validNeeds.IsFailure)
+                return Result<NpcObjective?>.Failure(validNeeds.Error!);
+            var validCurrent = ValidateCurrent(current, catalog);
+            if (validCurrent.IsFailure)
+                return Result<NpcObjective?>.Failure(validCurrent.Error!);
+        }
 
         var priority = NpcObjectiveRules.PriorityKind(needs);
         if (priority is { } kind)
@@ -47,15 +60,19 @@ public static class NpcObjectivePlanner
             habit.DurationTicks, habit.DurationTicks);
 
     internal static Result ValidateCurrent(
-        NpcObjective? current, NpcHabitCatalog catalog)
+        NpcObjective? current, NpcHabitCatalog catalog,
+        bool validateObjective = true)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         if (current is not { } existing)
             return Result.Success();
 
-        var validObjective = NpcObjectiveRules.ValidateObjective(existing);
-        if (validObjective.IsFailure)
-            return validObjective;
+        if (validateObjective)
+        {
+            var validObjective = NpcObjectiveRules.ValidateObjective(existing);
+            if (validObjective.IsFailure)
+                return validObjective;
+        }
         if (existing.HabitId is not { } id)
             return Result.Success();
         if (!catalog.TryGet(id, out var definition))

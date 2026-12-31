@@ -58,6 +58,44 @@ public sealed class NpcObjectiveSystemAdversarialTests
         }
     }
 
+    [Fact]
+    public void InvalidProjectedState_IsRefusedWithoutMutation()
+    {
+        var cases = new (Needs Needs, NpcObjective? Objective, string Code)[]
+        {
+            (Needs.Fresh,
+                new NpcObjective(NpcObjectiveKind.Wander, null, null, 4, 3),
+                "ai.npc_objective_needs_invalid"),
+            (new Needs(-1, 50), null, "ai.npc_needs_invalid"),
+            (Needs.Fresh,
+                new NpcObjective(
+                    NpcObjectiveKind.Wander, ContentId.Parse("npc.habit.missing"),
+                    null, 4, 3),
+                "ai.npc_habit_unknown")
+        };
+
+        foreach (var test in cases)
+        {
+            var store = new EntityStore();
+            var id = store.Create().Value;
+            Assert.True(store.Set(id, test.Needs).IsSuccess);
+            Assert.True(store.Set(id, new Location(new WorldPosition(0, 0))).IsSuccess);
+            var initial = new NpcObjectiveRuntimeState(
+                test.Objective, NpcSimulationLevel.Detailed, 0, 0);
+            Assert.True(store.Set(id, initial).IsSuccess);
+            var system = new NpcObjectiveSystem(store, new NeedsSystem(store));
+
+            var result = system.Execute(new SimulationStepContext(
+                SessionId.New(), 0, new SimulationInstant(0),
+                new SimulationDuration(166_667)));
+
+            Assert.Equal(SystemExecutionStatus.Failed, result.Status);
+            Assert.Equal(test.Code, result.Error?.Code);
+            Assert.Equal(test.Needs, store.Get<Needs>(id).Value);
+            Assert.Equal(initial, store.Get<NpcObjectiveRuntimeState>(id).Value);
+        }
+    }
+
     [Theory]
     [InlineData(NpcSimulationLevel.Detailed, NpcSimulationLevel.Intermediate)]
     [InlineData(NpcSimulationLevel.Intermediate, NpcSimulationLevel.Detailed)]

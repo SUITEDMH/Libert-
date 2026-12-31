@@ -18,7 +18,9 @@ public sealed class EntityStore
     private readonly List<EntityId> _creationOrder = [];
     private readonly Func<EntityId> _newId;
     private readonly Dictionary<Type, long> _componentVersions = [];
+    private readonly Dictionary<Type, (long MembershipVersion, ImmutableArray<EntityId> Ids)> _componentMembershipCache = [];
     private Type? _singleComponentVersionType;
+    private long _componentMembershipVersion;
     private long _orderVersion;
     private long _stateVersion;
     internal const int ChangeHistoryLimit = 8192;
@@ -35,6 +37,19 @@ public sealed class EntityStore
 
     internal readonly record struct Change(
         EntityId? Id, long Version, ChangeKind Kind);
+
+    private interface IComponentBox
+    {
+        object UntypedValue { get; }
+    }
+
+    private sealed class ComponentBox<TComponent> : IComponentBox
+        where TComponent : IEntityComponent
+    {
+        public ComponentBox(TComponent value) => Value = value;
+        public TComponent Value { get; set; }
+        public object UntypedValue => Value!;
+    }
 
     public EntityStore(Func<EntityId>? idFactory = null)
         => _newId = idFactory ?? EntityId.New;
@@ -150,6 +165,7 @@ public sealed class EntityStore
         _entities[id] = new EntityInfo(id, definitionId, definitionVersion);
         _components[id] = [];
         _creationOrder.Add(id);
+        BumpComponentMembershipVersion();
         RecordChange(id, ChangeKind.EntityAdded);
         return Result<EntityId>.Success(id);
     }
@@ -177,6 +193,7 @@ public sealed class EntityStore
                 BumpComponentVersion(componentType);
         }
         _creationOrder.Remove(id); // O(n): fine while populations stay modest.
+        BumpComponentMembershipVersion();
         RecordChange(id, ChangeKind.EntityRemoved);
         return Result.Success();
     }
@@ -212,6 +229,7 @@ public sealed class EntityStore
             }
         }
         _creationOrder.RemoveAll(id => removalSet.Contains(id));
+        BumpComponentMembershipVersion();
         BumpStateVersion();
         foreach (var id in ids)
             AddChange(new Change(id, _stateVersion, ChangeKind.EntityRemoved));
@@ -260,6 +278,7 @@ public sealed class EntityStore
                 $"Entity '{id}' already has a {componentType.Name} component.");
 
         components[componentType] = component;
+        BumpComponentMembershipVersion();
         BumpComponentVersion(componentType);
         RecordChange(id, ChangeKind.EntityUpdated);
         return Result.Success();
@@ -279,8 +298,22 @@ public sealed class EntityStore
             return Failure("entity.invalid_state",
                 $"A null {typeof(TComponent).Name} component is refused.");
 
-        components[typeof(TComponent)] = component;
-        BumpComponentVersion(typeof(TComponent));
+        var componentType = typeof(TComponent);
+        var hasExisting = components.TryGetValue(componentType, out var existing);
+        if (componentType.IsValueType)
+        {
+            if (hasExisting && existing is ComponentBox<TComponent> box)
+                box.Value = component;
+            else
+                components[componentType] = new ComponentBox<TComponent>(component);
+        }
+        else
+        {
+            components[componentType] = component;
+        }
+        if (!hasExisting)
+            BumpComponentMembershipVersion();
+        BumpComponentVersion(componentType);
         RecordChange(id, ChangeKind.EntityUpdated);
         return Result.Success();
     }
@@ -300,7 +333,10 @@ public sealed class EntityStore
             return Failure<TComponent>("entity.component_missing",
                 $"Entity '{id}' has no {typeof(TComponent).Name} component.");
 
-        return Result<TComponent>.Success((TComponent)component);
+        return Result<TComponent>.Success(
+            component is ComponentBox<TComponent> box
+                ? box.Value
+                : (TComponent)component);
     }
 
     /// <summary>
@@ -316,6 +352,7 @@ public sealed class EntityStore
             return Failure("entity.component_missing",
                 $"Entity '{id}' has no {typeof(TComponent).Name} component.");
 
+        BumpComponentMembershipVersion();
         BumpComponentVersion(typeof(TComponent));
         RecordChange(id, ChangeKind.EntityUpdated);
         return Result.Success();
@@ -424,6 +461,7 @@ public sealed class EntityStore
         _creationOrder.AddRange(canonicalOrder);
         if (orderChanged)
             _orderVersion = unchecked(_orderVersion + 1);
+        BumpComponentMembershipVersion();
         BumpStateVersion();
         foreach (var id in removeIds)
             AddChange(new Change(id, _stateVersion, ChangeKind.EntityRemoved));
@@ -492,6 +530,7 @@ public sealed class EntityStore
         _creationOrder.Clear();
         _creationOrder.AddRange(reordered);
         _orderVersion = unchecked(_orderVersion + 1);
+        BumpComponentMembershipVersion();
         RecordOrderChange();
         return Result.Success();
     }
@@ -508,7 +547,10 @@ public sealed class EntityStore
 
         var builder = ImmutableArray.CreateBuilder<ComponentEntry>(components.Count);
         foreach (var (type, value) in components)
-            builder.Add(new ComponentEntry(type, value));
+        {
+            var raw = value is IComponentBox box ? box.UntypedValue : value;
+            builder.Add(new ComponentEntry(type, raw));
+        }
         return Result<ImmutableArray<ComponentEntry>>.Success(builder.MoveToImmutable());
     }
 
@@ -520,6 +562,11 @@ public sealed class EntityStore
         where TComponent : IEntityComponent
     {
         var type = typeof(TComponent);
+        var membershipVersion = _componentMembershipVersion;
+        if (_componentMembershipCache.TryGetValue(type, out var cached)
+            && cached.MembershipVersion == membershipVersion)
+            return cached.Ids;
+
         var builder = ImmutableArray.CreateBuilder<EntityId>();
         foreach (var id in _creationOrder)
         {
@@ -527,8 +574,13 @@ public sealed class EntityStore
                 builder.Add(id);
         }
 
-        return builder.ToImmutable();
+        var ids = builder.ToImmutable();
+        _componentMembershipCache[type] = (membershipVersion, ids);
+        return ids;
     }
+
+    private void BumpComponentMembershipVersion()
+        => _componentMembershipVersion = unchecked(_componentMembershipVersion + 1);
 
     private void BumpStateVersion()
         => _stateVersion = unchecked(_stateVersion + 1);
@@ -547,6 +599,13 @@ public sealed class EntityStore
 
     private void AddChange(Change change)
     {
+        // The post-append trim keeps the count bounded. Reserve enough room
+        // for the next append at the threshold so a large batch does not make
+        // List<T> grow again on every tick after the trim.
+        if (_changes.Count == _changes.Capacity
+            && _changes.Count >= ChangeHistoryLimit * 2)
+            _changes.Capacity = Math.Max(
+                ChangeHistoryLimit * 3, _changes.Capacity + 1);
         _changes.Add(change);
         // Trim in blocks. Removing one element on every append after the
         // limit would shift the whole history and make bulk restores quadratic.

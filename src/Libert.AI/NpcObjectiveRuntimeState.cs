@@ -24,7 +24,7 @@ public static class NpcObjectiveRuntimeStateRules
 {
     public static Result Validate(NpcObjectiveRuntimeState state)
     {
-        if (!Enum.IsDefined(typeof(NpcSimulationLevel), state.Level))
+        if (!Enum.IsDefined(state.Level))
             return Invalid("ai.npc_runtime_level_invalid", "The NPC simulation level is invalid.");
 
         // Pending time can temporarily exceed a batch when the composition

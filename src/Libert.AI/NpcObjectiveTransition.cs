@@ -34,24 +34,50 @@ public static class NpcObjectiveTransition
     public static Result<NpcObjectiveAdvanceResult> AdvanceWithEffects(
         NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog)
     {
-        ArgumentNullException.ThrowIfNull(catalog);
-        if (elapsedTicks > MaxCommandAdvanceTicks)
-            return Result<NpcObjectiveAdvanceResult>.Failure(new Error(
-                "ai.npc_command_duration_too_large",
-                "A command-emitting advance cannot exceed one million logical ticks.",
-                ErrorSeverity.Error));
-
         var effects = new List<NpcNeedsEffect>();
-        var advanced = AdvanceCore(state, elapsedTicks, catalog, effects);
+        var advanced = AdvanceWithEffectsCore(
+            state, elapsedTicks, catalog, effects, validate: true);
         return advanced.IsFailure
             ? Result<NpcObjectiveAdvanceResult>.Failure(advanced.Error!)
             : Result<NpcObjectiveAdvanceResult>.Success(
                 new NpcObjectiveAdvanceResult(advanced.Value, effects.AsReadOnly()));
     }
 
+    /// <summary>Internal allocation-conscious path for the runtime system.
+    /// The caller has already validated the state and catalogue reference.
+    /// Effects are appended to a caller-owned buffer and rolled back on failure;
+    /// the public API above keeps its independent read-only result.</summary>
+    internal static Result<NpcObjectiveState> AdvanceWithEffects(
+        NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog,
+        List<NpcNeedsEffect> effects)
+        => AdvanceWithEffectsCore(
+            state, elapsedTicks, catalog, effects, validate: false);
+
+    private static Result<NpcObjectiveState> AdvanceWithEffectsCore(
+        NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog,
+        List<NpcNeedsEffect> effects, bool validate)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(effects);
+        if (elapsedTicks > MaxCommandAdvanceTicks)
+            return Result<NpcObjectiveState>.Failure(new Error(
+                "ai.npc_command_duration_too_large",
+                "A command-emitting advance cannot exceed one million logical ticks.",
+                ErrorSeverity.Error));
+
+        var initialCount = effects.Count;
+        var advanced = AdvanceCore(state, elapsedTicks, catalog, effects, validate);
+        if (advanced.IsFailure)
+        {
+            effects.RemoveRange(initialCount, effects.Count - initialCount);
+            return Result<NpcObjectiveState>.Failure(advanced.Error!);
+        }
+        return advanced;
+    }
+
     private static Result<NpcObjectiveState> AdvanceCore(
         NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog,
-        List<NpcNeedsEffect>? effects)
+        List<NpcNeedsEffect>? effects, bool validate = true)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         if (elapsedTicks < 0)
@@ -60,12 +86,16 @@ public static class NpcObjectiveTransition
                 "Elapsed NPC time cannot be negative.",
                 ErrorSeverity.Error));
 
-        var validState = NpcObjectiveRules.ValidateState(state);
-        if (validState.IsFailure)
-            return Result<NpcObjectiveState>.Failure(validState.Error!);
-        var validCurrent = NpcObjectivePlanner.ValidateCurrent(state.Objective, catalog);
-        if (validCurrent.IsFailure)
-            return Result<NpcObjectiveState>.Failure(validCurrent.Error!);
+        if (validate)
+        {
+            var validState = NpcObjectiveRules.ValidateState(state);
+            if (validState.IsFailure)
+                return Result<NpcObjectiveState>.Failure(validState.Error!);
+            var validCurrent = NpcObjectivePlanner.ValidateCurrent(
+                state.Objective, catalog, validateObjective: false);
+            if (validCurrent.IsFailure)
+                return Result<NpcObjectiveState>.Failure(validCurrent.Error!);
+        }
         if (elapsedTicks == 0)
             return Result<NpcObjectiveState>.Success(state);
 
@@ -105,8 +135,11 @@ public static class NpcObjectiveTransition
                 }
             }
 
-            var selected = NpcObjectivePlanner.Select(
-                current.Needs, current.Objective, catalog);
+            var selected = validate
+                ? NpcObjectivePlanner.Select(
+                    current.Needs, current.Objective, catalog)
+                : NpcObjectivePlanner.SelectValidated(
+                    current.Needs, current.Objective, catalog);
             if (selected.IsFailure)
                 return Result<NpcObjectiveState>.Failure(selected.Error!);
 

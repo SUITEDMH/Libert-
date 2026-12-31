@@ -64,9 +64,11 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
         // because there is no evidence that the NPC is outside projection.
         var focusPoint = Interest.FocusPoint(
             _store, _focusProvider?.Invoke() ?? _focus);
+        var commands = new List<NpcNeedsEffect>();
 
         foreach (var id in _store.With<NpcObjectiveRuntimeState>())
         {
+            commands.Clear();
             var runtimeRead = _store.Get<NpcObjectiveRuntimeState>(id);
             if (runtimeRead.IsFailure)
                 return SystemExecutionResult.Failed(runtimeRead.Error!);
@@ -91,7 +93,8 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
             var valid = NpcObjectiveRuntimeStateRules.Validate(runtime);
             if (valid.IsFailure)
                 return SystemExecutionResult.Failed(valid.Error!);
-            valid = NpcObjectivePlanner.ValidateCurrent(runtime.Objective, _catalog);
+            valid = NpcObjectivePlanner.ValidateCurrent(
+                runtime.Objective, _catalog, validateObjective: false);
             if (valid.IsFailure)
                 return SystemExecutionResult.Failed(valid.Error!);
 
@@ -106,7 +109,7 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
             if (_levelProvider is not null && focusPoint is not null && position is not null)
             {
                 level = _levelProvider(focusPoint.Value, position.Value, _radiusCells);
-                if (!Enum.IsDefined(typeof(NpcSimulationLevel), level))
+                if (!Enum.IsDefined(level))
                     return SystemExecutionResult.Failed(new Error(
                         "ai.npc_simulation_level_invalid",
                         "The NPC simulation level provider returned an invalid level.",
@@ -134,24 +137,24 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
                     ErrorSeverity.Error));
             var pending = (long)(available - consumed);
             var shadow = new NpcObjectiveState(needsRead.Value, runtime.Objective);
-            var commands = new List<NpcNeedsEffect>();
 
-            // Each call is exactly one due level batch. The pure transition is
-            // shared by all levels, so this is equivalent to tick-by-tick
-            // advancement while retaining the selected cadence boundary.
-            for (var index = 0; index < completeBatches; index++)
+            // The pure transition accepts the whole due duration and emits the
+            // same ordered effects as repeated batch advances. One call avoids
+            // repeating validation and buffer setup for every completed batch.
+            if (completeBatches > 0)
             {
                 var advanced = NpcObjectiveTransition.AdvanceWithEffects(
-                    shadow, batch, _catalog);
+                    shadow, consumed, _catalog, commands);
                 if (advanced.IsFailure)
                     return SystemExecutionResult.Failed(advanced.Error!);
-                commands.AddRange(advanced.Value.Effects);
-                shadow = advanced.Value.State;
+                shadow = advanced.Value;
             }
 
             if (commands.Count > 0)
             {
-                var applied = _needsOwner.ApplyCommands(id, commands);
+                // The owner receives a stable snapshot; the reusable buffer can
+                // then be cleared for the next entity without changing the batch.
+                var applied = _needsOwner.ApplyCommands(id, commands.ToArray());
                 if (applied.IsFailure)
                     return SystemExecutionResult.Failed(applied.Error!);
                 var ownerRead = _store.Get<Needs>(id);
@@ -170,12 +173,15 @@ public sealed class NpcObjectiveSystem : ISimulationSystem
                 PendingTicks = pending,
                 EngineRemainder = converted.Value.Remainder
             };
-            valid = NpcObjectiveRuntimeStateRules.Validate(updated);
-            if (valid.IsFailure)
-                return SystemExecutionResult.Failed(valid.Error!);
-            var stored = _store.Set(id, updated);
-            if (stored.IsFailure)
-                return SystemExecutionResult.Failed(stored.Error!);
+            // The input runtime, level, time remainder and objective were
+            // validated above; a successful pure transition preserves those
+            // invariants, so the updated component needs no second validation.
+            if (updated != runtime)
+            {
+                var stored = _store.Set(id, updated);
+                if (stored.IsFailure)
+                    return SystemExecutionResult.Failed(stored.Error!);
+            }
         }
 
         return SystemExecutionResult.Completed();
