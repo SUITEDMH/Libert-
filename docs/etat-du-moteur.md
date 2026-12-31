@@ -24,12 +24,12 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 478 tests réussis en Debug et 1 478 en Release**, 0 échec (mesure courante après le correctif du loader régional du 2026-12-30) :
+**1 479 tests réussis en Debug et 1 479 en Release**, 0 échec (mesure courante après le correctif d’index de tick du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
 | `Libert.Core.Tests` | 94 |
-| `Libert.Simulation.Tests` | 276 |
+| `Libert.Simulation.Tests` | 277 |
 | `Libert.Characters.Tests` | 193 |
 | `Libert.Persistence.Tests` | 106 |
 | `Libert.Content.Tests` | 219 |
@@ -39,7 +39,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.Composition.Tests` | 196 |
 | `Libert.Robustness.Tests` | 153 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 478** |
+| **Total** | **1 479** |
 
 ### Godot et hooks
 
@@ -75,6 +75,8 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée. Une exception levée par `codec.Read` pendant `ReadCapturedState` ou `RestoreState`, ou par `codec.Write` lors de la comparaison d’une entité existante dans `RestoreSelected`, est convertie en `entity.restore_invalid_state`, sans écriture partielle.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
 - La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues, `Name` compris, sont comparées à celles de la liste pour refuser toute mutation de ces champs entre les deux.
+- L’initialisation de restauration refuse déjà `LastCompletedTickIndex == long.MaxValue`, ce qui protège le calcul `index + 1` de `PrepareFromCaptureAsync` ; ce garde ne révèle pas de second défaut confirmé.
+- Le correctif local de `SimulationLoop.Update` retourne `simulation_loop.tick_index_overflow` au lieu de lever `OverflowException` lorsque `initialTickIndex == long.MaxValue` avec un tick en attente, sans exécuter le tick, avancer l’index ou consommer le temps en attente. Le test adverse a reproduit l’exception puis passe ; `SimulationLoopTests` compte **23/23**, les gates courants sont verts. Correctif validé par les gates locaux avant publication sur la branche de travail convenue.
 
 ## 3. Ce qui n'est pas prouvé
 

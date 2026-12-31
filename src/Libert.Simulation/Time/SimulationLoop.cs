@@ -128,7 +128,18 @@ internal sealed class SimulationLoop
                 break;
             }
 
-            var nextTickIndex = checked(_nextTickIndex + 1);
+            long nextTickIndex;
+            try
+            {
+                nextTickIndex = checked(_nextTickIndex + 1);
+            }
+            catch (OverflowException exception)
+            {
+                return Result<SimulationLoopUpdateResult>.Failure(Error.FromException(
+                    "simulation_loop.tick_index_overflow",
+                    "The next simulation tick index exceeds the supported range",
+                    ErrorSeverity.Critical, exception));
+            }
             var context = new SimulationStepContext(
                 _sessionId,
                 _nextTickIndex,
