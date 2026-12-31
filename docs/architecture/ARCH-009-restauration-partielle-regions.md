@@ -217,7 +217,12 @@ active, l’archive figée et le focus explicite. Validation courante du lot du
 2026-12-30 : **1 460/1 460 tests en Debug et Release**, builds Godot **0/0**,
 campagne **10/10**, reprise dynamique **2 vérifications** ; détails dans ARCH-010.
 
+**Politique des zones éloignées — arbitrée le 2026-12-30 :** le gel dans
+l'archive est conservé. Les entités lointaines ne sont pas simulées tant qu'elles
+sont déchargées ; les systèmes globaux restent actifs et le fail-open sans focus
+lisible est inchangé. Aucun rattrapage ou simulation différée n'est ajouté sans
+nouvelle validation.
+
 Reste à implémenter ou à arbitrer :
 
-- calibration des seuils de transition/LOD ;
-- choix de gameplay pour geler ou simuler les zones éloignées.
+- calibration des seuils de transition/LOD sur la machine cible.

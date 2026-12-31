@@ -76,4 +76,4 @@ Ces mesures précèdent le lot de projection des ressources et ne sont pas les t
 
 ## Hors périmètre
 
-La calibration des seuils de transition/LOD, la politique de simulation ou de gel des zones lointaines, la validation Windows et la CI distante restent ouverts. Le LOD de présentation et les budgets atomiques optionnels sont décrits dans ADR-0010, distinct de ADR-0008. L'activation par défaut du monde dynamique et le chargement asynchrone de scènes Godot ne sont pas décidés par cet ADR.
+La calibration des seuils de transition/LOD sur machine cible, la validation Windows et la CI distante restent ouverts. La politique de gel des zones lointaines est arbitrée le 2026-12-30 : le gel dans l'archive est conservé, sans rattrapage ni simulation différée ajoutés. Le LOD de présentation et les budgets atomiques optionnels sont décrits dans ADR-0010, distinct de ADR-0008. L'activation par défaut du monde dynamique et le chargement asynchrone de scènes Godot ne sont pas décidés par cet ADR.

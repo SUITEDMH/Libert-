@@ -50,7 +50,7 @@ cochent pas les étapes Windows ci-dessous.
 ## 3 ter. Sauvegardes nommées et historique
 
 - [ ] avec F5, annuler ou saisir un nom vide : aucune nouvelle sauvegarde n'est écrite
-- [ ] avec F7, choisir une ligne et **Renommer** : le nom change, le payload et la décision de reprise restent identiques
+- [ ] avec F7, choisir une ligne et **Renommer** : le nom change et le payload reste identique ; une reprise lancée après le renommage fonctionne, et une mutation entre liste et relecture est refusée
 - [ ] vérifier qu'un nom dupliqué est accepté et qu'un nom de plus de 64 caractères ou contenant un contrôle est refusé
 - [ ] vérifier que les sauvegardes sans nom s'affichent « Sans nom » et que les slots `default` et `checkpoint` restent distincts
 
@@ -104,6 +104,13 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
 
 Chaque hook tourne avec `--no-saves` : la campagne ne touche jamais ta partie.
+
+## 4 ter bis. Calibration du streaming sur la machine cible
+
+- [ ] exécuter trois fois `dotnet run --project benchmarks/Libert.Benchmarks -c Release` et conserver les médianes de transition, de projection initiale et les allocations ;
+- [ ] lancer `godot --headless --path godot -- --view-benchmark --dynamic-world --no-saves` et rapporter les médianes 2D/3D avec et sans LOD ;
+- [ ] lancer en fenêtré `godot --path godot -- --view-benchmark --dynamic-world --no-saves` pour mesurer `FramePostDraw`, puis rapporter le matériel et le renderer ;
+- [ ] ne pas cocher de seuil `MaxEntities`/`MaxDuration` sans une décision séparée : les mesures locales ne valident pas la machine cible et `--dynamic-world` reste opt-in.
 
 ## 4 quater. La campagne dans la CI (suspendue)
 
