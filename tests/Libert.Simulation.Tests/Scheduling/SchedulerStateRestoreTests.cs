@@ -277,6 +277,37 @@ public sealed class SchedulerStateRestoreTests
     }
 
     [Fact]
+    public async Task Restore_AnInvalidSystemResult_IsRefusedWithoutConsumingRestore()
+    {
+        var system = new StatefulSystem("test.stateful") { InvalidRestoreResult = true };
+        var scheduler = await InitializedSchedulerAsync(system);
+
+        var refused = scheduler.RestoreSystemStates(
+            [Entry("test.stateful", state: "{\"count\":1}")], Seconds(0));
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal("scheduler.invalid_result", refused.Error?.Code);
+
+        system.InvalidRestoreResult = false;
+        Assert.True(scheduler.RestoreSystemStates(
+            [Entry("test.stateful", state: "{\"count\":1}")], Seconds(0)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Restore_AThrowingSystem_IsReturnedAsAResult()
+    {
+        var system = new StatefulSystem("test.stateful") { ThrowWhileRestoring = true };
+        var scheduler = await InitializedSchedulerAsync(system);
+
+        var result = scheduler.RestoreSystemStates(
+            [Entry("test.stateful", state: "{\"count\":1}")], Seconds(0));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("scheduler.restore_state_failed", result.Error?.Code);
+        Assert.Contains(nameof(InvalidOperationException), result.Error?.Details);
+    }
+
+    [Fact]
     public async Task Restore_Twice_IsRefused()
     {
         var scheduler = await InitializedSchedulerAsync("test.a");
@@ -334,6 +365,8 @@ public sealed class SchedulerStateRestoreTests
 
         public string? StateToCapture { get; set; }
         public bool ThrowWhileCapturing { get; set; }
+        public bool InvalidRestoreResult { get; set; }
+        public bool ThrowWhileRestoring { get; set; }
         public string? RestoredState { get; private set; }
 
         public ValueTask<Result> InitializeAsync(CancellationToken cancellationToken)
@@ -354,9 +387,12 @@ public sealed class SchedulerStateRestoreTests
 
         public Result RestoreState(string? state)
         {
+            if (ThrowWhileRestoring)
+                throw new InvalidOperationException("Broken restore.");
+
             RestoredState = state;
             StateToCapture = state;
-            return Result.Success();
+            return InvalidRestoreResult ? default : Result.Success();
         }
     }
 }

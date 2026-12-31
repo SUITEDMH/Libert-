@@ -58,9 +58,13 @@ public sealed class ComponentCodecRegistry
         public Result<object> Read(string json)
         {
             var read = inner.Read(json);
-            return read.IsSuccess
-                ? Result<object>.Success(read.Value)
-                : Result<object>.Failure(read.Error!);
+            if (read.IsSuccess)
+                return Result<object>.Success(read.Value);
+
+            var error = read.Error ?? new Error("entity.codec_invalid_result",
+                $"Codec '{Key}' returned a result that is neither a success nor a failure.",
+                ErrorSeverity.Error);
+            return Result<object>.Failure(error);
         }
     }
 }

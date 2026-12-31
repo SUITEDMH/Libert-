@@ -223,12 +223,25 @@ public sealed partial class SimulationScheduler
             if (system is not IStatefulSimulationSystem stateful)
                 continue;
 
-            var result = stateful.RestoreState(capturedById[system.Descriptor.Id].State);
-            if (result.IsFailure)
-                return Result.Failure(result.Error
-                    ?? new Error("scheduler.restore_state_failed",
-                        $"System '{system.Descriptor.Id}' failed to restore its state.",
-                        ErrorSeverity.Error));
+            var id = system.Descriptor.Id;
+            Result result;
+            try
+            {
+                result = stateful.RestoreState(capturedById[id].State);
+            }
+            catch (Exception exception)
+            {
+                return Result.Failure(Error.FromException("scheduler.restore_state_failed",
+                    $"System '{id}' threw while restoring its state",
+                    ErrorSeverity.Error, exception));
+            }
+
+            if (!result.IsSuccess)
+            {
+                return Result.Failure(result.Error ?? new Error("scheduler.invalid_result",
+                    $"System '{id}' returned a result that is neither a success nor a failure.",
+                    ErrorSeverity.Error));
+            }
         }
 
         // A system that was out of service when the save was written stays out
