@@ -462,10 +462,10 @@ public partial class Main
                 asyncOptions: new DynamicRegionAsyncOptions(
                     () => SessionCodecs.Build()));
         }
-        var scheduler = BuildScheduler(store, codecs, randomness, () => PlayerFocus(store),
-            dynamicRegions: _dynamicRegions);
-
         var selectedCapture = useStartupCapture ? RestorableCapture() : capture;
+        var scheduler = BuildScheduler(store, codecs, randomness, () => PlayerFocus(store),
+            dynamicRegions: _dynamicRegions, restoreCapture: selectedCapture);
+
         var resolvedSessionId = sessionId ?? selectedCapture?.SessionId ?? SessionId.New();
 
         // Player worlds always write to slots derived from their own session id.
@@ -499,6 +499,18 @@ public partial class Main
             ? "partie reprise"
             : $"partie reprise - slot '{_resumeSlot.Value}'";
     }
+
+    /// <summary>The objective projection never exceeds the validated 12-cell
+    /// freeze boundary, and never expands a smaller era radius.</summary>
+    private long NpcObjectiveRadiusCells =>
+        Math.Min(_simulationRadius, NpcSimulationLevelPolicy.ProjectionRadiusCells);
+
+    /// <summary>Selects the objective cadence inside the existing projection.
+    /// The policy is shared with the C# tests; no streaming or presentation LOD
+    /// is changed.</summary>
+    private static NpcSimulationLevel SelectNpcSimulationLevel(
+        WorldPosition focus, WorldPosition position, long radiusCells)
+        => NpcSimulationLevelPolicy.Select(focus, position, radiusCells);
 
     /// <summary>
     /// Resolves the focus from the store owned by this scheduler, never from a
