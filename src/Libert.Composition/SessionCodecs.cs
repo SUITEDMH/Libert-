@@ -25,6 +25,7 @@ public static class SessionCodecs
     {
         var codecs = new ComponentCodecRegistry();
         Register(codecs, new NeedsCodec());
+        Register(codecs, new NpcObjectiveRuntimeStateCodec());
         Register(codecs, new WalkerCodec());
         Register(codecs, new LocationCodec());
         Register(codecs, new CarriedByCodec());

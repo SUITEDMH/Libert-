@@ -12,8 +12,46 @@ public static class NpcObjectiveTransition
 {
     private const long CycleDetectionThreshold = 1_000;
 
+    /// <summary>
+    /// Upper bound for advances that must materialize every physiological
+    /// command. State-only advances keep their cycle optimization and are not
+    /// subject to this resource bound.
+    /// </summary>
+    internal const long MaxCommandAdvanceTicks = 1_000_000;
+
     public static Result<NpcObjectiveState> Advance(
         NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog)
+        => AdvanceCore(state, elapsedTicks, catalog, effects: null);
+
+    /// <summary>
+    /// Advances the same pure transition and exposes every completed objective
+    /// effect in logical order. The caller remains responsible for sending those
+    /// effects to the owner of <see cref="Needs"/>.
+    /// <remarks>Durations above <see cref="MaxCommandAdvanceTicks"/> are refused
+    /// because every command must be materialized; state-only advances do not
+    /// have this bound.</remarks>
+    /// </summary>
+    public static Result<NpcObjectiveAdvanceResult> AdvanceWithEffects(
+        NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (elapsedTicks > MaxCommandAdvanceTicks)
+            return Result<NpcObjectiveAdvanceResult>.Failure(new Error(
+                "ai.npc_command_duration_too_large",
+                "A command-emitting advance cannot exceed one million logical ticks.",
+                ErrorSeverity.Error));
+
+        var effects = new List<NpcNeedsEffect>();
+        var advanced = AdvanceCore(state, elapsedTicks, catalog, effects);
+        return advanced.IsFailure
+            ? Result<NpcObjectiveAdvanceResult>.Failure(advanced.Error!)
+            : Result<NpcObjectiveAdvanceResult>.Success(
+                new NpcObjectiveAdvanceResult(advanced.Value, effects.AsReadOnly()));
+    }
+
+    private static Result<NpcObjectiveState> AdvanceCore(
+        NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog,
+        List<NpcNeedsEffect>? effects)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         if (elapsedTicks < 0)
@@ -34,7 +72,11 @@ public static class NpcObjectiveTransition
         var current = state;
         var remainingElapsed = elapsedTicks;
         long consumed = 0;
-        Dictionary<NpcObjectiveState, long>? seen = elapsedTicks > CycleDetectionThreshold
+        // Skipping a repeated cycle is valid for a state-only advance. When
+        // commands are requested, every effect must remain observable, so the
+        // optimization is deliberately disabled on that path.
+        Dictionary<NpcObjectiveState, long>? seen = effects is null
+            && elapsedTicks > CycleDetectionThreshold
             ? new Dictionary<NpcObjectiveState, long>()
             : null;
 
@@ -108,6 +150,7 @@ public static class NpcObjectiveTransition
                 effect = NpcObjectiveRules.NeedsEffect(objective.Kind);
             }
 
+            effects?.Add(new NpcNeedsEffect(effect.HungerDelta, effect.EnergyDelta));
             var needs = ApplyEffect(current.Needs, effect);
             var next = NpcObjectivePlanner.Select(needs, null, catalog);
             if (next.IsFailure)

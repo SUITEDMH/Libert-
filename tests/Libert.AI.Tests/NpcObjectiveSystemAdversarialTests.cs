@@ -1,0 +1,85 @@
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Time;
+using Libert.Simulation.Systems;
+using Libert.World;
+
+namespace Libert.AI.Tests;
+
+public sealed class NpcObjectiveSystemAdversarialTests
+{
+    [Fact]
+    public void DeterministicSweep_MatchesThePureReferenceAtEveryLevelBoundary()
+    {
+        Needs[] needs =
+        [
+            new(0, 100), new(70, 100), new(70, 30), new(0, 30)
+        ];
+        int[] engineSteps = [1, 4, 59, 60, 61, 240, 500, 1_100];
+
+        foreach (var initialNeeds in needs)
+        foreach (var level in Enum.GetValues<NpcSimulationLevel>())
+        foreach (var steps in engineSteps)
+        {
+            var store = new EntityStore();
+            var id = store.Create().Value;
+            Assert.True(store.Set(id, initialNeeds).IsSuccess);
+            Assert.True(store.Set(id, new Location(new WorldPosition(0, 0))).IsSuccess);
+            Assert.True(store.Set(id,
+                NpcObjectiveRuntimeState.Create(level)).IsSuccess);
+            var needsOwner = new NeedsSystem(store);
+            var system = new NpcObjectiveSystem(store, needsOwner);
+
+            for (var step = 0; step < steps; step++)
+            {
+                var result = system.Execute(new SimulationStepContext(
+                    SessionId.New(), step, new SimulationInstant(step),
+                    new SimulationDuration(166_667)));
+                Assert.Equal(SystemExecutionStatus.Completed, result.Status);
+            }
+
+            var totalNumerator = (Int128)steps * 166_667
+                * NpcSimulationCadence.TicksPerSecond;
+            var totalLogical = (long)(totalNumerator / TimeSpan.TicksPerSecond);
+            var batch = NpcSimulationCadence.For(level);
+            var consumed = totalLogical - totalLogical % batch;
+            var expected = NpcObjectiveTransition.Advance(
+                NpcObjectiveState.Initial(initialNeeds), consumed,
+                NpcHabitCatalog.Default);
+            Assert.True(expected.IsSuccess);
+
+            var actualNeeds = store.Get<Needs>(id).Value;
+            var actualRuntime = store.Get<NpcObjectiveRuntimeState>(id).Value;
+            Assert.Equal(expected.Value.Needs, actualNeeds);
+            Assert.Equal(expected.Value.Objective, actualRuntime.Objective);
+            Assert.Equal(totalLogical % batch, actualRuntime.PendingTicks);
+            Assert.Equal((long)(totalNumerator % TimeSpan.TicksPerSecond),
+                actualRuntime.EngineRemainder);
+        }
+    }
+
+    [Fact]
+    public void ExtremeCommandDurations_AreRefusedWithoutMutation()
+    {
+        var initial = NpcObjectiveState.Initial(Needs.Fresh);
+        var pure = NpcObjectiveTransition.AdvanceWithEffects(
+            initial, long.MaxValue, NpcHabitCatalog.Default);
+        Assert.True(pure.IsFailure);
+        Assert.Equal("ai.npc_command_duration_too_large", pure.Error?.Code);
+
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        var runtime = NpcObjectiveRuntimeState.Create(NpcSimulationLevel.Detailed);
+        Assert.True(store.Set(id, Needs.Fresh).IsSuccess);
+        Assert.True(store.Set(id, runtime).IsSuccess);
+        var system = new NpcObjectiveSystem(store, new NeedsSystem(store));
+        var result = system.Execute(new SimulationStepContext(
+            SessionId.New(), 0, new SimulationInstant(0),
+            new SimulationDuration(long.MaxValue)));
+
+        Assert.Equal(SystemExecutionStatus.Failed, result.Status);
+        Assert.Equal("ai.npc_runtime_duration_too_large", result.Error?.Code);
+        Assert.Equal(Needs.Fresh, store.Get<Needs>(id).Value);
+        Assert.Equal(runtime, store.Get<NpcObjectiveRuntimeState>(id).Value);
+    }
+}
