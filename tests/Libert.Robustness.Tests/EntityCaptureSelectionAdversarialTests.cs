@@ -90,6 +90,7 @@ public sealed class EntityCaptureSelectionAdversarialTests
 
         Assert.True(read.IsFailure);
         Assert.Equal("entity.restore_invalid_state", read.Error?.Code);
+        Assert.Contains("Adversarial read failure.", read.Error?.Details);
 
         var targetStore = new EntityStore();
         var target = new EntityStoreSystem(targetStore, readCodecs);
@@ -98,6 +99,18 @@ public sealed class EntityCaptureSelectionAdversarialTests
         Assert.True(restored.IsFailure);
         Assert.Equal("entity.restore_invalid_state", restored.Error?.Code);
         Assert.Empty(targetStore.All());
+
+        var existingStore = new EntityStore();
+        Assert.True(existingStore.AddEntity(Id).IsSuccess);
+        Assert.True(existingStore.Add(Id, new Needs(50, 70)).IsSuccess);
+        var existingSystem = new EntityStoreSystem(existingStore, codecs);
+        var existing = existingSystem.RestoreSelected(capture, [Id]);
+
+        Assert.True(existing.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", existing.Error?.Code);
+        Assert.Contains("Adversarial codec failure.", existing.Error?.Details);
+        Assert.Equal(1, existingStore.Count);
+        Assert.Equal(new Needs(50, 70), existingStore.Get<Needs>(Id).Value);
     }
 
     [Fact]

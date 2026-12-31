@@ -627,8 +627,7 @@ public sealed class EntityStoreSystem
                 if (!JsonNode.DeepEquals(before, after))
                     return Duplicate(source.Info.Id);
             }
-            catch (Exception exception) when (exception is JsonException
-                or InvalidOperationException or ArgumentException)
+            catch (Exception exception)
             {
                 return Error.FromException("entity.restore_invalid_state",
                     "An existing component could not be compared", ErrorSeverity.Error, exception);

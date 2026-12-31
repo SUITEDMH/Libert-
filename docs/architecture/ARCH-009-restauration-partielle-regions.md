@@ -80,7 +80,10 @@ première passe est réservé au planificateur de composition ; il ne permet pas
 Les exceptions levées par `codec.Read` pendant `ReadCapturedState` ou `RestoreState`
 sont converties en `entity.restore_invalid_state`, avec l’exception conservée dans
 l’erreur. La lecture ne touche pas au store et une restauration refusée ne laisse
-aucune entité partielle derrière elle.
+aucune entité partielle derrière elle. La même garantie vaut pour une exception
+levée par `codec.Write` lors de la comparaison d’une entité déjà présente dans
+`RestoreSelected` : elle retourne `entity.restore_invalid_state`, conserve le détail
+de l’exception et ne modifie aucune entité.
 
 ## 3. Fermeture des dépendances
 
