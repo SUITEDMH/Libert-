@@ -60,7 +60,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - Une sauvegarde legacy sans marqueur est lue uniquement avec un nom exact unique, puis migrée ; un nom absent ou ambigu est refusé.
 - Les trois scénarios SQLite de `PlayerIdentityRestoreTests` couvrent ces cas, y compris une nouvelle sauvegarde après migration.
 - Le schéma SQLite v5 ajoute le nom facultatif `SaveName` sans changer les payloads ; la migration v4 conserve les lignes et leurs slots, et les tests couvrent la rétention par slot et la conservation des checkpoints.
-- `SaveName`, `INamedSessionCaptureWriter`, `SaveNamedAsync` et `RenameAsync` transportent un libellé sans en faire une identité : noms dupliqués autorisés, refus des noms invalides et renommage exact `(SnapshotId, SlotId)` sans changer la reprise.
+- `SaveName`, `INamedSessionCaptureWriter`, `SaveNamedAsync` et `RenameAsync` transportent un libellé sans en faire une identité : noms dupliqués autorisés, refus des noms invalides et renommage exact `(SnapshotId, SlotId)` sans changer le payload. Une reprise lancée après le renommage conserve sa décision ; une mutation du nom entre la liste et la relecture est désormais refusée.
 - `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont des contrats Core purs, avec cinq tests et l'ADR-0009 ; aucune activité par données n'est branchée.
 - Le parseur de capture refuse désormais les champs d'enveloppe JSON inconnus à la racine, sur une entité et sur un composant, avec trois cas de non-régression et aucune écriture partielle.
 - La lecture SQLite vérifie les classes de stockage avec `typeof(...)` : huit lignes altérées sont refusées dans une `Result`, sans conversion implicite ; `UniverseContext NULL` et les migrations legacy restent valides.
@@ -74,7 +74,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 - F5 ouvre le dialogue de nom et écrit une sauvegarde manuelle nommée dans `default` ; F7 lit l’historique des slots connus/recherchés et renomme exactement une ligne. Le hook `--named-saves-test` passe **21 vérifications** en modes normal et `--dynamic-world`, sur `user://test/named-saves-test.db`, sans ouvrir la base du joueur.
 - Les tests adversaires `EntityCaptureSelectionAdversarialTests` refusent les captures décodées malformées et convertissent les erreurs de codec en `Result`, sans fragment illisible ni exception échappée.
 - L’initialisation exécute `PRAGMA integrity_check` avant migration ou passage en WAL ; une page de données corrompue est refusée avec `persistence.database_initialize_failed`. La récupération automatique après corruption reste ouverte.
-- La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues sont comparées à celles de la liste pour refuser toute mutation entre les deux.
+- La reprise par slot relit le snapshot avec `SnapshotId + SlotId` dans une même requête SQL ; un identifiant connu mais rattaché à un autre slot est refusé, sans fallback. Les métadonnées lues, `Name` compris, sont comparées à celles de la liste pour refuser toute mutation de ces champs entre les deux.
 
 ## 3. Ce qui n'est pas prouvé
 

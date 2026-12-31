@@ -136,6 +136,10 @@ public sealed class SessionResumeAdversarialTests
         {
             SlotId = SaveSlotId.Parse("another-slot")
         }, snapshot));
+        Assert.False(SessionResume.HasSameResumeMetadata(info with
+        {
+            Name = SaveName.Parse("renamed")
+        }, snapshot));
     }
 
     /// <summary>

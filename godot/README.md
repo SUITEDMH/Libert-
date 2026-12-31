@@ -125,7 +125,7 @@ godot --headless --path godot -- --slots-test --no-saves
 
 ## Sauvegardes nommées et historique
 
-Le nom est une métadonnée SQLite v5 facultative, pas une partie du payload de capture. Les anciennes lignes migrées restent sans nom et restent reprisables. Un nom est non vide, limité à **64 caractères**, sans caractère de contrôle ; deux sauvegardes peuvent porter le même nom. Le renommage vise exactement `(SnapshotId, SlotId)` et ne change ni le payload ni la décision de reprise.
+Le nom est une métadonnée SQLite v5 facultative, pas une partie du payload de capture. Les anciennes lignes migrées restent sans nom et restent reprisables. Un nom est non vide, limité à **64 caractères**, sans caractère de contrôle ; deux sauvegardes peuvent porter le même nom. Le renommage vise exactement `(SnapshotId, SlotId)` et ne change pas le payload. Une reprise lancée après le renommage conserve sa décision ; si le nom change entre la liste et la relecture pendant `SessionResume.DecideAsync`, celle-ci est refusée plutôt que de reprendre une métadonnée différente.
 
 - **F5** demande le nom d'une nouvelle sauvegarde manuelle. Annuler ou saisir un nom invalide n'écrit rien.
 - **F7** affiche les sauvegardes des slots connus de l'hôte (`default`, `checkpoint`, et tout slot explicitement recherché). Choisir une ligne puis **Renommer** applique le nouveau nom ; les sauvegardes sans nom sont affichées « Sans nom ».

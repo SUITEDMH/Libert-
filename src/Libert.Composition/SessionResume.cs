@@ -204,7 +204,8 @@ public static class SessionResume
             && expected.FormatVersion == actual.FormatVersion
             && expected.SimulationInstant == actual.SimulationInstant
             && expected.SavedAtUtc == actual.SavedAtUtc
-            && expected.SlotId == actual.SlotId;
+            && expected.SlotId == actual.SlotId
+            && expected.Name == actual.Name;
 
     /// <summary>
     /// What the payload parser accepts and the session would refuse a moment
