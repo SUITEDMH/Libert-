@@ -278,6 +278,28 @@ GPU ni un seuil de rendu. Les seuils `MaxEntities`/`MaxDuration`, la politique d
 gel et l’activation de `--dynamic-world` restent inchangés ; la calibration sur
 machine cible reste ouverte.
 
+### Passe courante du 2026-12-30 — HEAD `7177034`
+
+Trois nouvelles exécutions Linux Release de
+`dotnet run --project benchmarks/Libert.Benchmarks -c Release --no-restore`
+sont conservées dans `/tmp/libert-benchmarks-current-pass-1.log` à
+`/tmp/libert-benchmarks-current-pass-3.log`. Les fourchettes ci-dessous sont un
+instantané distinct des passes historiques :
+
+| Mesure | N=100 | N=1 000 | N=10 000 |
+|---|---:|---:|---:|
+| Transition atomique (ms) | 0,984–1,025 | 18,427–25,239 | 57,348–69,152 |
+| Projection initiale (ms) | 0,466–0,501 | 2,509–2,810 | 68,644–74,019 |
+| Allocations initiales (Kio/op) | 281,90–281,99 | 3 012,47–3 012,56 | 26 628,75–26 628,84 |
+| Allocations de transition (Kio/op) | 492,08–492,17 | 4 705,01–4 705,16 | 43 216,64–43 218,73 |
+
+Les trois passes Godot 4.8 Mono headless (`/tmp/libert-view-benchmark-current-pass-1.log`
+à `-3.log`) donnent, avec/sans LOD, **6,893–6,904/6,893–6,898 ms en 2D** et
+**6,896–6,908/6,903–6,913 ms en 3D**. Ces mesures ne valident ni un gain GPU ni un
+seuil de rendu. Les seuils `MaxEntities`/`MaxDuration`, la politique de gel et
+l'activation de `--dynamic-world` restent inchangés ; la calibration sur machine
+cible reste ouverte.
+
 La variabilité à `N=10 000` est un signal de calibration, pas un défaut fonctionnel
 nouveau. Aucune valeur `MaxEntities`, `MaxDuration` ou de politique de gel
 n'est activée par cette passe ; les seuils restent à calibrer sur la machine cible
