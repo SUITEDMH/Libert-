@@ -232,7 +232,8 @@ public partial class Main
 
         var scheduler = BuildScheduler(
             restoredStore, codecs, randomness, () => _habitant,
-            events: new DomainEventDispatcher(), dynamicRegions: restoredDynamic);
+            events: new DomainEventDispatcher(), dynamicRegions: restoredDynamic,
+            restoreCapture: capture);
         var restored = new SessionCoordinator(
             capture.SessionId, scheduler, randomness: randomness, saveOptions: null);
         try

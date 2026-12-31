@@ -80,6 +80,16 @@ public partial class Main
             AssertSameSoakStore(continuous, restored, 0);
             _hooks.Check(true, "deux sessions issues de la même capture");
 
+            var objectiveIds = continuous.Store.With<NpcObjectiveRuntimeState>().ToArray();
+            if (objectiveIds.Length == 0)
+                throw new InvalidOperationException(
+                    "la composition hôte n'a initialisé aucun runtime PNJ");
+            var initialObjectives = objectiveIds.ToDictionary(
+                id => id,
+                id => continuous.Store.Get<NpcObjectiveRuntimeState>(id).Value);
+            AssertNpcProximityPolicy();
+            _hooks.Check(true, "les niveaux de proximité respectent les bornes 4/8/12");
+
             var initialTick = initial.LastCompletedTickIndex ?? -1;
             for (var tick = 1; tick <= SoakTestTicks; tick++)
             {
@@ -92,6 +102,17 @@ public partial class Main
                 AssertSameSoakStore(continuous, restored, tick);
                 AssertSoakInvariants(continuous, initialTick + tick);
                 AssertSoakInvariants(restored, initialTick + tick);
+
+                if (tick == 1)
+                {
+                    var advanced = objectiveIds.Any(id =>
+                        continuous.Store.Get<NpcObjectiveRuntimeState>(id).Value
+                        != initialObjectives[id]);
+                    if (!advanced)
+                        throw new InvalidOperationException(
+                            "le runtime PNJ hôte n'a pas avancé au premier tick");
+                    _hooks.Check(true, "le runtime PNJ avance dans la composition hôte");
+                }
 
                 if (tick % SoakTestRestoreEvery != 0)
                     continue;
@@ -159,7 +180,7 @@ public partial class Main
         var codecs = SessionCodecs.Build();
         var randomness = new SimulationRandomness(randomCapture.SessionSeed);
         var scheduler = BuildScheduler(store, codecs, randomness,
-            () => _habitant, new DomainEventDispatcher());
+            () => _habitant, new DomainEventDispatcher(), restoreCapture: capture);
         SessionCoordinator? session = null;
         try
         {
@@ -255,12 +276,54 @@ public partial class Main
                 $"capture différente {moment} au tick {tick}");
     }
 
+    private static void AssertNpcProximityPolicy()
+    {
+        var focus = new WorldPosition(0, 0);
+        var cases = new (long Distance, NpcSimulationLevel Expected)[]
+        {
+            (0, NpcSimulationLevel.Detailed),
+            (4, NpcSimulationLevel.Detailed),
+            (5, NpcSimulationLevel.Intermediate),
+            (8, NpcSimulationLevel.Intermediate),
+            (9, NpcSimulationLevel.Aggregated),
+            (12, NpcSimulationLevel.Aggregated)
+        };
+        foreach (var test in cases)
+        {
+            var actual = SelectNpcSimulationLevel(
+                focus, new WorldPosition(test.Distance, 0), radiusCells: 12);
+            if (actual != test.Expected)
+                throw new InvalidOperationException(
+                    $"niveau de proximité incorrect à distance {test.Distance} : "
+                    + $"{actual} au lieu de {test.Expected}");
+        }
+    }
+
     private static void AssertSoakInvariants(SoakWorld world, long expectedTick)
     {
         var store = world.Store;
         if (store.All().Distinct().Count() != store.Count)
             throw new InvalidOperationException("des identifiants d'entités sont dupliqués");
 
+        foreach (var id in store.With<NpcObjectiveRuntimeState>())
+        {
+            var runtime = store.Get<NpcObjectiveRuntimeState>(id);
+            if (runtime.IsFailure)
+                throw new InvalidOperationException(
+                    $"runtime PNJ illisible sur l'entité '{id}'");
+            var valid = NpcObjectiveRuntimeStateRules.Validate(runtime.Value);
+            if (valid.IsFailure)
+                throw new InvalidOperationException(
+                    $"runtime PNJ invalide sur l'entité '{id}' : {valid.Error?.Code}");
+            var needs = store.Get<Needs>(id);
+            if (needs.IsFailure)
+                throw new InvalidOperationException(
+                    $"besoins absents du PNJ avec runtime '{id}'");
+            valid = NpcObjectiveRules.ValidateNeeds(needs.Value);
+            if (valid.IsFailure)
+                throw new InvalidOperationException(
+                    $"besoins PNJ invalides sur l'entité '{id}' : {valid.Error?.Code}");
+        }
         foreach (var id in store.With<Needs>())
         {
             var needs = store.Get<Needs>(id);

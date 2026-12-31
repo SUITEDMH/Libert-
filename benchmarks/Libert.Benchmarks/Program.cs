@@ -33,6 +33,7 @@ internal static class Program
         TransitionBenchmarks.Run();
         ResourceProjectionBenchmarks.Run();
         SchedulerBenchmarks.Run();
+        NpcObjectiveBenchmarks.Run();
         ZonesBenchmarks.Run();
         LocomotionBenchmarks.Run();
         ViewBenchmarks.Run();

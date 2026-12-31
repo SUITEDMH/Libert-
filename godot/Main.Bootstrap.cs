@@ -347,11 +347,15 @@ public partial class Main
     /// startup builds one, and the resume hook builds a second one on a fresh
     /// store, so the hook proves the real composition and not a copy of it.
     /// </summary>
+    /// <param name="restoreCapture">The capture being restored, or null for a
+    /// new session. It preserves compatibility with captures that predate the
+    /// objective runtime.</param>
     private SimulationScheduler BuildScheduler(
         EntityStore store, ComponentCodecRegistry codecs,
         SimulationRandomness randomness, Func<EntityId?> inhabitant,
         DomainEventDispatcher? events = null,
-        DynamicRegionStreamer? dynamicRegions = null)
+        DynamicRegionStreamer? dynamicRegions = null,
+        SessionCapture? restoreCapture = null)
     {
         var eventDispatcher = events ?? _events
             ?? throw new InvalidOperationException("Le dispatcher d'événements doit exister.");
@@ -365,13 +369,17 @@ public partial class Main
 
         // The era declares its systems in the content document; this
         // switch is the only place a system_id becomes a running system.
+        // Keep the needs owner: objective commands must go through this exact
+        // instance, not through a second system with independent state. The
+        // owner can also be used when an era only declares the objective system.
+        var needsSystem = new NeedsSystem(store);
         foreach (var systemId in _eraSystems)
         {
             Result registered;
             switch (systemId)
             {
                 case "ai.needs":
-                    registered = scheduler.Register(new NeedsSystem(store));
+                    registered = scheduler.Register(needsSystem);
                     break;
                 case "ai.health":
                     registered = scheduler.Register(new HealthSystem(store));
@@ -408,6 +416,26 @@ public partial class Main
                 throw new InvalidOperationException(
                     $"Enregistrement du système {systemId} impossible : "
                     + registered.Error?.Code);
+        }
+
+        // The objective runtime is host composition, not a new content entry.
+        // It is opt-in per entity through NpcObjectiveRuntimeState; registering
+        // it here does not add objectives to legacy entities or to the player.
+        // A legacy capture may omit this stateless system: the descriptor lets
+        // it start without adding any entity component. A versioned capture that
+        // predates the system is left untouched instead of being refused or
+        // silently upgraded; that restore keeps the system absent.
+        if (NpcObjectiveComposition.ShouldRegisterForCapture(restoreCapture))
+        {
+            var objectiveRegistration = scheduler.Register(new NpcObjectiveSystem(
+                store, needsSystem,
+                focusProvider: inhabitant,
+                radiusCells: NpcObjectiveRadiusCells,
+                levelProvider: SelectNpcSimulationLevel));
+            if (!objectiveRegistration.IsSuccess)
+                throw new InvalidOperationException(
+                    "Enregistrement du système ai.npc_objectives impossible : "
+                    + objectiveRegistration.Error?.Code);
         }
 
         return scheduler;
@@ -509,8 +537,30 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Matérialisation des familles impossible : {materialized.Error?.Code}"
                 + $" - {materialized.Error?.Message}");
+
+        // Social entities are the host's explicit objective opt-in. Add, rather
+        // than Set: an existing physiological or restored runtime component is
+        // never silently replaced. This method is only called for a fresh world,
+        // so legacy captures are not retrofitted during restore.
+        foreach (var npc in materialized.Value.Characters.Values)
+        {
+            var needs = store.Add(npc, Needs.Fresh);
+            if (needs.IsFailure)
+                throw new InvalidOperationException(
+                    $"Besoins du PNJ {npc} impossibles à initialiser : "
+                    + $"{needs.Error?.Code} - {needs.Error?.Message}");
+            var runtime = store.Add(npc,
+                NpcObjectiveRuntimeState.Create(NpcSimulationLevel.Detailed));
+            if (runtime.IsFailure)
+                throw new InvalidOperationException(
+                    $"Objectifs du PNJ {npc} impossibles à initialiser : "
+                    + $"{runtime.Error?.Code} - {runtime.Error?.Message}");
+        }
+
         Log($"familles sociales : {materialized.Value.Families.Count}, "
             + $"personnages : {materialized.Value.Characters.Count}");
+        Log($"objectifs PNJ : {materialized.Value.Characters.Count}, "
+            + "niveaux 1/4/60 par proximité");
     }
 
     /// <summary>The zones of the map: plain, camp, water, and the four borders.</summary>

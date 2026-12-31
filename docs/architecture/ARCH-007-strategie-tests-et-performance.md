@@ -305,6 +305,24 @@ nouveau. Aucune valeur `MaxEntities`, `MaxDuration` ou de politique de gel
 n'est activée par cette passe ; les seuils restent à calibrer sur la machine cible
 et `--dynamic-world` reste opt-in.
 
+### `ai.npc_objectives` — un `Execute`, N PNJ projetés
+
+Instantané Linux Release du 2026-12-23, 15 itérations (7 à N=10 000) et 10
+warmups, avec le fournisseur de proximité de l'hôte. Les allocations sont
+mesurées sur le thread appelant ; ces valeurs ne sont ni des assertions de tests
+ni des seuils universels.
+
+| PNJ projetés | Médiane | Allocations |
+|---|---:|---:|
+| 100 | 172,40 µs | 0,07 Kio/tick |
+| 1 000 | 1 748,20 µs | 0,07 Kio/tick |
+| 10 000 | 5 558,50 µs | 0,07 Kio/tick |
+
+Le scénario est rejoué par `NpcObjectiveBenchmarks` dans
+`benchmarks/Libert.Benchmarks`. Les durées peuvent varier avec la machine et la
+charge ; les allocations sont suivies comme signal de régression, pas comme un
+budget temps réel.
+
 ### Ordonnanceur — un tick complet
 
 | Systèmes | Coût par `Execute` |

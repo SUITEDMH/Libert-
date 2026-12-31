@@ -294,6 +294,46 @@ public sealed class EntityStoreTests
     }
 
     [Fact]
+    public void With_TracksMembershipChangesAndCreationOrder()
+    {
+        var store = new EntityStore();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        Assert.Empty(store.With<HealthComponent>());
+
+        // Set attaches a missing component as well as replacing an existing one.
+        Assert.True(store.Set(first, new HealthComponent(1)).IsSuccess);
+        Assert.Equal([first], store.With<HealthComponent>().ToArray());
+        Assert.True(store.Set(first, new HealthComponent(2)).IsSuccess);
+        Assert.Equal([first], store.With<HealthComponent>().ToArray());
+        Assert.True(store.Set(second, new HealthComponent(3)).IsSuccess);
+        Assert.Equal([first, second], store.With<HealthComponent>().ToArray());
+
+        Assert.True(store.RemoveComponent<HealthComponent>(first).IsSuccess);
+        Assert.Equal([second], store.With<HealthComponent>().ToArray());
+        Assert.True(store.Add(first, new HealthComponent(4)).IsSuccess);
+        Assert.Equal([first, second], store.With<HealthComponent>().ToArray());
+        Assert.True(store.ReorderCreation([second, first]).IsSuccess);
+        Assert.Equal([second, first], store.With<HealthComponent>().ToArray());
+        Assert.True(store.Remove(second).IsSuccess);
+        Assert.Equal([first], store.With<HealthComponent>().ToArray());
+    }
+
+    [Fact]
+    public void GetComponents_ReturnsRawValuesAfterRepeatedStructSets()
+    {
+        var store = new EntityStore();
+        var id = store.Create().Value;
+        Assert.True(store.Set(id, new HealthComponent(1)).IsSuccess);
+        Assert.True(store.Set(id, new HealthComponent(2)).IsSuccess);
+
+        var entry = Assert.Single(store.GetComponents(id).Value);
+        Assert.Equal(typeof(HealthComponent), entry.Type);
+        Assert.Equal(new HealthComponent(2), Assert.IsType<HealthComponent>(entry.Value));
+        Assert.Equal(new HealthComponent(2), store.Get<HealthComponent>(id).Value);
+    }
+
+    [Fact]
     public void StateVersion_TracksSuccessfulMutationsAndIgnoresRefusals()
     {
         var store = new EntityStore();
