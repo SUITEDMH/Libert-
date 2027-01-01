@@ -2,6 +2,7 @@ using Libert.AI;
 using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Economy;
+using Libert.Simulation.Activities;
 using Libert.World;
 
 namespace Libert.Composition;
@@ -55,6 +56,7 @@ public static class SessionCodecs
         Register(codecs, new MarketStateCodec());
         Register(codecs, new InheritanceSettlementCodec());
         Register(codecs, new ResourceNodeCodec());
+        Register(codecs, new DeferredActivityEffectQueueCodec());
         return codecs;
     }
 

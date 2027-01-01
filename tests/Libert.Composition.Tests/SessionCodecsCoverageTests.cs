@@ -20,7 +20,8 @@ public sealed class SessionCodecsCoverageTests
         typeof(Libert.AI.NeedsCodec),
         typeof(Libert.Characters.AppearanceCodec),
         typeof(Libert.World.LocationCodec),
-        typeof(Libert.Economy.StockCodec)
+        typeof(Libert.Economy.StockCodec),
+        typeof(Libert.Simulation.Activities.DeferredActivityEffectQueue)
     ];
 
     [Fact]

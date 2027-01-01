@@ -24,9 +24,11 @@ public static class ContentActivityEvents
 {
     public static ContentActivityExecuted Executed(
         ActivityContext context,
-        ContentActivityDefinition definition)
+        ContentActivityDefinition definition,
+        Guid? correlationId = null)
         => new(
-            EventId.New(), 1, context.Instant, context.SessionId, Guid.NewGuid(),
+            EventId.New(), 1, context.Instant, context.SessionId,
+            correlationId ?? Guid.NewGuid(),
             context.Definition.Id, definition.Definition.Version,
             context.Actor, context.Target, definition.Action);
 }

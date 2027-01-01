@@ -2,6 +2,7 @@ using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
+using Libert.Simulation.Activities;
 using Libert.Simulation.Entities;
 using Libert.World;
 
@@ -614,6 +615,16 @@ public static class WorldRegionRestore
                     {
                         foreach (var link in conflicts.Links)
                             yield return link.OtherFamily;
+                    }
+                    break;
+                case DeferredActivityEffectQueue queue:
+                    if (queue.Effects.IsDefaultOrEmpty)
+                        break;
+                    foreach (var effect in queue.Effects)
+                    {
+                        yield return effect.Context.Actor;
+                        if (effect.Context.Target is { } target)
+                            yield return target;
                     }
                     break;
             }

@@ -23,6 +23,13 @@ public static class ContentActivityExecutor
         EntityStore store,
         ContentCatalog catalog,
         ActivityContext context)
+        => Execute(store, catalog, context, correlationId: null);
+
+    internal static ActivityResult Execute(
+        EntityStore store,
+        ContentCatalog catalog,
+        ActivityContext context,
+        Guid? correlationId)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -51,9 +58,9 @@ public static class ContentActivityExecutor
 
             return definition.Action switch
             {
-                ContentActivityAction.Harvest => Harvest(store, catalog, context, definition),
-                ContentActivityAction.AssignJob => AssignJob(store, catalog, context, definition),
-                ContentActivityAction.AddStock => AddStock(store, catalog, context, definition),
+                ContentActivityAction.Harvest => Harvest(store, catalog, context, definition, correlationId),
+                ContentActivityAction.AssignJob => AssignJob(store, catalog, context, definition, correlationId),
+                ContentActivityAction.AddStock => AddStock(store, catalog, context, definition, correlationId),
                 _ => Refused(MakeError("activity.unsupported_action",
                     $"L'action de '{context.Definition.Id}' n'est pas prise en charge."))
             };
@@ -70,7 +77,8 @@ public static class ContentActivityExecutor
         EntityStore store,
         ContentCatalog catalog,
         ActivityContext context,
-        ContentActivityDefinition definition)
+        ContentActivityDefinition definition,
+        Guid? correlationId)
     {
         if (context.Target is not { } target)
             return Refused(MakeError("activity.target_required",
@@ -108,7 +116,7 @@ public static class ContentActivityExecutor
             return Refused(MakeError("activity.production_mismatch",
                 $"Le métier '{occupation.Value.Job}' ne produit pas '{resource}'."));
 
-        return ExecuteTransactional(store, context, definition, transactionStore =>
+        return ExecuteTransactional(store, context, definition, correlationId, transactionStore =>
         {
             var taken = Harvesting.Take(transactionStore, context.Actor, target, definition.Quantity);
             if (taken.IsFailure)
@@ -125,7 +133,8 @@ public static class ContentActivityExecutor
         EntityStore store,
         ContentCatalog catalog,
         ActivityContext context,
-        ContentActivityDefinition definition)
+        ContentActivityDefinition definition,
+        Guid? correlationId)
     {
         if (definition.Job is not { } jobId)
             return Refused(MakeError("activity.job_required",
@@ -146,7 +155,7 @@ public static class ContentActivityExecutor
             return Refused(MakeError("history.before_birth",
                 "Une affectation de métier ne peut pas précéder la naissance."));
 
-        return ExecuteTransactional(store, context, definition,
+        return ExecuteTransactional(store, context, definition, correlationId,
             transactionStore => Jobs.Assign(
                 transactionStore, context.Actor, jobId, context.Instant));
     }
@@ -155,7 +164,8 @@ public static class ContentActivityExecutor
         EntityStore store,
         ContentCatalog catalog,
         ActivityContext context,
-        ContentActivityDefinition definition)
+        ContentActivityDefinition definition,
+        Guid? correlationId)
     {
         if (definition.Resource is not { } resource)
             return Refused(MakeError("activity.resource_required",
@@ -172,7 +182,7 @@ public static class ContentActivityExecutor
             return Refused(MakeError("economy.quantity_overflow",
                 "Le stock déborderait la capacité d'un entier long."));
 
-        return ExecuteTransactional(store, context, definition,
+        return ExecuteTransactional(store, context, definition, correlationId,
             transactionStore => Stocks.Add(
                 transactionStore, context.Actor, resource, definition.Quantity));
     }
@@ -181,6 +191,7 @@ public static class ContentActivityExecutor
         EntityStore store,
         ActivityContext context,
         ContentActivityDefinition definition,
+        Guid? correlationId,
         Func<EntityStore, Result> operation)
     {
         var transaction = StoreTransaction.Capture(store);
@@ -198,7 +209,7 @@ public static class ContentActivityExecutor
 
             var completed = ActivityResult.Completed(new IDomainEvent[]
             {
-                ContentActivityEvents.Executed(context, definition)
+                ContentActivityEvents.Executed(context, definition, correlationId)
             });
             var committed = transaction.Value.Commit(store);
             return committed.IsFailure
@@ -230,7 +241,7 @@ public static class ContentActivityExecutor
     /// The original snapshot is retained only to avoid emitting updates for
     /// entities whose information and components did not change.
     /// </summary>
-    private sealed class StoreTransaction
+    internal sealed class StoreTransaction
     {
         private readonly EntityStore _store;
         private readonly ImmutableArray<EntitySnapshot> _before;
