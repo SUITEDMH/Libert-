@@ -55,6 +55,7 @@ public partial class Main
             Log($"échec du démarrage : {exception}");
             GD.PrintErr($"[Libert] échec du démarrage : {exception}");
             _session = null;
+            _activityRuntime = null;
             if (_status is not null)
                 _status.Text = $"Échec du démarrage :\n{exception.Message}";
             else
@@ -357,6 +358,10 @@ public partial class Main
         _eventSubscriptions.Add(_events.Subscribe<FamilyConflictResolved>(
             "host.log", 0, resolved => Log($"conflit résolu : {resolved.Family} ↔ {resolved.OtherFamily}")));
     }
+    private sealed record HostSchedulerComposition(
+        SimulationScheduler Scheduler,
+        ActivityRuntime? ActivityRuntime);
+
     /// <summary>The scheduler, the systems the era declares, and the session they run in.</summary>
     /// <summary>
     /// One scheduler with the systems the era declares, on the given store. The
@@ -366,7 +371,7 @@ public partial class Main
     /// <param name="restoreCapture">The capture being restored, or null for a
     /// new session. It preserves compatibility with captures that predate the
     /// objective runtime.</param>
-    private SimulationScheduler BuildScheduler(
+    private HostSchedulerComposition BuildScheduler(
         EntityStore store, ComponentCodecRegistry codecs,
         SimulationRandomness randomness, Func<EntityId?> inhabitant,
         DomainEventDispatcher? events = null,
@@ -434,6 +439,23 @@ public partial class Main
                     + registered.Error?.Code);
         }
 
+        // Content activities are host composition, not a new era system_id.
+        // Fresh sessions and captures that already contain this runtime use the
+        // default deferred queue. A marked capture that predates it is left
+        // unchanged; an unmarked legacy capture keeps the compatibility fallback.
+        ActivityRuntime? activityRuntime = null;
+        if (ActivityRuntimeComposition.ShouldRegisterForCapture(restoreCapture))
+        {
+            var catalog = _catalog
+                ?? throw new InvalidOperationException("Catalogue de contenus non chargé.");
+            activityRuntime = new ActivityRuntime(store, catalog, eventDispatcher);
+            var activityRegistration = scheduler.Register(activityRuntime);
+            if (!activityRegistration.IsSuccess)
+                throw new InvalidOperationException(
+                    "Enregistrement du système activities.runtime impossible : "
+                    + activityRegistration.Error?.Code);
+        }
+
         // The objective runtime is host composition, not a new content entry.
         // It is opt-in per entity through NpcObjectiveRuntimeState; registering
         // it here does not add objectives to legacy entities or to the player.
@@ -454,7 +476,7 @@ public partial class Main
                     + objectiveRegistration.Error?.Code);
         }
 
-        return scheduler;
+        return new HostSchedulerComposition(scheduler, activityRuntime);
     }
 
     private async Task BuildSessionAsync(
@@ -464,6 +486,7 @@ public partial class Main
         bool useStartupCapture = true,
         SessionId? sessionId = null)
     {
+        _activityRuntime = null;
         store ??= RequireStore();
         // One list, owned by the composition root: it holds every codec the
         // modules ship, because the store refuses to capture a component it
@@ -487,7 +510,8 @@ public partial class Main
                 asyncOptions: new DynamicRegionAsyncOptions(
                     () => SessionCodecs.Build()));
         }
-        var scheduler = BuildScheduler(store, codecs, randomness, () => PlayerFocus(store),
+        var schedulerComposition = BuildScheduler(
+            store, codecs, randomness, () => PlayerFocus(store),
             dynamicRegions: _dynamicRegions, restoreCapture: selectedCapture);
 
         var resolvedSessionId = sessionId ?? selectedCapture?.SessionId ?? SessionId.New();
@@ -499,9 +523,10 @@ public partial class Main
             (_writer, _sessionWriter) = CreateWorldWriters(resolvedSessionId);
 
         _session = new SessionCoordinator(
-            resolvedSessionId, scheduler,
+            resolvedSessionId, schedulerComposition.Scheduler,
             randomness: randomness,
             saveOptions: SaveOptionsForWriter(sessionWriter ?? _sessionWriter));
+        _activityRuntime = schedulerComposition.ActivityRuntime;
 
         if (selectedCapture is null)
         {
@@ -574,6 +599,24 @@ public partial class Main
             throw new InvalidOperationException(
                 $"Création du personnage impossible : {created.Error?.Code} - {created.Error?.Message}");
         _habitant = created.Value;
+
+        // Fresh players start with the era's gatherer occupation so deferred
+        // harvest activities have a valid production job. This is initialization,
+        // not a queued player request; restored players are never retrofitted.
+        var catalog = _catalog
+            ?? throw new InvalidOperationException("Catalogue de contenus non chargé.");
+        var initialJob = ContentId.Parse(GathererJobId);
+        var jobEntry = catalog.Get(initialJob);
+        if (jobEntry.IsFailure || jobEntry.Value.Category != ContentCategory.Job)
+            throw new InvalidOperationException(
+                $"Métier initial '{initialJob}' absent ou invalide.");
+        var assigned = Jobs.Assign(
+            store, _habitant, initialJob, new SimulationInstant(0));
+        if (!assigned.IsSuccess)
+            throw new InvalidOperationException(
+                $"Affectation du métier initial impossible : {assigned.Error?.Code}"
+                + $" - {assigned.Error?.Message}");
+
         var equipped = store.Set(_habitant, Needs.Fresh);
         if (!equipped.IsSuccess)
             throw new InvalidOperationException(

@@ -120,7 +120,7 @@ public partial class Main
                     () => SessionCodecs.Build()));
         }
         var scheduler = BuildScheduler(restoredStore, codecs, randomness, () => _habitant,
-            dynamicRegions: restoredDynamic, restoreCapture: capture);
+            dynamicRegions: restoredDynamic, restoreCapture: capture).Scheduler;
         var restoredSession = new SessionCoordinator(
             capture.SessionId, scheduler, randomness: randomness, saveOptions: null);
 

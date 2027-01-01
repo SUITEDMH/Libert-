@@ -12,9 +12,9 @@ using Libert.Core.Time;
 namespace Libert.Composition;
 
 /// <summary>
-/// Opt-in executor for the explicitly supported content activity subset. It is
-/// deliberately not registered in a session by default. Every invocation is
-/// validated on a detached store and committed in one atomic store transition;
+/// Executor for the explicitly supported content activity subset. It is invoked
+/// by ActivityRuntime, whose registration belongs to host composition. Every
+/// invocation is validated on a detached store and committed in one atomic store transition;
 /// a refused or failed invocation leaves the original store untouched.
 /// </summary>
 public static class ContentActivityExecutor

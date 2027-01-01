@@ -61,8 +61,8 @@ public sealed class ContentEditorTests
             Core.Identity.ContentId.Parse("prehistoire.era.base"));
         Assert.Equal(13m,
             era.Value.Parameter("wander_speed_per_second").Value.Number);
-        // The rest of the document survived the roundtrip, including the three habits.
-        Assert.Equal(22, catalog.Value.Count);
+        // The rest of the document survived the roundtrip, including habits and activities.
+        Assert.Equal(25, catalog.Value.Count);
     }
 
     [Fact]
@@ -112,18 +112,18 @@ public sealed class ContentEditorTests
 
         Assert.True(editor.UpsertEntry(
             "prehistoire.job.test", "job", "prehistoire.era.base").IsSuccess);
-        Assert.Equal(23, ContentCatalog.Load(editor.Serialize()).Value.Count);
+        Assert.Equal(26, ContentCatalog.Load(editor.Serialize()).Value.Count);
 
         Assert.True(editor.UpsertEntry(
             "prehistoire.job.test", "item").IsSuccess);
         var catalog = ContentCatalog.Load(editor.Serialize()).Value;
-        Assert.Equal(23, catalog.Count);
+        Assert.Equal(26, catalog.Count);
         Assert.Equal(ContentCategory.Item,
             catalog.Get(Libert.Core.Identity.ContentId.Parse(
                 "prehistoire.job.test")).Value.Category);
 
         Assert.True(editor.RemoveEntry("prehistoire.job.test").IsSuccess);
-        Assert.Equal(22, ContentCatalog.Load(editor.Serialize()).Value.Count);
+        Assert.Equal(25, ContentCatalog.Load(editor.Serialize()).Value.Count);
         Assert.True(editor.RemoveEntry("prehistoire.job.test").IsFailure);
     }
 

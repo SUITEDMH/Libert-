@@ -180,7 +180,7 @@ public partial class Main
         var codecs = SessionCodecs.Build();
         var randomness = new SimulationRandomness(randomCapture.SessionSeed);
         var scheduler = BuildScheduler(store, codecs, randomness,
-            () => _habitant, new DomainEventDispatcher(), restoreCapture: capture);
+            () => _habitant, new DomainEventDispatcher(), restoreCapture: capture).Scheduler;
         SessionCoordinator? session = null;
         try
         {

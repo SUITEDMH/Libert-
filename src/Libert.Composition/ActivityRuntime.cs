@@ -13,7 +13,8 @@ namespace Libert.Composition;
 /// <summary>
 /// Composition-root activity runtime. Requests are persisted as queue components;
 /// due effects are applied explicitly through registered application ports.
-/// This type is opt-in: referencing it does not activate a session system.
+/// The host explicitly registers this system; the Godot composition enables it
+/// by default for fresh sessions and captures that support the runtime.
 /// </summary>
 public sealed class ActivityRuntime : ISimulationSystem
 {

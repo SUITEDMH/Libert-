@@ -47,6 +47,15 @@ public sealed class ActivityRuntimeTests
               }
             },
             {
+              "id": "test.activity.stock",
+              "category": "activity",
+              "parameters": {
+                "action": { "value": "add_stock" },
+                "resource": { "value": "test.item.fruit" },
+                "quantity": { "value": 2 }
+              }
+            },
+            {
               "id": "test.activity.harvest_many",
               "category": "activity",
               "parameters": {
@@ -313,6 +322,54 @@ public sealed class ActivityRuntimeTests
         Assert.Equal(1, Stocks.Quantity(restoredStore, world.Actor,
             ContentId.Parse("test.item.fruit")).Value);
         Assert.True((await restored.StopAsync()).IsSuccess);
+    }
+
+    [Fact]
+    public void AssignJob_UsesOneSimulatedSecondDefaultDelay()
+    {
+        var world = CreateWorld(nodeQuantity: 3, assignJob: false);
+        var runtime = new ActivityRuntime(world.Store, world.Catalog);
+        var dueTicks = 10 + ActivityRuntimeComposition.DefaultDelay.Ticks;
+
+        var scheduled = runtime.Schedule(Context(
+            world, "test.activity.assign", world.Actor, null, 10),
+            ActivityRuntimeComposition.DefaultDelay);
+
+        Assert.True(scheduled.IsSuccess, scheduled.Error?.Message);
+        Assert.Equal(dueTicks, scheduled.Value.DueAt.Ticks);
+        Assert.Equal(SystemExecutionStatus.Completed,
+            runtime.Execute(Step(world.Session, dueTicks - 1)).Status);
+        Assert.Equal(1, runtime.PendingCount);
+        Assert.True(world.Store.Get<Occupation>(world.Actor).IsFailure);
+
+        Assert.Equal(SystemExecutionStatus.Completed,
+            runtime.Execute(Step(world.Session, dueTicks)).Status);
+        Assert.Equal(0, runtime.PendingCount);
+        Assert.Equal(ContentId.Parse("test.job.gatherer"),
+            world.Store.Get<Occupation>(world.Actor).Value.Job);
+    }
+
+    [Fact]
+    public void AddStock_UsesOneSimulatedSecondDefaultDelay()
+    {
+        var world = CreateWorld(nodeQuantity: 3, assignJob: false);
+        var runtime = new ActivityRuntime(world.Store, world.Catalog);
+        var dueTicks = 10 + ActivityRuntimeComposition.DefaultDelay.Ticks;
+
+        var scheduled = runtime.Schedule(Context(
+            world, "test.activity.stock", world.Actor, null, 10),
+            ActivityRuntimeComposition.DefaultDelay);
+
+        Assert.True(scheduled.IsSuccess, scheduled.Error?.Message);
+        Assert.Equal(dueTicks, scheduled.Value.DueAt.Ticks);
+        Assert.Equal(SystemExecutionStatus.Completed,
+            runtime.Execute(Step(world.Session, dueTicks - 1)).Status);
+        Assert.Equal(0, Stock(world));
+
+        Assert.Equal(SystemExecutionStatus.Completed,
+            runtime.Execute(Step(world.Session, dueTicks)).Status);
+        Assert.Equal(0, runtime.PendingCount);
+        Assert.Equal(2, Stock(world));
     }
 
     [Fact]

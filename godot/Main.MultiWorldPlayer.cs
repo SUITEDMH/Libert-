@@ -38,6 +38,7 @@ public partial class Main
     private sealed class HostWorldEntry
     {
         public SessionCoordinator Session { get; set; } = null!;
+        public ActivityRuntime? ActivityRuntime { get; set; }
         public EntityStore Store { get; set; } = null!;
         public DynamicRegionStreamer? DynamicRegions { get; set; }
         public EntityId Habitant { get; set; }
@@ -69,6 +70,7 @@ public partial class Main
     {
         entry ??= new HostWorldEntry();
         entry.Session = RequireSession();
+        entry.ActivityRuntime = _activityRuntime;
         entry.Store = RequireStore();
         entry.SaveSlot = WorldSaveSlot(entry.Session.Id);
         entry.CheckpointSaveSlot = WorldCheckpointSaveSlot(entry.Session.Id);
@@ -91,6 +93,7 @@ public partial class Main
     private void ApplyWorldEntry(HostWorldEntry entry)
     {
         _session = entry.Session;
+        _activityRuntime = entry.ActivityRuntime;
         _store = entry.Store;
         _dynamicRegions = entry.DynamicRegions;
         _habitant = entry.Habitant;
@@ -501,6 +504,7 @@ public partial class Main
         try
         {
             _session = null;
+            _activityRuntime = null;
             _store = store;
             _dynamicRegions = null;
             _habitant = default;

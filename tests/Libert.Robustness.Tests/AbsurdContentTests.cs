@@ -208,8 +208,8 @@ public sealed class AbsurdContentTests
         var result = ContentCatalog.Load(json);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
-        // Three versioned habit entries were added to the shipped document.
-        Assert.Equal(22, result.Value.Count);
+        // The shipped document also carries the three deferred activity entries.
+        Assert.Equal(25, result.Value.Count);
     }
 
     private static string RepoFile(string relative)

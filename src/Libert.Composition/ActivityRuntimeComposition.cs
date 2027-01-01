@@ -1,4 +1,5 @@
 using Libert.Core.Identity;
+using Libert.Core.Time;
 using Libert.Simulation.Sessions;
 
 namespace Libert.Composition;
@@ -7,6 +8,11 @@ namespace Libert.Composition;
 public static class ActivityRuntimeComposition
 {
     public const string SystemId = "activities.runtime";
+
+    /// <summary>Delay used by host requests: one simulated second.</summary>
+    public static SimulationDuration DefaultDelay { get; } =
+        new(TimeSpan.TicksPerSecond);
+
     private static readonly ContentId RuntimeSystemId = ContentId.Parse(SystemId);
 
     /// <summary>

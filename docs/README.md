@@ -24,7 +24,7 @@
 | [ADR-0008](decisions/ADR-0008-modele-monde-multi-echelles.md) | Décisions du modèle du monde multi-échelles | Accepté |
 | [ADR-0009](decisions/ADR-0009-activites-contrats-minimaux.md) | Contrats C# minimaux des activités | Accepté |
 | [ADR-0010](decisions/ADR-0010-transition-budgets-et-lod.md) | Budgets de transition et LOD de présentation | Périmètre accepté ; calibration proposée |
-| [ADR-0011](decisions/ADR-0011-activites-effets-differes.md) | Contrats minimaux des effets différés d’activités | Proposé |
+| [ADR-0011](decisions/ADR-0011-activites-effets-differes.md) | Contrats et activation runtime des effets différés d’activités | Accepté |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
 | [Feuille de route](ROADMAP.md) | Étapes de réalisation | Prévisionnel |
 

@@ -31,6 +31,13 @@ public sealed class ActivityRuntimeCompositionTests
         Assert.True(ActivityRuntimeComposition.ShouldRegisterForCapture(current));
     }
 
+    [Fact]
+    public void HostDelay_IsExactlyOneSimulatedSecond()
+    {
+        Assert.Equal(TimeSpan.TicksPerSecond,
+            ActivityRuntimeComposition.DefaultDelay.Ticks);
+    }
+
     private static SessionCapture Capture(
         ImmutableDictionary<ContentId, int>? contentVersions)
         => new(

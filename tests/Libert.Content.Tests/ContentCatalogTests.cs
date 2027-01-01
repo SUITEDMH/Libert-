@@ -268,7 +268,7 @@ public sealed class ContentCatalogTests
         var outfit = catalog.Get(ContentId.Parse("prehistoire.appearance.outfit"));
         Assert.True(outfit.IsSuccess);
         Assert.Equal(4, outfit.Value.References.Length);
-        Assert.Equal(18, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
+        Assert.Equal(21, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
 
         // The era declares its systems in document order: the host builds
         // its registration list from exactly this sequence.
@@ -286,6 +286,27 @@ public sealed class ContentCatalogTests
         Assert.NotNull(catalog.WorldContent);
         Assert.Equal(8, catalog.WorldContent.Zones.Length);
         Assert.Equal(2, catalog.WorldContent.Regions.Length);
+
+        var activities = catalog.OfCategory(ContentCategory.Activity).ToArray();
+        Assert.Equal(3, activities.Length);
+        Assert.Equal(
+            new[]
+            {
+                "prehistoire.activity.assign_gatherer",
+                "prehistoire.activity.harvest_fruit",
+                "prehistoire.activity.add_fruit"
+            },
+            activities.Select(entry => entry.Id.Value).ToArray());
+        Assert.Equal(
+            new[] { "assign_job", "harvest", "add_stock" },
+            activities.Select(entry =>
+                entry.Parameter("action").Value.AsText("action").Value).ToArray());
+        foreach (var activity in activities)
+        {
+            var parsed = ContentActivityDefinition.FromEntry(
+                activity, catalog.Version, catalog);
+            Assert.True(parsed.IsSuccess, parsed.Error?.Message);
+        }
 
         // The jobs and resources of the base economy travel with the era.
         var jobs = catalog.OfCategory(ContentCategory.Job).ToArray();

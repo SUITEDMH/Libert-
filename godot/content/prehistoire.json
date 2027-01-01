@@ -415,6 +415,60 @@
       }
     },
     {
+      "id": "prehistoire.activity.assign_gatherer",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Devenir cueilleur"
+        },
+        "action": {
+          "value": "assign_job"
+        },
+        "job": {
+          "value": "prehistoire.job.gatherer"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.harvest_fruit",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Récolter un fruit"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.fruit"
+        },
+        "quantity": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.add_fruit",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ajouter un fruit au stock"
+        },
+        "action": {
+          "value": "add_stock"
+        },
+        "resource": {
+          "value": "prehistoire.item.fruit"
+        },
+        "quantity": {
+          "value": 1
+        }
+      }
+    },
+    {
       "id": "prehistoire.simulation.weather",
       "category": "simulation",
       "era": "prehistoire.era.base",

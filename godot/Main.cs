@@ -41,6 +41,7 @@ public partial class Main : Control
     private const long WorldMax = 100;
 
     private SessionCoordinator? _session;
+    private ActivityRuntime? _activityRuntime;
     private EntityStore? _store;
     private DynamicRegionStreamer? _dynamicRegions;
     private bool _dynamicWorld;
@@ -526,6 +527,7 @@ public partial class Main : Control
             Log($"erreur de boucle : {exception}");
             GD.PrintErr($"[Libert] erreur de boucle : {exception}");
             _session = null;
+            _activityRuntime = null;
             _status.Text = $"Erreur de boucle :\n{exception.Message}";
         }
     }
