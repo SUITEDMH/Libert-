@@ -9,7 +9,10 @@ using Libert.Core.Time;
 using Libert.Economy;
 using Libert.Simulation.Activities;
 using Libert.Simulation.Entities;
+using Libert.Simulation.Scheduling;
+using Libert.Simulation.Sessions;
 using Libert.Simulation.Systems;
+using Libert.Simulation.Time;
 
 namespace Libert.Composition.Tests;
 
@@ -202,6 +205,55 @@ public sealed class ActivityRuntimeTests
     }
 
     [Fact]
+    public async Task SessionCaptureRestore_PreservesQueueAndRuntimeRegistration()
+    {
+        var world = CreateWorld(nodeQuantity: 3);
+        var scheduler = new SimulationScheduler();
+        Assert.True(scheduler.Register(
+            new EntityStoreSystem(world.Store, SessionCodecs.Build())).IsSuccess);
+        var runtime = new ActivityRuntime(world.Store, world.Catalog);
+        Assert.True(scheduler.Register(runtime).IsSuccess);
+        var session = new SessionCoordinator(
+            world.Session, scheduler, timeSource: new FrozenTimeSource(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100));
+        Assert.True((await session.InitializeAsync()).IsSuccess);
+        Assert.True(runtime.Schedule(Context(
+            world, "test.activity.harvest", world.Actor, world.Node, 0),
+            new SimulationDuration(5)).IsSuccess);
+
+        var captured = session.CaptureNow();
+        Assert.True(captured.IsSuccess, captured.Error?.Message);
+        Assert.Contains(captured.Value.Systems, entry =>
+            entry.SystemId == ContentId.Parse(ActivityRuntimeComposition.SystemId));
+        Assert.True((await session.StopAsync()).IsSuccess);
+
+        var restoredStore = new EntityStore();
+        var restoredScheduler = new SimulationScheduler();
+        Assert.True(restoredScheduler.Register(
+            new EntityStoreSystem(restoredStore, SessionCodecs.Build())).IsSuccess);
+        var restoredRuntime = new ActivityRuntime(restoredStore, world.Catalog);
+        Assert.True(restoredScheduler.Register(restoredRuntime).IsSuccess);
+        var restored = new SessionCoordinator(
+            world.Session, restoredScheduler, timeSource: new FrozenTimeSource(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100));
+        var restoredOpen = await restored.InitializeRestoredAsync(captured.Value);
+        Assert.True(restoredOpen.IsSuccess, restoredOpen.Error?.Message);
+
+        Assert.Equal(1, restoredRuntime.PendingCount);
+        Assert.Equal(3, NodeQuantity(restoredStore, world.Node));
+        Assert.Equal(SystemExecutionStatus.Completed,
+            restoredRuntime.Execute(Step(world.Session, 4)).Status);
+        Assert.Equal(1, restoredRuntime.PendingCount);
+        Assert.Equal(SystemExecutionStatus.Completed,
+            restoredRuntime.Execute(Step(world.Session, 5)).Status);
+        Assert.Equal(0, restoredRuntime.PendingCount);
+        Assert.Equal(2, NodeQuantity(restoredStore, world.Node));
+        Assert.Equal(1, Stocks.Quantity(restoredStore, world.Actor,
+            ContentId.Parse("test.item.fruit")).Value);
+        Assert.True((await restored.StopAsync()).IsSuccess);
+    }
+
+    [Fact]
     public void RegionReferences_IncludeQueueActorAndTarget()
     {
         var world = CreateWorld(nodeQuantity: 3);
@@ -270,6 +322,14 @@ public sealed class ActivityRuntimeTests
 
     private static string Capture(EntityStore store)
         => new EntityStoreSystem(store, SessionCodecs.Build()).CaptureState() ?? "empty";
+
+    private sealed class FrozenTimeSource : IMonotonicTimeSource
+    {
+        public long GetTimestamp() => 0;
+
+        public TimeSpan GetElapsedTime(long startingTimestamp, long endingTimestamp)
+            => TimeSpan.FromTicks(endingTimestamp - startingTimestamp);
+    }
 
     private sealed record World(
         EntityStore Store,
