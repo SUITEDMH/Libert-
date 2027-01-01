@@ -450,6 +450,7 @@ public sealed class EntityStoreSystem
 
             if (entityObject["definitionVersion"] is not JsonValue versionValue
                 || !versionValue.TryGetValue<long>(out var version)
+                || version < int.MinValue
                 || version > int.MaxValue)
                 return Failure<CapturedEntityStoreState>("entity.restore_invalid_state",
                     $"Entity '{id}' needs a definition version.");

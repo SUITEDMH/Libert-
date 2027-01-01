@@ -67,13 +67,14 @@ ne sont pas validées sémantiquement par leur codec dans ce chemin ; la lecture
 `ReadCapturedState(state)` conserve son comportement strict et les refuse. Cette distinction
 explicite évite de confondre la vue partielle avec la lecture complète.
 
-`WorldRegionRestore.RestoreRegion(targetSystem, capturedState, regionId)` utilise deux
-lectures du même JSON : une passe interne ne décode que les composants nécessaires au
-calcul de la fermeture, puis une seconde décode tous les composants des entités sources
-retenues, y compris celles déjà présentes dans le store cible pour vérifier leur identité.
-Les dépendances présentes seulement dans le store cible restent réutilisées. Le filtre de la
-première passe est réservé au planificateur de composition ; il ne permet pas de restaurer un
-état partiel.
+`WorldRegionRestore.RestoreRegion(targetSystem, capturedState, regionId)` utilise des
+passes itératives sur le même JSON : une vue légère ne décode que les composants nécessaires
+au calcul de la fermeture, puis chaque entité qui entre dans la fermeture est décodée
+complètement et la fermeture est recalculée jusqu'au point fixe. Seules les entités sources
+finalement retenues, y compris celles déjà présentes dans le store cible pour vérifier leur
+identité, sont transmises à `RestoreSelected`. Les dépendances présentes seulement dans le
+store cible restent réutilisées. Le filtre de la vue légère est réservé au planificateur de
+composition ; il ne permet pas de restaurer un état partiel.
 
 `EncodeSelectedState` valide la sélection et conserve l’ordre de capture. `CaptureActiveState` applique le planificateur du streamer au focus courant et produit ce fragment sans appeler `Update`. `CaptureRegionState(regionId)` produit de la même manière la fermeture d’une région depuis l’archive complète, même si cette région est actuellement déchargée ; il ne modifie pas la projection active, la synchronisation de l’archive suivant les règles des autres captures. Ces fragments ne sont pas des sauvegardes de session complètes : `CaptureState` continue de capturer l’archive complète, y compris les entités gelées. La validation refuse les identifiants vides, les doublons, les métadonnées impossibles et les composants invalides ; les erreurs de codec sont retournées dans un `Result` (`entity.capture_state_failed`).
 
@@ -117,7 +118,7 @@ identifiants et la restauration régionale depuis du JSON évitent le décodage 
 hors sélection, mais conservent la validation structurelle et le refus des clés inconnues
 partout. `CaptureActiveState` et `CaptureRegionState` continuent d’utiliser l’archive
 décodée du streamer : ce chantier ne change pas leur format ni leur synchronisation. La
-restauration JSON d’une région utilise la seconde passe complète pour les entités retenues,
+restauration JSON d’une région utilise les passes complètes jusqu’au point fixe de la fermeture,
 afin que `RestoreSelected` ne reçoive jamais un composant omis.
 
 ## 4. Fusion avec une session existante
@@ -234,6 +235,21 @@ sont déchargées ; les systèmes globaux restent actifs et le fail-open sans fo
 lisible est inchangé. Aucun rattrapage ou simulation différée n'est ajouté sans
 nouvelle validation.
 
+**Incrément livré localement — phase 0, 2026-12-30 :** la lecture refuse une
+`definitionVersion` hors de la plage `Int32` avant la conversion, notamment les
+valeurs trop négatives qui pourraient sinon devenir zéro. La fermeture JSON décode
+progressivement les entités retenues : un testament invalide hors fermeture ne
+bloque plus la restauration, tandis qu'un testament invalide dans la fermeture
+est refusé sans mutation. Les tests adversariaux sont passés du rouge au vert.
+La validation géométrique d'une région distante est arbitrée à son activation :
+l'archive reste conservée, le refus `world.region_zone_outside` ne change ni la
+projection active ni l'archive après synchronisation de l'écriture de focus, et
+un retour vers une région valide permet de reprendre. Preuves locales : **1 731/1 731**
+tests sur les 11 assemblies en Debug et en Release, builds Godot **0 avertissement/0
+erreur**, campagne **16/16**, reprises **2/2**, multi-mondes **24/24** et soak **8/8**.
+La validation Windows humaine reste ouverte.
+
 Reste à implémenter ou à arbitrer :
 
-- calibration des seuils de transition/LOD sur la machine cible.
+- calibration des seuils de transition/LOD sur la machine cible ;
+- validation Windows humaine du rendu, des transitions et des sauvegardes.

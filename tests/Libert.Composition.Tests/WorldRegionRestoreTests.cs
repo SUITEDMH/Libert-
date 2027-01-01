@@ -254,6 +254,48 @@ public sealed class WorldRegionRestoreTests
     }
 
     [Fact]
+    public void RestoreRegion_FromJson_SkipsInvalidInheritancePlanOutsideTheClosure()
+    {
+        var state = RegionCaptureWithComponent(
+            onRegion: false, "character.inheritance_plan", out var region, out var outside);
+        var codecs = SessionCodecs.Build();
+        var target = new EntityStore();
+        var sentinel = Entity(target, Guid.NewGuid(), new Location(new WorldPosition(300, 300)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+
+        var complete = targetSystem.ReadCapturedState(state);
+        Assert.True(complete.IsFailure);
+        Assert.Equal("inheritance.plan_invalid", complete.Error?.Code);
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, state, region);
+
+        Assert.True(restored.IsSuccess, restored.Error?.Message);
+        Assert.True(target.Contains(region));
+        Assert.False(target.Contains(outside));
+        Assert.True(target.Contains(sentinel));
+    }
+
+    [Fact]
+    public void RestoreRegion_FromJson_RefusesInvalidInheritancePlanInsideTheClosure()
+    {
+        var state = RegionCaptureWithComponent(
+            onRegion: true, "character.inheritance_plan", out var region, out _);
+        var codecs = SessionCodecs.Build();
+        var target = new EntityStore();
+        var sentinel = Entity(target, Guid.NewGuid(), new Location(new WorldPosition(300, 300)));
+        var targetSystem = new EntityStoreSystem(target, codecs);
+        var before = targetSystem.CaptureState();
+
+        var restored = WorldRegionRestore.RestoreRegion(targetSystem, state, region);
+
+        Assert.True(restored.IsFailure);
+        Assert.Equal("inheritance.plan_invalid", restored.Error?.Code);
+        Assert.Equal(before, targetSystem.CaptureState());
+        Assert.False(target.Contains(region));
+        Assert.True(target.Contains(sentinel));
+    }
+
+    [Fact]
     public void RestoreRegion_FromJson_RefusesUnknownComponentsInsideTheClosure()
     {
         var state = RegionCaptureWithComponent(

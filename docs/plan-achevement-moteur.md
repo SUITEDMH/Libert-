@@ -2,7 +2,7 @@
 
 - **Version :** 1.0
 - **Date :** 2026-12-30
-- **Statut :** Proposé — à exécuter par incrément validé
+- **Statut :** Phase 0 en cours — correctifs locaux validés, publication et validation Windows à confirmer
 - **Documents liés :** `docs/ROADMAP.md`, `docs/matrice-ecart-canonique.md`, `docs/verification-windows.md`
 
 ## Objectif
@@ -13,14 +13,14 @@ Stabiliser le moteur et ses fondations transverses, terminer les systèmes de je
 
 - Le checkout Windows affiché à `27f7201` présente **1 709 tests réussis en Debug et 1 709 en Release** pour les suites listées, ainsi que des builds Godot Debug et Release réussis.
 - La campagne Windows de hooks ne s’est pas exécutée : le chemin de l’exécutable Godot était encore un placeholder. Les hooks, la reprise et le rendu Windows restent donc à valider avec le vrai exécutable.
-- Ces résultats ne valident pas les changements testament non commités du worktree local ni les correctifs encore à appliquer issus de l’audit du streamer.
-- L’audit local en lecture seule a trouvé deux défauts à traiter : la conversion d’une version de définition négative en `int`, et le décodage d’un testament invalide hors de la fermeture régionale. Le cas d’une région distante invalide reste à arbitrer.
+- Ces résultats historiques ne valident pas les correctifs de phase 0 actuellement non commités du worktree local.
+- Les deux défauts confirmés par l’audit — conversion d’une version de définition trop négative en `int` et décodage d’un testament invalide hors fermeture régionale — ont des reproductions rouges puis des tests verts. La validation d’une région distante invalide est arbitrée à son activation, avec conservation de l’archive et absence de mutation de projection après refus. Les preuves locales sont de **1 731/1 731** tests en Debug et Release, builds Godot **0/0**, campagne **16/16** ; la validation Windows humaine reste ouverte.
 
 ## Ordre recommandé
 
 | Phase | Chantier | Résultat attendu |
 |---|---|---|
-| 0 | **Consolider l’existant** | Corriger les deux défauts confirmés de capture/restauration, arbitrer la validation des régions distantes, rejouer les tests du testament et effectuer la vraie campagne Windows avec des bases isolées. |
+| 0 | **Consolider l’existant** | Corriger les deux défauts confirmés de capture/restauration, appliquer la validation des régions distantes à leur activation, rejouer les tests du testament et effectuer la vraie campagne Windows avec des bases isolées. |
 | 1 | **Pipeline de contenu** | Import/export, localisation, provenance et versions de définitions traçables, sans écriture partielle sur un pack refusé. |
 | 2 | **Activités et métiers** | Exécuteur générique, effets différés, activités et métiers pilotés par les documents, avec annulation et rollback maîtrisés. |
 | 3 | **Simulation de vie** | Objectifs/habitudes PNJ et parité des niveaux de simulation, maladies et handicaps, mémoire/préférences/relations, extensions de lignée si arbitrées. |
@@ -56,4 +56,4 @@ Avant l’intégration visuelle, faire l’inventaire des fichiers fournis : for
 
 ## Prochaine action
 
-Commencer par la phase 0 : consolidation de l’audit, correctifs adversariaux et campagne Windows réelle, avant d’ouvrir un nouveau système de jeu.
+La phase 0 locale est validée ; terminer sa validation Windows humaine du rendu, des transitions et des sauvegardes. L’audit de la phase 1 peut commencer sans clore cette validation Windows.

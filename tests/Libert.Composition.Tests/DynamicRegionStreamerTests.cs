@@ -356,6 +356,44 @@ public sealed class DynamicRegionStreamerTests
     }
 
     [Fact]
+    public void InvalidDistantRegion_IsRefusedAtActivationWithoutChangingEitherProjection()
+    {
+        var world = new WorldFixture();
+        Assert.True(world.Store.Set(world.FarZone,
+            new Zone("far invalid", new ZoneBounds(200, 200, 210, 210), null)).IsSuccess);
+        var streamer = world.Streamer();
+        var initial = streamer.Update();
+        Assert.True(initial.IsSuccess, initial.Error?.Message);
+        Assert.False(world.Store.Contains(world.FarRegion));
+        Assert.True(streamer.ArchiveStore.Contains(world.FarRegion));
+
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(105, 105))).IsSuccess);
+        var activeBefore = world.Store.All().ToArray();
+        var archiveBefore = streamer.CaptureState();
+        Assert.NotNull(archiveBefore);
+
+        var refused = streamer.Update();
+
+        Assert.True(refused.IsFailure);
+        Assert.Equal("world.region_zone_outside", refused.Error?.Code);
+        Assert.Equal(activeBefore, world.Store.All().ToArray());
+        Assert.Equal(archiveBefore, streamer.CaptureState());
+        Assert.False(world.Store.Contains(world.FarRegion));
+        Assert.True(streamer.ArchiveStore.Contains(world.FarRegion));
+        Assert.False(world.Store.Contains(world.FarNpc));
+        Assert.True(streamer.ArchiveStore.Contains(world.FarNpc));
+
+        Assert.True(world.Store.Set(world.Player,
+            new Location(new WorldPosition(5, 5))).IsSuccess);
+        var retry = streamer.Update();
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.True(world.Store.Contains(world.NearRegion));
+        Assert.False(world.Store.Contains(world.FarRegion));
+        Assert.True(streamer.ArchiveStore.Contains(world.FarRegion));
+    }
+
+    [Fact]
     public void Update_WithOverlappingZonesAcrossNearRegions_RefusesWithoutMutation()
     {
         var world = new WorldFixture();

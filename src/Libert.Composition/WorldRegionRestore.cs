@@ -37,19 +37,57 @@ public static class WorldRegionRestore
         if (planning.IsFailure)
             return Result.Failure(planning.Error!);
 
-        var requiredResult = PlanRegion(targetSystem.Store, planning.Value, regionId);
-        if (requiredResult.IsFailure)
-            return Result.Failure(requiredResult.Error!);
-
         var sourceIds = planning.Value.Entities
             .Select(entity => entity.Info.Id)
             .ToHashSet();
-        var toRead = requiredResult.Value.Where(sourceIds.Contains).ToArray();
-        var read = targetSystem.ReadCapturedState(capturedState, toRead);
-        if (read.IsFailure)
-            return Result.Failure(read.Error!);
+        var decoded = new Dictionary<EntityId, CapturedEntityState>();
 
-        return targetSystem.RestoreSelected(read.Value, toRead);
+        while (true)
+        {
+            // Start with the lightweight planning view. As soon as an entity
+            // enters the closure, decode all of its components and recompute
+            // the closure so newly discovered references are followed too.
+            var capture = MergePlanningCapture(planning.Value, decoded);
+            var requiredResult = PlanRegion(targetSystem.Store, capture, regionId);
+            if (requiredResult.IsFailure)
+                return Result.Failure(requiredResult.Error!);
+
+            var required = requiredResult.Value;
+            var missing = required
+                .Where(id => sourceIds.Contains(id) && !decoded.ContainsKey(id))
+                .ToArray();
+            if (missing.Length > 0)
+            {
+                var read = targetSystem.ReadCapturedState(capturedState, missing);
+                if (read.IsFailure)
+                    return Result.Failure(read.Error!);
+                foreach (var entity in read.Value.Entities)
+                    decoded[entity.Info.Id] = entity;
+                continue;
+            }
+
+            // Every required source entity has now been fully decoded. Keep
+            // capture order and exclude target-only dependencies from the
+            // selective restore; they are already present in the target.
+            var toRead = required.Where(sourceIds.Contains).ToArray();
+            var toReadSet = toRead.ToHashSet();
+            var entities = planning.Value.Entities
+                .Where(entity => toReadSet.Contains(entity.Info.Id))
+                .Select(entity => decoded[entity.Info.Id])
+                .ToArray();
+            return targetSystem.RestoreSelected(
+                new CapturedEntityStoreState(entities), toRead);
+        }
+    }
+
+    private static CapturedEntityStoreState MergePlanningCapture(
+        CapturedEntityStoreState planning,
+        IReadOnlyDictionary<EntityId, CapturedEntityState> decoded)
+    {
+        var entities = new List<CapturedEntityState>(planning.Entities.Count);
+        foreach (var entity in planning.Entities)
+            entities.Add(decoded.TryGetValue(entity.Info.Id, out var full) ? full : entity);
+        return new CapturedEntityStoreState(entities);
     }
 
     /// <summary>
@@ -494,19 +532,16 @@ public static class WorldRegionRestore
     private static Result<T> Failure<T>(string code, string message)
         => Result<T>.Failure(Error(code, message));
 
-    // These are the only components needed to compute a region closure. Other
-    // components are decoded only after the exact import set is known.
+    // Spatial components and incoming symmetric family links are global inputs
+    // to the planning pass. Other outgoing references are decoded only when
+    // their entity enters the closure, so an invalid value outside the closure
+    // cannot block a selective restore. Alliances and conflicts remain global
+    // because their incoming links must be indexed across the whole capture.
     private static readonly HashSet<ContentId> RegionPlanningComponentKeys =
     [
         ContentId.Parse("world.location"),
         ContentId.Parse("world.zone"),
         ContentId.Parse("world.region"),
-        ContentId.Parse("world.carried_by"),
-        ContentId.Parse("character.parentage"),
-        ContentId.Parse("character.relations"),
-        ContentId.Parse("character.family"),
-        ContentId.Parse("family.succession"),
-        ContentId.Parse("character.inheritance_plan"),
         ContentId.Parse("family.alliances"),
         ContentId.Parse("family.conflicts")
     ];

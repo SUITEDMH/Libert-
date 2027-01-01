@@ -298,6 +298,22 @@ public sealed class EntityStoreSystemTests
     }
 
     [Theory]
+    [InlineData(-4294967296L)]
+    [InlineData(long.MinValue)]
+    public void RestoreState_WithDefinitionVersionBelowInt32Range_IsRefusedWithoutWriting(
+        long definitionVersion)
+    {
+        var (system, store, _) = NewSystem();
+        var state = StateOf(Entity(Guid.NewGuid(), null, definitionVersion));
+
+        var result = system.RestoreState(state);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("entity.restore_invalid_state", result.Error?.Code);
+        Assert.Empty(store.All());
+    }
+
+    [Theory]
     [InlineData("root")]
     [InlineData("entity")]
     [InlineData("component")]
