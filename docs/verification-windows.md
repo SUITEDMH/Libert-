@@ -4,17 +4,21 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30 : 1 530 tests verts en Debug et en
-Release (après la récupération automatique SQLite opt-in),
-builds Godot Debug/Release à 0/0 et campagne de hooks verte (15/15). Ces résultats ne
+Référence .NET locale courante au 2026-12-30, HEAD `28cefdf` : 1 758 tests verts en Debug et en
+Release, builds Godot Debug/Release à 0/0 et campagne de hooks verte (16/16). Ces résultats ne
 cochent pas les étapes Windows ci-dessous.
 
 ## 1. Récupérer et compiler
 
 - [ ] `git pull` sur `main`
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 530 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 530 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 758 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 758 tests)
+
+Pour cibler les nouveaux contrats d'effets différés sans relancer toute la solution :
+
+- [ ] `dotnet test tests/Libert.Core.Tests/Libert.Core.Tests.csproj -c Release --filter "FullyQualifiedName~DeferredActivityEffectContractTests"`
+- [ ] `dotnet test tests/Libert.Robustness.Tests/Libert.Robustness.Tests.csproj -c Release --filter "FullyQualifiedName~DeferredActivityEffectAdversarialTests"`
 
 ## 2. Le jeu démarre et sauvegarde
 
@@ -100,7 +104,7 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
       l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées, la longue course,
       le multi-mondes et le changement de monde joueur, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 15 hook(s), tous verts`
+      `campagne : 16 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
@@ -137,7 +141,7 @@ ne pas copier directement `session.db` pendant une sauvegarde.
 
 L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, sans Windows. La validation
 distante doit rester sur une branche de travail ou une Pull Request, jamais sur `main`
-sans décision séparée. La campagne locale de **15 hooks** reste la référence de cette
+sans décision séparée. La campagne locale de **16 hooks** reste la référence de cette
 revue. Les runs temporaires **#80 / 52974782953** et **#2 / 52974782897** sont verts
 sur `39e61f4`; aucun run sur le HEAD courant du routage et de la traçabilité de `SetSpeed` n’est encore
 revendiqué vert.
