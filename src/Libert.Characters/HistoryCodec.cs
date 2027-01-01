@@ -51,7 +51,7 @@ public sealed class HistoryCodec : IComponentCodec<LifeHistory>
         using (document)
         {
             var root = document.RootElement;
-            if (!ComponentCodecJson.HasOnlyProperties(root, ["entries"])
+            if (!ComponentCodecJson.HasClosedProperties(root, ["entries"])
                 || !root.TryGetProperty("entries", out var entriesArray)
                 || entriesArray.ValueKind != System.Text.Json.JsonValueKind.Array)
                 return Invalid("The history needs only an entries array.");
@@ -60,7 +60,7 @@ public sealed class HistoryCodec : IComponentCodec<LifeHistory>
                 entriesArray.GetArrayLength());
             foreach (var element in entriesArray.EnumerateArray())
             {
-                if (!ComponentCodecJson.HasOnlyProperties(element, ["when", "kind"])
+                if (!ComponentCodecJson.HasClosedProperties(element, ["when", "kind"])
                     || !ComponentCodecJson.TryGetInt64(element, "when", out var when)
                     || when < 0
                     || !ComponentCodecJson.TryGetString(element, "kind", out var kindText)

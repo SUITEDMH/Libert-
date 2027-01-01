@@ -4,17 +4,18 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30, après le lot de durcissement des codecs/restauration/relations (base SYS-NPC poussée `ac354e0`, lot local non poussé) :
-**1 792 tests verts en Debug et en Release** (11 projets séquentiels), builds Godot Debug/Release
+Référence .NET locale courante au 2026-12-30, après le lot de durcissement des codecs de session (lot relations/codecs précédent poussé `9c4043a`) :
+**1 813 tests verts en Debug et en Release** (11 projets séquentiels), builds Godot Debug/Release
 à 0/0 et campagne de hooks verte (**16/16**). Ces résultats ne cochent pas les étapes Windows
 ci-dessous ; aucun run CI distant ne valide cet état de travail.
 
 ## 1. Récupérer et compiler
 
-- [ ] `git pull` sur `main`
+- [ ] depuis la racine sur `main` : `git pull --ff-only origin main`
+- [ ] `git rev-parse --short HEAD` pour confirmer le commit publié
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 792 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 792 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 813 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 813 tests)
 
 Pour cibler les nouveaux contrats d'effets différés sans relancer toute la solution :
 
@@ -133,19 +134,14 @@ ne pas copier directement `session.db` pendant une sauvegarde.
 
 ## 4 ter ter. Calibration du streaming sur la machine cible
 
-- [ ] exécuter trois fois `dotnet run --project benchmarks/Libert.Benchmarks -c Release` et conserver les médianes de transition, de projection initiale et les allocations ;
+- [ ] exécuter `dotnet run --project benchmarks/Libert.Benchmarks -c Release -- --session-codecs` pour le benchmark ciblé des codecs, puis trois fois `dotnet run --project benchmarks/Libert.Benchmarks -c Release` pour les médianes de transition, de projection initiale et les allocations ;
 - [ ] lancer `godot --headless --path godot -- --view-benchmark --dynamic-world --no-saves` et rapporter les médianes 2D/3D avec et sans LOD ;
 - [ ] lancer en fenêtré `godot --path godot -- --view-benchmark --dynamic-world --no-saves` pour mesurer `FramePostDraw`, puis rapporter le matériel et le renderer ;
 - [ ] ne pas cocher de seuil `MaxEntities`/`MaxDuration` sans une décision séparée : les mesures locales ne valident pas la machine cible et `--dynamic-world` reste opt-in.
 
 ## 4 quater. La campagne dans la CI (autorisée, HEAD courant à confirmer)
 
-L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, sans Windows. La validation
-distante doit rester sur une branche de travail ou une Pull Request, jamais sur `main`
-sans décision séparée. La campagne locale de **16 hooks** reste la référence de cette
-revue. Les runs temporaires **#80 / 52974782953** et **#2 / 52974782897** sont verts
-sur `39e61f4`; aucun run sur le HEAD courant du routage et de la traçabilité de `SetSpeed` n’est encore
-revendiqué vert.
+L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, sans Windows. Pour le lot de codecs de session, aucun run CI distant n'est revendiqué vert ; Windows et la CI distante restent distincts des gates Linux locaux. La campagne locale de **16 hooks** reste la référence de cette revue.
 
 ## 5. La preuve automatique de la reprise
 
@@ -187,7 +183,8 @@ $project = 'C:\Users\BOUBA\Documents\Mohamed BAMBA\Le jeu de liberté totale\le 
 $godot = 'C:\Users\BOUBA\Desktop\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64.exe'
 Set-Location $project
 
-git pull
+git pull --ff-only origin main
+git rev-parse --short HEAD
 dotnet build Libert.sln -c Release
 dotnet test Libert.sln -c Release
 dotnet test Libert.sln -c Debug

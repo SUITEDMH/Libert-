@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -24,24 +23,19 @@ public sealed class LocationCodec : IComponentCodec<Location>
 
     public Result<Location> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The location is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj
-            || obj["x"] is not JsonValue xValue
-            || !xValue.TryGetValue<long>(out var x)
-            || obj["y"] is not JsonValue yValue
-            || !yValue.TryGetValue<long>(out var y))
-            return Invalid("A location needs two integer coordinates.");
+        using (document)
+        {
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["x", "y"])
+                || !ComponentCodecJson.TryGetInt64(root, "x", out var x)
+                || !ComponentCodecJson.TryGetInt64(root, "y", out var y))
+                return Invalid("A location needs only two integer coordinates.");
 
-        return Result<Location>.Success(new Location(new WorldPosition(x, y)));
+            return Result<Location>.Success(new Location(new WorldPosition(x, y)));
+        }
     }
 
     private static Result<Location> Invalid(string message)

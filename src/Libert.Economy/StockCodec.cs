@@ -50,7 +50,7 @@ public sealed class StockCodec : IComponentCodec<Stock>
         using (document)
         {
             var root = document.RootElement;
-            if (!ComponentCodecJson.HasOnlyProperties(root, ["lines"])
+            if (!ComponentCodecJson.HasClosedProperties(root, ["lines"])
                 || !root.TryGetProperty("lines", out var lines)
                 || lines.ValueKind != System.Text.Json.JsonValueKind.Array)
                 return Invalid("A stock must hold only a lines array.");
@@ -59,7 +59,7 @@ public sealed class StockCodec : IComponentCodec<Stock>
             var seen = new HashSet<ContentId>(lines.GetArrayLength());
             foreach (var entry in lines.EnumerateArray())
             {
-                if (!ComponentCodecJson.HasOnlyProperties(entry, ["resource", "quantity"])
+                if (!ComponentCodecJson.HasClosedProperties(entry, ["resource", "quantity"])
                     || !ComponentCodecJson.TryGetString(entry, "resource", out var resourceText)
                     || !ContentId.TryParse(resourceText, out var resource)
                     || !ComponentCodecJson.TryGetInt64(entry, "quantity", out var quantity)

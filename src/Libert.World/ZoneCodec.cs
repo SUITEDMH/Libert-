@@ -50,106 +50,89 @@ public sealed class ZoneCodec : IComponentCodec<Zone>
 
     public Result<Zone> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            using var document = JsonDocument.Parse(json,
-                new JsonDocumentOptions { AllowDuplicateProperties = false });
-            node = JsonNode.Parse(document.RootElement.GetRawText());
-        }
-        catch (Exception exception) when (exception is JsonException
-            or ArgumentException or NotSupportedException)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The zone is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The zone must be a JSON object.");
-        if (obj["name"] is not JsonValue nameValue
-            || !nameValue.TryGetValue<string>(out var name)
-            || string.IsNullOrWhiteSpace(name))
-            return Invalid("A zone needs a non-empty name.");
-        if (!TryReadLong(obj, "minX", out var minX)
-            || !TryReadLong(obj, "minY", out var minY)
-            || !TryReadLong(obj, "maxX", out var maxX)
-            || !TryReadLong(obj, "maxY", out var maxY))
-            return Invalid("A zone needs four integer bounds.");
-        var bounds = new ZoneBounds(minX, minY, maxX, maxY);
-        if (!bounds.IsValid)
-            return Invalid(
-                "Zone bounds must have a minimum that is not past the maximum.");
-
-        if (!obj.ContainsKey("parent"))
-            return Invalid("The zone needs a parent reference.");
-        EntityId? parent = null;
-        var parentNode = obj["parent"];
-        var parentKind = parentNode?.GetValueKind() ?? JsonValueKind.Null;
-        if (parentKind == JsonValueKind.String)
+        using (document)
         {
-            var parentText = parentNode!.GetValue<string>();
-            if (!Guid.TryParse(parentText, out var parentGuid)
-                || parentGuid == Guid.Empty)
-                return Invalid("The zone parent must be a valid id.");
-            parent = new EntityId(parentGuid);
-        }
-        else if (parentKind != JsonValueKind.Null)
-        {
-            return Invalid("The zone parent must be an id or null.");
-        }
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasOnlyProperties(root,
+                    ["name", "minX", "minY", "maxX", "maxY", "parent",
+                        "blocksMovement", "terrain", "worldUnitsPerCell"]))
+                return Invalid("The zone contains an unknown or duplicate field.");
 
-        // The collision flag is optional: saves written before it existed
-        // read as walkable zones instead of failing.
-        var blocksMovement = false;
-        if (obj["blocksMovement"] is { } blocksNode)
-        {
-            if (blocksNode is not JsonValue blocksValue
-                || !blocksValue.TryGetValue<bool>(out var parsedBlocks))
-                return Invalid("The zone collision flag must be a boolean.");
-            blocksMovement = parsedBlocks;
-        }
+            if (!ComponentCodecJson.TryGetString(root, "name", out var name)
+                || string.IsNullOrWhiteSpace(name))
+                return Invalid("A zone needs a non-empty name.");
+            if (!ComponentCodecJson.TryGetInt64(root, "minX", out var minX)
+                || !ComponentCodecJson.TryGetInt64(root, "minY", out var minY)
+                || !ComponentCodecJson.TryGetInt64(root, "maxX", out var maxX)
+                || !ComponentCodecJson.TryGetInt64(root, "maxY", out var maxY))
+                return Invalid("A zone needs four integer bounds.");
+            var bounds = new ZoneBounds(minX, minY, maxX, maxY);
+            if (!bounds.IsValid)
+                return Invalid(
+                    "Zone bounds must have a minimum that is not past the maximum.");
 
-        // The terrain is optional too: an older save reads as plain ground rather
-        // than failing, like the collision flag before it. A name this build does
-        // not know is refused, because guessing what water is would be worse.
-        var terrain = TerrainKind.Plain;
-        if (obj["terrain"] is { } terrainNode)
-        {
-            if (terrainNode is not JsonValue terrainValue
-                || !terrainValue.TryGetValue<string>(out var terrainText)
-                || !Enum.TryParse<TerrainKind>(terrainText, ignoreCase: true, out terrain)
-                || !Enum.IsDefined(terrain))
-                return Invalid("The zone terrain is not one this build knows.");
-        }
-
-        // The scale is optional for compatibility with older captures. An
-        // explicitly present null or malformed value is refused, not confused
-        // with an absent field. The legacy identity is written on the next save.
-        var scale = ZoneScale.Identity;
-        if (obj.TryGetPropertyValue("worldUnitsPerCell", out var scaleNode))
-        {
-            if (scaleNode is not JsonValue scaleValue
-                || !scaleValue.TryGetValue<decimal>(out var worldUnitsPerCell))
-                return Invalid("The zone scale must be a number.");
-
-            var createdScale = ZoneScale.Create(worldUnitsPerCell);
-            if (createdScale.IsFailure)
-                return Invalid("The zone scale must be strictly positive and finite.");
-            scale = createdScale.Value;
-        }
-
-        return Result<Zone>.Success(
-            new Zone(name.Trim(), bounds, parent, blocksMovement, terrain)
+            if (!root.TryGetProperty("parent", out var parentElement))
+                return Invalid("The zone needs a parent reference.");
+            EntityId? parent = null;
+            if (parentElement.ValueKind == JsonValueKind.String)
             {
-                Scale = scale
-            });
-    }
+                if (!Guid.TryParse(parentElement.GetString(), out var parentGuid)
+                    || parentGuid == Guid.Empty)
+                    return Invalid("The zone parent must be a valid id.");
+                parent = new EntityId(parentGuid);
+            }
+            else if (parentElement.ValueKind != JsonValueKind.Null)
+            {
+                return Invalid("The zone parent must be an id or null.");
+            }
 
-    private static bool TryReadLong(
-        JsonObject obj, string field, out long value)
-    {
-        value = 0;
-        return obj[field] is JsonValue node
-            && node.TryGetValue<long>(out value);
+            // These three fields are optional in legacy saves. As before,
+            // an explicit null collision flag or terrain means "not supplied";
+            // an explicitly supplied scale must always be a valid number.
+            var blocksMovement = false;
+            if (root.TryGetProperty("blocksMovement", out var blocksElement)
+                && blocksElement.ValueKind != JsonValueKind.Null)
+            {
+                if (blocksElement.ValueKind != JsonValueKind.True
+                    && blocksElement.ValueKind != JsonValueKind.False)
+                    return Invalid("The zone collision flag must be a boolean.");
+                blocksMovement = blocksElement.GetBoolean();
+            }
+
+            var terrain = TerrainKind.Plain;
+            if (root.TryGetProperty("terrain", out var terrainElement)
+                && terrainElement.ValueKind != JsonValueKind.Null)
+            {
+                if (terrainElement.ValueKind != JsonValueKind.String
+                    || terrainElement.GetString() is not { } terrainText
+                    || !Enum.TryParse<TerrainKind>(terrainText, ignoreCase: true, out terrain)
+                    || !Enum.IsDefined(terrain))
+                    return Invalid("The zone terrain is not one this build knows.");
+            }
+
+            var scale = ZoneScale.Identity;
+            if (root.TryGetProperty("worldUnitsPerCell", out var scaleElement))
+            {
+                decimal worldUnitsPerCell;
+                if (scaleElement.ValueKind != JsonValueKind.Number
+                    || !scaleElement.TryGetDecimal(out worldUnitsPerCell))
+                    return Invalid("The zone scale must be a number.");
+
+                var createdScale = ZoneScale.Create(worldUnitsPerCell);
+                if (createdScale.IsFailure)
+                    return Invalid("The zone scale must be strictly positive and finite.");
+                scale = createdScale.Value;
+            }
+
+            return Result<Zone>.Success(
+                new Zone(name.Trim(), bounds, parent, blocksMovement, terrain)
+                {
+                    Scale = scale
+                });
+        }
     }
 
     private static Result<Zone> Invalid(string message)

@@ -51,7 +51,7 @@ public sealed class SocialRelationsCodec : IComponentCodec<SocialRelations>
         using (document)
         {
             var root = document.RootElement;
-            if (!ComponentCodecJson.HasOnlyProperties(root, ["links"])
+            if (!ComponentCodecJson.HasClosedProperties(root, ["links"])
                 || !root.TryGetProperty("links", out var linksArray)
                 || linksArray.ValueKind != System.Text.Json.JsonValueKind.Array)
                 return Invalid("The relations must hold only a links array.");
@@ -61,7 +61,7 @@ public sealed class SocialRelationsCodec : IComponentCodec<SocialRelations>
             var seenTargets = new HashSet<EntityId>(linksArray.GetArrayLength());
             foreach (var link in linksArray.EnumerateArray())
             {
-                if (!ComponentCodecJson.HasOnlyProperties(
+                if (!ComponentCodecJson.HasClosedProperties(
                         link, ["other", "kind", "strength"])
                     || !ComponentCodecJson.TryGetGuid(link, "other", out var otherGuid)
                     || !ComponentCodecJson.TryGetByte(link, "kind", out var kindByte)

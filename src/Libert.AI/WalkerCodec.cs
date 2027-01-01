@@ -9,9 +9,8 @@ namespace Libert.AI;
 
 /// <summary>
 /// Serialization contract of <see cref="Walker"/> under the stable key
-/// "ai.walker". The reader re-checks the speed and the carry, so a tampered
-/// save cannot carry arithmetic the system would run away with; the writer
-/// refuses the same values for the same reason, now and not at restore.
+/// "ai.walker". The strict reader re-checks the speed and the carry and
+/// refuses duplicate or unknown fields before the simulation uses them.
 /// </summary>
 public sealed class WalkerCodec : IComponentCodec<Walker>
 {
@@ -37,37 +36,68 @@ public sealed class WalkerCodec : IComponentCodec<Walker>
 
     public Result<Walker> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The walker is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The walker must be a JSON object.");
-        if (obj["targetX"] is not JsonValue targetXValue
-            || !targetXValue.TryGetValue<long>(out var targetX))
-            return Invalid("Target X must be a whole number.");
-        if (obj["targetY"] is not JsonValue targetYValue
-            || !targetYValue.TryGetValue<long>(out var targetY))
-            return Invalid("Target Y must be a whole number.");
-        if (obj["speedPerSecond"] is not JsonValue speedValue
-            || !speedValue.TryGetValue<long>(out var speed)
-            || speed is <= 0 or > Walker.MaxSpeedPerSecond)
-            return Invalid(
-                $"Speed must be between 1 and {Walker.MaxSpeedPerSecond}.");
-        if (obj["carryUnitTicks"] is not JsonValue carryValue
-            || !carryValue.TryGetValue<long>(out var carry)
-            || carry is < 0 or >= TimeSpan.TicksPerSecond)
-            return Invalid(
-                $"Carry must be between 0 and {TimeSpan.TicksPerSecond - 1}.");
+        using (document)
+        {
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return Invalid("The walker must be a JSON object.");
 
-        return Result<Walker>.Success(
-            new Walker(new WorldPosition(targetX, targetY), speed, carry));
+            // Read the closed schema in one pass. Besides avoiding four
+            // TryGetProperty lookups, the bit mask rejects duplicate names
+            // even when another required field is missing.
+            long targetX = 0, targetY = 0, speed = 0, carry = 0;
+            var seen = 0;
+            var count = 0;
+            foreach (var property in root.EnumerateObject())
+            {
+                count++;
+                if (count > 4)
+                    return Invalid("The walker contains an unknown or duplicate field.");
+
+                switch (property.Name)
+                {
+                    case "targetX":
+                        if ((seen & 1) != 0 || !TryInt64(property.Value, out targetX))
+                            return Invalid("Target X must be one whole number.");
+                        seen |= 1;
+                        break;
+                    case "targetY":
+                        if ((seen & 2) != 0 || !TryInt64(property.Value, out targetY))
+                            return Invalid("Target Y must be one whole number.");
+                        seen |= 2;
+                        break;
+                    case "speedPerSecond":
+                        if ((seen & 4) != 0 || !TryInt64(property.Value, out speed))
+                            return Invalid("Speed must be one whole number.");
+                        seen |= 4;
+                        break;
+                    case "carryUnitTicks":
+                        if ((seen & 8) != 0 || !TryInt64(property.Value, out carry))
+                            return Invalid("Carry must be one whole number.");
+                        seen |= 8;
+                        break;
+                    default:
+                        return Invalid("The walker contains an unknown field.");
+                }
+            }
+
+            if (seen != 15 || count != 4
+                || speed is <= 0 or > Walker.MaxSpeedPerSecond
+                || carry is < 0 or >= TimeSpan.TicksPerSecond)
+                return Invalid("The walker contains an invalid or incomplete field set.");
+
+            return Result<Walker>.Success(
+                new Walker(new WorldPosition(targetX, targetY), speed, carry));
+        }
+    }
+
+    private static bool TryInt64(JsonElement value, out long result)
+    {
+        result = default;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out result);
     }
 
     private static Result<Walker> Invalid(string message)

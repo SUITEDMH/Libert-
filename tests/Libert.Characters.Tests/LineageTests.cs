@@ -126,6 +126,11 @@ public sealed class LineageTests
         Assert.Throws<InvalidOperationException>(
             () => codec.Write(new Parentage(
                 [new ParentLink(default, ParentKind.Biological)])));
+        var parent = EntityId.New();
+        Assert.Throws<InvalidOperationException>(
+            () => codec.Write(new Parentage(
+                [new ParentLink(parent, ParentKind.Biological),
+                 new ParentLink(parent, ParentKind.Guardian)])));
         Assert.NotNull(codec.Write(new Parentage(
             [new ParentLink(EntityId.New(), ParentKind.Biological)])));
     }

@@ -8,14 +8,17 @@ namespace Libert.AI;
 
 /// <summary>
 /// Serialization contract of <see cref="Needs"/> under the stable key
-/// "ai.needs". The reader re-checks both ranges, so a tampered save cannot
-/// carry a need outside the rules.
+/// "ai.needs". The strict reader re-checks both ranges and refuses duplicate
+/// or unknown fields, so a tampered save cannot carry invalid arithmetic.
 /// </summary>
 public sealed class NeedsCodec : IComponentCodec<Needs>
 {
     public ContentId Key { get; } = ContentId.Parse("ai.needs");
 
     public string Write(Needs component)
+        => WriteObject(component).ToJsonString();
+
+    internal JsonObject WriteObject(Needs component)
     {
         if (component.Hunger is < 0 or > Needs.MaxValue
             || component.Energy is < 0 or > Needs.MaxValue)
@@ -26,33 +29,28 @@ public sealed class NeedsCodec : IComponentCodec<Needs>
         {
             ["hunger"] = component.Hunger,
             ["energy"] = component.Energy
-        }.ToJsonString();
+        };
     }
 
     public Result<Needs> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The needs are not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The needs must be a JSON object.");
-        if (obj["hunger"] is not JsonValue hungerValue
-            || !hungerValue.TryGetValue<int>(out var hunger)
-            || hunger is < 0 or > Needs.MaxValue)
-            return Invalid(
-                $"Hunger must be between 0 and {Needs.MaxValue}.");
-        if (obj["energy"] is not JsonValue energyValue
-            || !energyValue.TryGetValue<int>(out var energy)
+        using (document)
+        {
+            return Read(document.RootElement);
+        }
+    }
+
+    internal Result<Needs> Read(JsonElement root)
+    {
+        if (!ComponentCodecJson.HasClosedProperties(root, ["hunger", "energy"])
+            || !ComponentCodecJson.TryGetInt32(root, "hunger", out var hunger)
+            || hunger is < 0 or > Needs.MaxValue
+            || !ComponentCodecJson.TryGetInt32(root, "energy", out var energy)
             || energy is < 0 or > Needs.MaxValue)
-            return Invalid(
-                $"Energy must be between 0 and {Needs.MaxValue}.");
+            return Invalid("Needs must contain only bounded hunger and energy values.");
 
         return Result<Needs>.Success(new Needs(hunger, energy));
     }

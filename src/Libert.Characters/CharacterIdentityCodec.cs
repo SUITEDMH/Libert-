@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -18,6 +17,7 @@ public sealed class CharacterIdentityCodec : IComponentCodec<CharacterIdentity>
 
     public string Write(CharacterIdentity component)
     {
+        ArgumentNullException.ThrowIfNull(component);
         if (string.IsNullOrWhiteSpace(component.Name))
             throw new InvalidOperationException(
                 "A character identity needs a non-empty name.");
@@ -34,30 +34,23 @@ public sealed class CharacterIdentityCodec : IComponentCodec<CharacterIdentity>
 
     public Result<CharacterIdentity> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException)
-        {
-            return Invalid("The identity is not valid JSON.");
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The identity is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The identity must be a JSON object.");
-        if (obj["name"] is not JsonValue nameValue
-            || !nameValue.TryGetValue<string>(out var name)
-            || string.IsNullOrWhiteSpace(name))
-            return Invalid("The identity needs a non-empty name.");
-        if (obj["bornAtTicks"] is not JsonValue ticksValue
-            || !ticksValue.TryGetValue<long>(out var ticks)
-            || ticks < 0)
-            return Invalid("The identity needs a valid birth instant.");
+        using (document)
+        {
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["name", "bornAtTicks"])
+                || !ComponentCodecJson.TryGetString(root, "name", out var name)
+                || string.IsNullOrWhiteSpace(name)
+                || !ComponentCodecJson.TryGetInt64(root, "bornAtTicks", out var ticks)
+                || ticks < 0)
+                return Invalid("The identity needs a non-empty name and a valid birth instant.");
 
-        // The factory stores trimmed names; keep the reader on the same rule.
-        return Result<CharacterIdentity>.Success(
-            new CharacterIdentity(name.Trim(), new SimulationInstant(ticks)));
+            // The factory stores trimmed names; keep the reader on the same rule.
+            return Result<CharacterIdentity>.Success(
+                new CharacterIdentity(name.Trim(), new SimulationInstant(ticks)));
+        }
     }
 
     private static Result<CharacterIdentity> Invalid(string message)

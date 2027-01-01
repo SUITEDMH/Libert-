@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 
@@ -23,54 +23,47 @@ public sealed class NpcObjectiveStateCodec
             throw new InvalidOperationException(valid.Error!.Message);
 
         JsonNode? objective = component.Objective is { } value
-            ? JsonNode.Parse(_objectiveCodec.Write(value))
+            ? _objectiveCodec.WriteObject(value)
             : null;
         return new JsonObject
         {
-            ["needs"] = JsonNode.Parse(_needsCodec.Write(component.Needs)),
+            ["needs"] = _needsCodec.WriteObject(component.Needs),
             ["objective"] = objective
         }.ToJsonString();
     }
 
     public Result<NpcObjectiveState> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
-        catch (ArgumentNullException)
-        {
-            return Invalid("The objective state JSON cannot be null.");
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The objective state JSON is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj
-            || !obj.ContainsKey("needs")
-            || !obj.ContainsKey("objective"))
-            return Invalid("The state needs and objective fields are required.");
-
-        var needs = _needsCodec.Read(obj["needs"]?.ToJsonString() ?? "null");
-        if (needs.IsFailure)
-            return Result<NpcObjectiveState>.Failure(needs.Error!);
-
-        NpcObjective? objective = null;
-        if (obj["objective"] is not null)
+        using (document)
         {
-            var readObjective = _objectiveCodec.Read(obj["objective"]!.ToJsonString());
-            if (readObjective.IsFailure)
-                return Result<NpcObjectiveState>.Failure(readObjective.Error!);
-            objective = readObjective.Value;
-        }
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["needs", "objective"]))
+                return Invalid("The state needs and objective fields are required and unique.");
 
-        var state = new NpcObjectiveState(needs.Value, objective);
-        var valid = NpcObjectiveRules.ValidateState(state);
-        return valid.IsFailure
-            ? Result<NpcObjectiveState>.Failure(valid.Error!)
-            : Result<NpcObjectiveState>.Success(state);
+            root.TryGetProperty("needs", out var needsElement);
+            var needs = _needsCodec.Read(needsElement);
+            if (needs.IsFailure)
+                return Result<NpcObjectiveState>.Failure(needs.Error!);
+
+            root.TryGetProperty("objective", out var objectiveElement);
+            NpcObjective? objective = null;
+            if (objectiveElement.ValueKind != System.Text.Json.JsonValueKind.Null)
+            {
+                var readObjective = _objectiveCodec.Read(objectiveElement);
+                if (readObjective.IsFailure)
+                    return Result<NpcObjectiveState>.Failure(readObjective.Error!);
+                objective = readObjective.Value;
+            }
+
+            var state = new NpcObjectiveState(needs.Value, objective);
+            var valid = NpcObjectiveRules.ValidateState(state);
+            return valid.IsFailure
+                ? Result<NpcObjectiveState>.Failure(valid.Error!)
+                : Result<NpcObjectiveState>.Success(state);
+        }
     }
 
     private static Result<NpcObjectiveState> Invalid(string message)

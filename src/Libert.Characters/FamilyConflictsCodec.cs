@@ -50,7 +50,7 @@ public sealed class FamilyConflictsCodec : IComponentCodec<FamilyConflicts>
         using (document)
         {
             var root = document.RootElement;
-            if (!ComponentCodecJson.HasOnlyProperties(root, ["conflicts"])
+            if (!ComponentCodecJson.HasClosedProperties(root, ["conflicts"])
                 || !root.TryGetProperty("conflicts", out var conflictArray)
                 || conflictArray.ValueKind != System.Text.Json.JsonValueKind.Array)
                 return Invalid("The family conflicts must hold only a conflicts array.");
@@ -60,7 +60,7 @@ public sealed class FamilyConflictsCodec : IComponentCodec<FamilyConflicts>
             var seen = new HashSet<EntityId>(conflictArray.GetArrayLength());
             foreach (var element in conflictArray.EnumerateArray())
             {
-                if (!ComponentCodecJson.HasOnlyProperties(
+                if (!ComponentCodecJson.HasClosedProperties(
                         element, ["other", "level", "declaredAt"])
                     || !ComponentCodecJson.TryGetGuid(element, "other", out var otherGuid)
                     || !ComponentCodecJson.TryGetByte(element, "level", out var levelByte)

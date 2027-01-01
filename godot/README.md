@@ -42,6 +42,7 @@ Mesurer les transitions et les frames, sans assertion de durée dans les tests :
 
 ```bash
 dotnet run --project benchmarks/Libert.Benchmarks -c Release
+dotnet run --project benchmarks/Libert.Benchmarks -c Release -- --session-codecs
 godot --headless --path godot -- --view-benchmark --dynamic-world --no-saves
 # En mode fenêtré, le hook mesure FramePostDraw :
 xvfb-run -a godot --path godot -- --view-benchmark --dynamic-world --no-saves
@@ -110,7 +111,7 @@ La mémoire est append-only et les composants `ai.npc_canonical_simulation`, `ai
 
 `ContentActivityExecutor` reste opt-in. Avec le lien **`link_harvest`**, une récolte validée appelle `CareerProgression.CompleteWork` dans la même transaction atomique que la prise et le stock ; un échec de carrière annule toute la transaction.
 
-Les gates locaux du 2026-12-30 après le lot de durcissement sont **1 792/1 792 tests en Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur** et campagne **16/16 hooks verts**. Les codecs de session refusent les payloads ambigus sans changer les formats valides, et la réconciliation d’une capture identique évite les parsings inutiles. Windows et la CI distante restent des validations distinctes ; ce lot de durcissement est local et non poussé.
+Les gates locaux du 2026-12-30 après le durcissement des codecs de session sont **1 813/1 813 tests en Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur** et campagne **16/16 hooks verts**. Le benchmark ciblé `--session-codecs` mesure les lectures et écritures ; Windows et la CI distante restent des validations distinctes.
 
 ## Limites connues
 

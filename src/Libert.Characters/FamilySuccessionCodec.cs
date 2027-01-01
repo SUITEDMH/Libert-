@@ -9,8 +9,8 @@ namespace Libert.Characters;
 
 /// <summary>
 /// Serialization contract of <see cref="FamilySuccession"/> under the stable
-/// key "family.succession". Both references and dates are checked on read so
-/// a tampered save cannot create an empty or invalid designation.
+/// key "family.succession". The strict reader validates both the heir and the
+/// designation date and refuses duplicate or unknown fields.
 /// </summary>
 public sealed class FamilySuccessionCodec : IComponentCodec<FamilySuccession>
 {
@@ -18,6 +18,7 @@ public sealed class FamilySuccessionCodec : IComponentCodec<FamilySuccession>
 
     public string Write(FamilySuccession component)
     {
+        ArgumentNullException.ThrowIfNull(component);
         if (component.Heir.IsEmpty || component.DesignatedAt.Ticks < 0)
             throw new InvalidOperationException(
                 "A family succession needs a valid heir and a non-negative designation date.");
@@ -31,30 +32,21 @@ public sealed class FamilySuccessionCodec : IComponentCodec<FamilySuccession>
 
     public Result<FamilySuccession> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The family succession is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The family succession must be a JSON object.");
-        if (obj["heir"] is not JsonValue heirValue
-            || !heirValue.TryGetValue<string>(out var heirText)
-            || !Guid.TryParse(heirText, out var heirGuid)
-            || heirGuid == Guid.Empty)
-            return Invalid("A family succession needs a valid heir id.");
-        if (obj["designatedAt"] is not JsonValue dateValue
-            || !dateValue.TryGetValue<long>(out var designatedAt)
-            || designatedAt < 0)
-            return Invalid("A family succession needs a non-negative designation date.");
+        using (document)
+        {
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["heir", "designatedAt"])
+                || !ComponentCodecJson.TryGetGuid(root, "heir", out var heirGuid)
+                || !ComponentCodecJson.TryGetInt64(root, "designatedAt", out var ticks)
+                || ticks < 0)
+                return Invalid("The succession needs one valid heir and a non-negative date.");
 
-        return Result<FamilySuccession>.Success(new FamilySuccession(
-            new EntityId(heirGuid), new SimulationInstant(designatedAt)));
+            return Result<FamilySuccession>.Success(new FamilySuccession(
+                new EntityId(heirGuid), new SimulationInstant(ticks)));
+        }
     }
 
     private static Result<FamilySuccession> Invalid(string message)

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -16,6 +15,7 @@ public sealed class ClimateCodec : IComponentCodec<Climate>
 
     public string Write(Climate component)
     {
+        ArgumentNullException.ThrowIfNull(component);
         if (!Enum.IsDefined(component.Season)
             || !Enum.IsDefined(component.Weather))
             throw new InvalidOperationException(
@@ -30,28 +30,22 @@ public sealed class ClimateCodec : IComponentCodec<Climate>
 
     public Result<Climate> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The climate is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("A climate must be a JSON object.");
-        if (obj["season"] is not JsonValue seasonValue
-            || !seasonValue.TryGetValue<byte>(out var seasonByte)
-            || !Enum.IsDefined(typeof(Season), seasonByte)
-            || obj["weather"] is not JsonValue weatherValue
-            || !weatherValue.TryGetValue<byte>(out var weatherByte)
-            || !Enum.IsDefined(typeof(WeatherKind), weatherByte))
-            return Invalid("A climate needs a defined season and weather.");
+        using (document)
+        {
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["season", "weather"])
+                || !ComponentCodecJson.TryGetByte(root, "season", out var seasonByte)
+                || !Enum.IsDefined(typeof(Season), seasonByte)
+                || !ComponentCodecJson.TryGetByte(root, "weather", out var weatherByte)
+                || !Enum.IsDefined(typeof(WeatherKind), weatherByte))
+                return Invalid("A climate needs a defined season and weather.");
 
-        return Result<Climate>.Success(new Climate(
-            (Season)seasonByte, (WeatherKind)weatherByte));
+            return Result<Climate>.Success(new Climate(
+                (Season)seasonByte, (WeatherKind)weatherByte));
+        }
     }
 
     private static Result<Climate> Invalid(string message)

@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
@@ -21,33 +19,27 @@ public sealed class CarriedByCodec : IComponentCodec<CarriedBy>
             throw new InvalidOperationException(
                 "A carried object needs a non-empty carrier id.");
 
-        return new JsonObject
-        {
-            ["carrier"] = component.Carrier.Value.ToString("D")
-        }.ToJsonString();
+        // A GUID is safe JSON text without escaping; avoid allocating a DOM
+        // node for this frequently restored component.
+        var carrier = component.Carrier.Value.ToString("D");
+        return $"{{\"carrier\":\"{carrier}\"}}";
     }
 
     public Result<CarriedBy> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The carried-by value is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj
-            || obj["carrier"] is not JsonValue carrierValue
-            || !carrierValue.TryGetValue<string>(out var carrierText)
-            || !Guid.TryParse(carrierText, out var carrierGuid)
-            || carrierGuid == Guid.Empty)
-            return Invalid("A carried object needs a valid carrier id.");
+        using (document)
+        {
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["carrier"])
+                || !ComponentCodecJson.TryGetGuid(root, "carrier", out var carrierGuid))
+                return Invalid("A carried object needs a valid carrier id.");
 
-        return Result<CarriedBy>.Success(
-            new CarriedBy(new EntityId(carrierGuid)));
+            return Result<CarriedBy>.Success(
+                new CarriedBy(new EntityId(carrierGuid)));
+        }
     }
 
     private static Result<CarriedBy> Invalid(string message)

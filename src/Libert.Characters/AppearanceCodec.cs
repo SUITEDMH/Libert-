@@ -9,9 +9,8 @@ namespace Libert.Characters;
 
 /// <summary>
 /// Serialization contract of <see cref="Appearance"/>: the stable key
-/// "character.appearance" and a reader that re-checks every feature — a
-/// valid id, a non-empty value and no duplicated key — so a tampered save
-/// cannot carry a description the rules would not allow.
+/// "character.appearance". The strict reader validates every feature and
+/// refuses duplicate keys, duplicate object fields and unknown fields.
 /// </summary>
 public sealed class AppearanceCodec : IComponentCodec<Appearance>
 {
@@ -19,7 +18,11 @@ public sealed class AppearanceCodec : IComponentCodec<Appearance>
 
     public string Write(Appearance component)
     {
-        var seen = new HashSet<ContentId>();
+        ArgumentNullException.ThrowIfNull(component);
+        if (component.Features.IsDefault)
+            throw new InvalidOperationException("The appearance features must be initialized.");
+
+        var seen = new HashSet<ContentId>(component.Features.Length);
         var features = new JsonArray();
         foreach (var entry in component.Features)
         {
@@ -45,43 +48,35 @@ public sealed class AppearanceCodec : IComponentCodec<Appearance>
 
     public Result<Appearance> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException)
-        {
-            return Invalid("The appearance is not valid JSON.");
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The appearance is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The appearance must be a JSON object.");
-        if (obj["features"] is not JsonArray featuresArray)
-            return Invalid("The appearance needs a features array.");
-
-        var features = ImmutableArray.CreateBuilder<AppearanceFeature>();
-        var seen = new HashSet<ContentId>();
-        foreach (var element in featuresArray)
+        using (document)
         {
-            if (element is not JsonObject entry)
-                return Invalid("Every feature must be an object.");
-            if (entry["feature"] is not JsonValue featureValue
-                || !featureValue.TryGetValue<string>(out var featureText)
-                || !ContentId.TryParse(featureText, out var feature))
-                return Invalid("Every feature needs a valid content id.");
-            if (entry["value"] is not JsonValue valueValue
-                || !valueValue.TryGetValue<string>(out var value)
-                || string.IsNullOrWhiteSpace(value))
-                return Invalid(
-                    $"Feature '{feature}' needs a non-empty value.");
-            if (!seen.Add(feature))
-                return Invalid($"Feature '{feature}' appears twice.");
-            features.Add(new AppearanceFeature(feature, value));
-        }
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["features"])
+                || !root.TryGetProperty("features", out var featuresArray)
+                || featuresArray.ValueKind != JsonValueKind.Array)
+                return Invalid("The appearance must hold only a features array.");
 
-        return Result<Appearance>.Success(new Appearance(
-            features.ToImmutable()));
+            var features = ImmutableArray.CreateBuilder<AppearanceFeature>(
+                featuresArray.GetArrayLength());
+            var seen = new HashSet<ContentId>(featuresArray.GetArrayLength());
+            foreach (var element in featuresArray.EnumerateArray())
+            {
+                if (!ComponentCodecJson.HasClosedProperties(element, ["feature", "value"])
+                    || !ComponentCodecJson.TryGetString(element, "feature", out var featureText)
+                    || featureText is null
+                    || !ContentId.TryParse(featureText, out var feature)
+                    || !ComponentCodecJson.TryGetString(element, "value", out var value)
+                    || string.IsNullOrWhiteSpace(value)
+                    || !seen.Add(feature))
+                    return Invalid("Every appearance feature is invalid or ambiguous.");
+                features.Add(new AppearanceFeature(feature, value));
+            }
+
+            return Result<Appearance>.Success(new Appearance(features.ToImmutable()));
+        }
     }
 
     private static Result<Appearance> Invalid(string message)

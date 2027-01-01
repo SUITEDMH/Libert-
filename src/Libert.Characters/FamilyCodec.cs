@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -16,6 +15,7 @@ public sealed class FamilyCodec : IComponentCodec<Family>
 
     public string Write(Family component)
     {
+        ArgumentNullException.ThrowIfNull(component);
         if (string.IsNullOrWhiteSpace(component.Name))
             throw new InvalidOperationException(
                 "A family needs a non-empty name.");
@@ -25,27 +25,23 @@ public sealed class FamilyCodec : IComponentCodec<Family>
 
     public Result<Family> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The family is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj
-            || obj["name"] is not JsonValue nameValue
-            || !nameValue.TryGetValue<string>(out var name)
-            || string.IsNullOrWhiteSpace(name))
-            return Invalid("A family needs a non-empty name.");
+        using (document)
+        {
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["name"])
+                || !ComponentCodecJson.TryGetString(root, "name", out var name)
+                || string.IsNullOrWhiteSpace(name))
+                return Invalid("A family needs a non-empty name.");
 
-        // The Families service stores trimmed names; same rule on read.
-        return Result<Family>.Success(new Family(name.Trim()));
+            // The Families service stores trimmed names; same rule on read.
+            return Result<Family>.Success(new Family(name.Trim()));
+        }
     }
 
     private static Result<Family> Invalid(string message)
-        => Result<Family>.Failure(new Error(
-            "family.name_invalid", message, ErrorSeverity.Error));
+        => Result<Family>.Failure(
+            new Error("family.name_invalid", message, ErrorSeverity.Error));
 }

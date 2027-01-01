@@ -9,10 +9,8 @@ namespace Libert.Characters;
 
 /// <summary>
 /// Serialization contract of <see cref="SkillSet"/>: the stable key
-/// "character.skills" and a reader that re-checks every entry — a valid
-/// id, a level inside 0..<see cref="SkillSet.MaxLevel"/> and no
-/// duplicated key — so a tampered save cannot carry a skill set the rules
-/// would not allow.
+/// "character.skills". The strict reader validates ids and levels, refuses
+/// duplicate skills and rejects duplicate or unknown object fields.
 /// </summary>
 public sealed class SkillsCodec : IComponentCodec<SkillSet>
 {
@@ -20,7 +18,11 @@ public sealed class SkillsCodec : IComponentCodec<SkillSet>
 
     public string Write(SkillSet component)
     {
-        var seen = new HashSet<ContentId>();
+        ArgumentNullException.ThrowIfNull(component);
+        if (component.Levels.IsDefault)
+            throw new InvalidOperationException("The skill levels must be initialized.");
+
+        var seen = new HashSet<ContentId>(component.Levels.Length);
         var levels = new JsonArray();
         foreach (var entry in component.Levels)
         {
@@ -46,43 +48,35 @@ public sealed class SkillsCodec : IComponentCodec<SkillSet>
 
     public Result<SkillSet> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException)
-        {
-            return Invalid("The skills are not valid JSON.");
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The skills are not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The skills must be a JSON object.");
-        if (obj["levels"] is not JsonArray levelsArray)
-            return Invalid("The skills need a levels array.");
-
-        var levels = ImmutableArray.CreateBuilder<SkillLevel>();
-        var seen = new HashSet<ContentId>();
-        foreach (var element in levelsArray)
+        using (document)
         {
-            if (element is not JsonObject entry)
-                return Invalid("Every skill must be an object.");
-            if (entry["skill"] is not JsonValue skillValue
-                || !skillValue.TryGetValue<string>(out var skillText)
-                || !ContentId.TryParse(skillText, out var skill))
-                return Invalid("Every skill needs a valid content id.");
-            if (entry["level"] is not JsonValue levelValue
-                || !levelValue.TryGetValue<int>(out var level)
-                || level is < 0 or > SkillSet.MaxLevel)
-                return Invalid(
-                    $"Level of '{skill}' must be between 0 and " +
-                    $"{SkillSet.MaxLevel}.");
-            if (!seen.Add(skill))
-                return Invalid($"Skill '{skill}' appears twice.");
-            levels.Add(new SkillLevel(skill, level));
-        }
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["levels"])
+                || !root.TryGetProperty("levels", out var levelsArray)
+                || levelsArray.ValueKind != JsonValueKind.Array)
+                return Invalid("The skills must hold only a levels array.");
 
-        return Result<SkillSet>.Success(new SkillSet(levels.ToImmutable()));
+            var levels = ImmutableArray.CreateBuilder<SkillLevel>(
+                levelsArray.GetArrayLength());
+            var seen = new HashSet<ContentId>(levelsArray.GetArrayLength());
+            foreach (var element in levelsArray.EnumerateArray())
+            {
+                if (!ComponentCodecJson.HasClosedProperties(element, ["skill", "level"])
+                    || !ComponentCodecJson.TryGetString(element, "skill", out var skillText)
+                    || skillText is null
+                    || !ContentId.TryParse(skillText, out var skill)
+                    || !ComponentCodecJson.TryGetInt32(element, "level", out var level)
+                    || level is < 0 or > SkillSet.MaxLevel
+                    || !seen.Add(skill))
+                    return Invalid("Every skill level is invalid or ambiguous.");
+                levels.Add(new SkillLevel(skill, level));
+            }
+
+            return Result<SkillSet>.Success(new SkillSet(levels.ToImmutable()));
+        }
     }
 
     private static Result<SkillSet> Invalid(string message)

@@ -20,7 +20,7 @@ public sealed class NpcObjectiveRuntimeStateCodec : IComponentCodec<NpcObjective
             throw new InvalidOperationException(valid.Error!.Message);
 
         JsonNode? objective = component.Objective is { } value
-            ? JsonNode.Parse(_objectiveCodec.Write(value))
+            ? _objectiveCodec.WriteObject(value)
             : null;
         return new JsonObject
         {
@@ -33,69 +33,42 @@ public sealed class NpcObjectiveRuntimeStateCodec : IComponentCodec<NpcObjective
 
     public Result<NpcObjectiveRuntimeState> Read(string json)
     {
-        JsonNode? node;
-        try
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The runtime state JSON is not valid, unambiguous JSON.");
+
+        using (document)
         {
-            using var document = JsonDocument.Parse(json,
-                new JsonDocumentOptions { AllowDuplicateProperties = false });
-            node = JsonNode.Parse(document.RootElement.GetRawText());
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root,
+                    ["objective", "level", "pendingTicks", "engineRemainder"]))
+                return Invalid("The runtime state fields are required and unique.");
+
+            if (!ComponentCodecJson.TryGetInt32(root, "level", out var level)
+                || level is < 0 or > byte.MaxValue
+                || !Enum.IsDefined(typeof(NpcSimulationLevel), (byte)level))
+                return Invalid("The runtime level is invalid.");
+
+            if (!ComponentCodecJson.TryGetInt64(root, "pendingTicks", out var pending)
+                || !ComponentCodecJson.TryGetInt64(root, "engineRemainder", out var remainder))
+                return Invalid("The runtime time fields must be whole logical ticks.");
+
+            root.TryGetProperty("objective", out var objectiveElement);
+            NpcObjective? objective = null;
+            if (objectiveElement.ValueKind != JsonValueKind.Null)
+            {
+                var read = _objectiveCodec.Read(objectiveElement);
+                if (read.IsFailure)
+                    return Result<NpcObjectiveRuntimeState>.Failure(read.Error!);
+                objective = read.Value;
+            }
+
+            var state = new NpcObjectiveRuntimeState(
+                objective, (NpcSimulationLevel)(byte)level, pending, remainder);
+            var valid = NpcObjectiveRuntimeStateRules.Validate(state);
+            return valid.IsFailure
+                ? Result<NpcObjectiveRuntimeState>.Failure(valid.Error!)
+                : Result<NpcObjectiveRuntimeState>.Success(state);
         }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
-        catch (ArgumentNullException)
-        {
-            return Invalid("The runtime state JSON cannot be null.");
-        }
-
-        if (node is not JsonObject obj || obj.Count != 4
-            || !obj.ContainsKey("objective")
-            || !obj.ContainsKey("level")
-            || !obj.ContainsKey("pendingTicks")
-            || !obj.ContainsKey("engineRemainder"))
-            return Invalid("The runtime state fields are required and unique.");
-
-        NpcObjective? objective = null;
-        if (obj["objective"] is not null)
-        {
-            if (obj["objective"] is not JsonObject objectiveObject
-                || !HasOnlyFields(objectiveObject,
-                    "kind", "habitId", "target", "durationTicks", "remainingTicks")
-                || (objectiveObject["target"] is JsonObject targetObject
-                && !HasOnlyFields(targetObject, "x", "y")))
-                return Invalid("The nested objective fields are required and unique.");
-
-            var read = _objectiveCodec.Read(objectiveObject.ToJsonString());
-            if (read.IsFailure)
-                return Result<NpcObjectiveRuntimeState>.Failure(read.Error!);
-            objective = read.Value;
-        }
-
-        if (obj["level"] is not JsonValue levelValue
-            || !levelValue.TryGetValue<int>(out var level)
-            || level is < 0 or > byte.MaxValue
-            || !Enum.IsDefined(typeof(NpcSimulationLevel), (byte)level)
-            || !TryInt64(obj["pendingTicks"], out var pending)
-            || !TryInt64(obj["engineRemainder"], out var remainder))
-            return Invalid("The runtime level or time fields are invalid.");
-
-        var state = new NpcObjectiveRuntimeState(
-            objective, (NpcSimulationLevel)(byte)level, pending, remainder);
-        var valid = NpcObjectiveRuntimeStateRules.Validate(state);
-        return valid.IsFailure
-            ? Result<NpcObjectiveRuntimeState>.Failure(valid.Error!)
-            : Result<NpcObjectiveRuntimeState>.Success(state);
-    }
-
-    private static bool HasOnlyFields(JsonObject value, params string[] fields)
-        => value.Count == fields.Length
-            && fields.All(field => value.ContainsKey(field));
-
-    private static bool TryInt64(JsonNode? node, out long value)
-    {
-        value = 0;
-        return node is JsonValue jsonValue && jsonValue.TryGetValue<long>(out value);
     }
 
     private static Result<NpcObjectiveRuntimeState> Invalid(string message)

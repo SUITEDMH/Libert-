@@ -18,10 +18,20 @@ public sealed class ParentageCodec : IComponentCodec<Parentage>
 
     public string Write(Parentage component)
     {
+        ArgumentNullException.ThrowIfNull(component);
+        if (component.Links.IsDefault)
+            throw new InvalidOperationException("The parent links must be initialized.");
+
         var links = new JsonArray();
+        // A single link cannot be duplicated. Avoid allocating a set on the
+        // common one-parent path while retaining the check for larger lists.
+        HashSet<EntityId>? seenParents = component.Links.Length > 1
+            ? new HashSet<EntityId>(component.Links.Length)
+            : null;
         foreach (var link in component.Links)
         {
-            if (link.Parent.IsEmpty || !Enum.IsDefined(link.Kind))
+            if (link.Parent.IsEmpty || !Enum.IsDefined(link.Kind)
+                || (seenParents is not null && !seenParents.Add(link.Parent)))
                 throw new InvalidOperationException(
                     $"The parent link toward '{link.Parent}' breaks the lineage rules.");
 
@@ -37,42 +47,35 @@ public sealed class ParentageCodec : IComponentCodec<Parentage>
 
     public Result<Parentage> Read(string json)
     {
-        JsonNode? node;
-        try
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The parentage is not valid, unambiguous JSON.");
+
+        using (document)
         {
-            node = JsonNode.Parse(json);
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["parents"])
+                || !root.TryGetProperty("parents", out var linksArray)
+                || linksArray.ValueKind != JsonValueKind.Array)
+                return Invalid("The parentage must hold only a parents array.");
+
+            var links = ImmutableArray.CreateBuilder<ParentLink>(linksArray.GetArrayLength());
+            var seenParents = new HashSet<EntityId>(linksArray.GetArrayLength());
+            foreach (var element in linksArray.EnumerateArray())
+            {
+                if (!ComponentCodecJson.HasClosedProperties(element, ["parent", "kind"])
+                    || !ComponentCodecJson.TryGetGuid(element, "parent", out var parentGuid)
+                    || !ComponentCodecJson.TryGetByte(element, "kind", out var kindByte)
+                    || !Enum.IsDefined(typeof(ParentKind), kindByte))
+                    return Invalid("Every parent link is invalid or ambiguous.");
+
+                var parent = new EntityId(parentGuid);
+                if (!seenParents.Add(parent))
+                    return Invalid($"Parent '{parent}' appears twice.");
+                links.Add(new ParentLink(parent, (ParentKind)kindByte));
+            }
+
+            return Result<Parentage>.Success(new Parentage(links.ToImmutable()));
         }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
-
-        if (node is not JsonObject obj || obj["parents"] is not JsonArray linksArray)
-            return Invalid("The parentage must hold a parents array.");
-
-        var links = ImmutableArray.CreateBuilder<ParentLink>(linksArray.Count);
-        var seenParents = new HashSet<EntityId>();
-        foreach (var linkNode in linksArray)
-        {
-            if (linkNode is not JsonObject linkObject)
-                return Invalid("Every parent link must be an object.");
-            if (linkObject["parent"] is not JsonValue parentValue
-                || !parentValue.TryGetValue<string>(out var parentText)
-                || !Guid.TryParse(parentText, out var parentGuid)
-                || parentGuid == Guid.Empty)
-                return Invalid("A parent link needs a valid parent id.");
-            var parent = new EntityId(parentGuid);
-            if (!seenParents.Add(parent))
-                return Invalid($"Parent '{parent}' appears twice.");
-            if (linkObject["kind"] is not JsonValue kindValue
-                || !kindValue.TryGetValue<byte>(out var kindByte)
-                || !Enum.IsDefined(typeof(ParentKind), kindByte))
-                return Invalid("A parent link needs a defined parent kind.");
-
-            links.Add(new ParentLink(parent, (ParentKind)kindByte));
-        }
-
-        return Result<Parentage>.Success(new Parentage(links.MoveToImmutable()));
     }
 
     private static Result<Parentage> Invalid(string message)

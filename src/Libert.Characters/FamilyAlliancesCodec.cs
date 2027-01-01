@@ -49,7 +49,7 @@ public sealed class FamilyAlliancesCodec : IComponentCodec<FamilyAlliances>
         using (document)
         {
             var root = document.RootElement;
-            if (!ComponentCodecJson.HasOnlyProperties(root, ["alliances"])
+            if (!ComponentCodecJson.HasClosedProperties(root, ["alliances"])
                 || !root.TryGetProperty("alliances", out var allianceArray)
                 || allianceArray.ValueKind != System.Text.Json.JsonValueKind.Array)
                 return Invalid("The family alliances must hold only an alliances array.");
@@ -59,7 +59,7 @@ public sealed class FamilyAlliancesCodec : IComponentCodec<FamilyAlliances>
             var seen = new HashSet<EntityId>(allianceArray.GetArrayLength());
             foreach (var element in allianceArray.EnumerateArray())
             {
-                if (!ComponentCodecJson.HasOnlyProperties(element, ["other", "formedAt"])
+                if (!ComponentCodecJson.HasClosedProperties(element, ["other", "formedAt"])
                     || !ComponentCodecJson.TryGetGuid(element, "other", out var otherGuid)
                     || !ComponentCodecJson.TryGetInt64(element, "formedAt", out var formedAt)
                     || formedAt < 0)

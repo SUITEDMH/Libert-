@@ -61,91 +61,80 @@ public sealed class WorldRegionCodec : IComponentCodec<WorldRegion>
 
     public Result<WorldRegion> Read(string json)
     {
-        JsonNode? node;
-        try
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The region is not valid, unambiguous JSON.");
+
+        using (document)
         {
-            using var document = JsonDocument.Parse(json,
-                new JsonDocumentOptions { AllowDuplicateProperties = false });
-            node = JsonNode.Parse(document.RootElement.GetRawText());
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root,
+                    ["name", "minX", "minY", "maxX", "maxY", "parent", "zones", "simulation"]))
+                return Invalid("The region fields are required and unique.");
+
+            if (!ComponentCodecJson.TryGetString(root, "name", out var name)
+                || string.IsNullOrWhiteSpace(name))
+                return Invalid("A region needs a non-empty name.");
+            if (!ComponentCodecJson.TryGetInt64(root, "minX", out var minX)
+                || !ComponentCodecJson.TryGetInt64(root, "minY", out var minY)
+                || !ComponentCodecJson.TryGetInt64(root, "maxX", out var maxX)
+                || !ComponentCodecJson.TryGetInt64(root, "maxY", out var maxY))
+                return Invalid("A region needs four integer bounds.");
+            var bounds = new ZoneBounds(minX, minY, maxX, maxY);
+            if (!bounds.IsValid)
+                return Invalid("Region bounds are invalid.");
+
+            root.TryGetProperty("parent", out var parentElement);
+            EntityId? parent = null;
+            if (parentElement.ValueKind == JsonValueKind.String)
+            {
+                if (!Guid.TryParse(parentElement.GetString(), out var parentGuid)
+                    || parentGuid == Guid.Empty)
+                    return Invalid("The region parent must be a valid id.");
+                parent = new EntityId(parentGuid);
+            }
+            else if (parentElement.ValueKind != JsonValueKind.Null)
+            {
+                return Invalid("The region parent must be an id or null.");
+            }
+
+            root.TryGetProperty("zones", out var zonesElement);
+            if (zonesElement.ValueKind != JsonValueKind.Array)
+                return Invalid("The region needs a zones array.");
+            var zones = ImmutableArray.CreateBuilder<EntityId>(zonesElement.GetArrayLength());
+            var seenZones = new HashSet<EntityId>(zonesElement.GetArrayLength());
+            foreach (var zoneElement in zonesElement.EnumerateArray())
+            {
+                Guid zoneGuid;
+                if (zoneElement.ValueKind != JsonValueKind.String
+                    || !Guid.TryParse(zoneElement.GetString(), out zoneGuid)
+                    || zoneGuid == Guid.Empty)
+                    return Invalid("Every region zone must be a valid entity id.");
+                var zone = new EntityId(zoneGuid);
+                if (!seenZones.Add(zone))
+                    return Invalid("A region cannot contain the same zone twice.");
+                zones.Add(zone);
+            }
+
+            root.TryGetProperty("simulation", out var simulationElement);
+            long lastCompletedTicks = 0;
+            long randomState = 0;
+            if (!ComponentCodecJson.HasClosedProperties(simulationElement,
+                    ["lastCompletedInstantTicks", "randomState"])
+                || !ComponentCodecJson.TryGetInt64(simulationElement,
+                    "lastCompletedInstantTicks", out lastCompletedTicks)
+                || !ComponentCodecJson.TryGetInt64(simulationElement,
+                    "randomState", out randomState)
+                || lastCompletedTicks < 0)
+                return Invalid("The region simulation state is invalid.");
+
+            return Result<WorldRegion>.Success(new WorldRegion(
+                name.Trim(), bounds, parent)
+            {
+                Zones = zones.ToImmutable(),
+                Simulation = new RegionSimulationState(
+                    new Core.Time.SimulationInstant(lastCompletedTicks), randomState)
+            });
         }
-        catch (Exception exception) when (exception is JsonException
-            or ArgumentException or NotSupportedException)
-        {
-            return Invalid(exception.Message);
-        }
-
-        if (node is not JsonObject obj)
-            return Invalid("A region must be a JSON object.");
-        if (obj["name"] is not JsonValue nameValue
-            || !nameValue.TryGetValue<string>(out var name)
-            || string.IsNullOrWhiteSpace(name))
-            return Invalid("A region needs a non-empty name.");
-        if (!TryReadLong(obj, "minX", out var minX)
-            || !TryReadLong(obj, "minY", out var minY)
-            || !TryReadLong(obj, "maxX", out var maxX)
-            || !TryReadLong(obj, "maxY", out var maxY))
-            return Invalid("A region needs four integer bounds.");
-        var bounds = new ZoneBounds(minX, minY, maxX, maxY);
-        if (!bounds.IsValid)
-            return Invalid("Region bounds are invalid.");
-
-        if (!obj.ContainsKey("parent"))
-            return Invalid("The region needs a parent reference.");
-        EntityId? parent = null;
-        var parentNode = obj["parent"];
-        var parentKind = parentNode?.GetValueKind() ?? JsonValueKind.Null;
-        if (parentKind == JsonValueKind.String)
-        {
-            var parentText = parentNode!.GetValue<string>();
-            if (!Guid.TryParse(parentText, out var parentGuid)
-                || parentGuid == Guid.Empty)
-                return Invalid("The region parent must be a valid id.");
-            parent = new EntityId(parentGuid);
-        }
-        else if (parentKind != JsonValueKind.Null)
-        {
-            return Invalid("The region parent must be an id or null.");
-        }
-
-        if (obj["zones"] is not JsonArray zoneArray)
-            return Invalid("The region needs a zones array.");
-        var zones = ImmutableArray.CreateBuilder<EntityId>();
-        var seenZones = new HashSet<EntityId>();
-        foreach (var zoneNode in zoneArray)
-        {
-            if (zoneNode is not JsonValue zoneValue
-                || !zoneValue.TryGetValue<string>(out var zoneText)
-                || !Guid.TryParse(zoneText, out var zoneGuid)
-                || zoneGuid == Guid.Empty)
-                return Invalid("Every region zone must be a valid entity id.");
-            var zone = new EntityId(zoneGuid);
-            if (!seenZones.Add(zone))
-                return Invalid("A region cannot contain the same zone twice.");
-            zones.Add(zone);
-        }
-
-        if (obj["simulation"] is not JsonObject simulation
-            || !TryReadLong(simulation, "lastCompletedInstantTicks",
-                out var lastCompletedTicks)
-            || !TryReadLong(simulation, "randomState", out var randomState)
-            || lastCompletedTicks < 0)
-            return Invalid("The region simulation state is invalid.");
-
-        return Result<WorldRegion>.Success(new WorldRegion(
-            name.Trim(), bounds, parent)
-        {
-            Zones = zones.ToImmutable(),
-            Simulation = new RegionSimulationState(
-                new Core.Time.SimulationInstant(lastCompletedTicks), randomState)
-        });
-    }
-
-    private static bool TryReadLong(
-        JsonObject obj, string field, out long value)
-    {
-        value = 0;
-        return obj[field] is JsonValue node
-            && node.TryGetValue<long>(out value);
     }
 
     private static Result<WorldRegion> Invalid(string message)

@@ -19,7 +19,11 @@ public sealed class PersonalityCodec : IComponentCodec<Personality>
 
     public string Write(Personality component)
     {
-        var seen = new HashSet<ContentId>();
+        ArgumentNullException.ThrowIfNull(component);
+        if (component.Traits.IsDefault)
+            throw new InvalidOperationException("The personality traits must be initialized.");
+
+        var seen = new HashSet<ContentId>(component.Traits.Length);
         var traits = new JsonArray();
         foreach (var trait in component.Traits)
         {
@@ -38,36 +42,31 @@ public sealed class PersonalityCodec : IComponentCodec<Personality>
 
     public Result<Personality> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException)
-        {
-            return Invalid("The personality is not valid JSON.");
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The personality is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The personality must be a JSON object.");
-        if (obj["traits"] is not JsonArray traitsArray)
-            return Invalid("The personality needs a traits array.");
-
-        var traits = ImmutableArray.CreateBuilder<ContentId>();
-        var seen = new HashSet<ContentId>();
-        foreach (var element in traitsArray)
+        using (document)
         {
-            if (element is not JsonValue value
-                || !value.TryGetValue<string>(out var traitText)
-                || !ContentId.TryParse(traitText, out var trait))
-                return Invalid("Every trait must be a valid content id.");
-            if (!seen.Add(trait))
-                return Invalid($"Trait '{trait}' appears twice.");
-            traits.Add(trait);
-        }
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasClosedProperties(root, ["traits"])
+                || !root.TryGetProperty("traits", out var traitsArray)
+                || traitsArray.ValueKind != JsonValueKind.Array)
+                return Invalid("The personality must hold only a traits array.");
 
-        return Result<Personality>.Success(new Personality(
-            traits.ToImmutable()));
+            var traits = ImmutableArray.CreateBuilder<ContentId>(traitsArray.GetArrayLength());
+            var seen = new HashSet<ContentId>(traitsArray.GetArrayLength());
+            foreach (var element in traitsArray.EnumerateArray())
+            {
+                if (element.ValueKind != JsonValueKind.String
+                    || !ContentId.TryParse(element.GetString(), out var trait))
+                    return Invalid("Every trait must be a valid content id.");
+                if (!seen.Add(trait))
+                    return Invalid($"Trait '{trait}' appears twice.");
+                traits.Add(trait);
+            }
+
+            return Result<Personality>.Success(new Personality(traits.ToImmutable()));
+        }
     }
 
     private static Result<Personality> Invalid(string message)

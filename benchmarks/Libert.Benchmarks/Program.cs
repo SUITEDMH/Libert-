@@ -22,14 +22,21 @@ namespace Libert.Benchmarks;
 /// </summary>
 internal static class Program
 {
-    public static void Main()
+    public static void Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--session-codecs")
+        {
+            SessionCodecBenchmarks.Run();
+            return;
+        }
+
         Console.WriteLine(
             "Libert- benchmarks : median of the iterations, microseconds");
         Console.WriteLine();
 
         StoreBenchmarks.Run();
         CaptureBenchmarks.Run();
+        SessionCodecBenchmarks.Run();
         TransitionBenchmarks.Run();
         ResourceProjectionBenchmarks.Run();
         SchedulerBenchmarks.Run();

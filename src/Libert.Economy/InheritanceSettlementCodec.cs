@@ -34,7 +34,7 @@ public sealed class InheritanceSettlementCodec
         using (document)
         {
             var root = document.RootElement;
-            if (!ComponentCodecJson.HasOnlyProperties(root, ["settledAt"])
+            if (!ComponentCodecJson.HasClosedProperties(root, ["settledAt"])
                 || !ComponentCodecJson.TryGetInt64(root, "settledAt", out var settledAt)
                 || settledAt < 0)
                 return Invalid("An inheritance settlement needs a non-negative date.");

@@ -129,7 +129,7 @@ Les migrations sont ordonnées, transactionnelles, et relisent la version dans l
 2. Chaque système reçoit son état par `RestoreState` ; un parseur lit **en lecture seule** — lire l'état du monde hors restauration, ou écrire un état que l'on ne possède pas, est un refus (SES-010).
 3. Un état inconnu, un système absent du registre, une référence nulle ou en échec : refus, pas de valeur par défaut silencieuse.
 
-Les codecs de composants utilisent `ComponentCodecJson` pour une lecture stricte : entrée absente ou malformée retournée en échec, propriétés dupliquées et champs inconnus refusés, profondeur JSON bornée. Les clés et les formes JSON valides existantes ne changent pas ; un tableau immuable non initialisé est refusé à l’écriture plutôt que converti en état vide. Lors de `RestoreSelected`, deux JSON canoniques identiques sont comparés par chaîne avant tout parsing ; une différence de formatage conserve le repli `JsonNode.DeepEquals`, et une divergence réelle refuse la réconciliation sans mutation.
+Les codecs de composants utilisent `ComponentCodecJson` pour une lecture stricte : entrée absente ou malformée retournée en échec, propriétés dupliquées et champs inconnus refusés, profondeur JSON bornée. `HasClosedProperties` valide les objets fermés et `HasOnlyProperties` conserve les champs facultatifs avec détection des doublons ; les validateurs utilisent un masque de propriétés borné. Les codecs autonomes d’objectif et les états imbriqués appliquent les mêmes règles sans reparsing inutile. Les clés et les formes JSON valides existantes ne changent pas ; un tableau immuable non initialisé est refusé à l’écriture plutôt que converti en état vide. Lors de `RestoreSelected`, deux JSON canoniques identiques sont comparés par chaîne avant tout parsing ; une différence de formatage conserve le repli `JsonNode.DeepEquals`, et une divergence réelle refuse la réconciliation sans mutation.
 
 Pour une capture legacy sans `contentVersions`, il existe une exception explicitement
 limitée : un système stateless portant `AllowMissingFromLegacyCapture` peut être absent.
@@ -170,7 +170,7 @@ SQLite ni l’exigence de store vide de la restauration complète `RestoreState`
 
 ## 7. Tests (exigés, existants)
 
-La suite complète après les derniers incréments comptait **1 486 tests verts en Debug et en Release** (mesure historique) ; la référence locale après le lot SYS-NPC du 2026-12-30 était de **1 778 tests verts en Debug et en Release**. Le lot local de durcissement des codecs, de la restauration et des relations du 2026-12-30 porte la référence courante à **1 792 tests verts en Debug et en Release**, sans publication distant ni validation Windows. Les couvertures de cette couche sont notamment :
+La suite complète après les derniers incréments comptait **1 486 tests verts en Debug et en Release** (mesure historique) ; la référence locale après le lot SYS-NPC du 2026-12-30 était de **1 778 tests verts en Debug et en Release**. Le lot de durcissement des codecs de session du 2026-12-30 porte la référence courante à **1 813 tests verts en Debug et en Release**, avec les builds Godot **0/0** et la campagne **16/16** ; Windows et la CI distante restent distincts. Les couvertures de cette couche sont notamment :
 
 - migrations idempotentes, répétées, migration des bases versions 1 à 4, migration v3 → v4 vers `default` et v4 → v5 avec `SaveName` nul sans changement de payload, migration échouée sans perte, ouverture refusée d'une base plus récente ;
 - métadonnées d'ARCH-001 §12 (SES-023) : migration 2 → 3 avec les valeurs par défaut (`unknown`, `legacy`, contexte nul), round-trip des trois champs, version de jeu vide refusée à la construction, statut d'intégrité inconnu refusé à la lecture (`persistence.unknown_integrity_status`), writer qui porte la version de jeu configurée ;
@@ -281,7 +281,7 @@ création du monde sont sautées, et la vue est reconstruite à partir du store 
 2. ✅ Migrations transactionnelles et idempotentes ; base plus récente refusée.
 3. ✅ Une sauvegarde est écrite entièrement ou pas du tout, et n'en remplace aucune autre.
 4. ✅ Versions inconnues refusées explicitement, payload illisible refusé des deux côtés.
-5. ✅ Gate Release + Debug verte sur Linux (**1 486 tests** à ce lot historique ; référence locale courante **1 778 tests** après le lot SYS-NPC) — à relancer sur Windows au moment de la validation.
+5. ✅ Gate Release + Debug verte sur Linux (**1 486 tests** à ce lot historique ; référence locale courante **1 813 tests** après le lot de codecs de session) — à relancer sur Windows au moment de la validation.
 6. ✅ Documentation : ce document distingue le stockage d'un payload de la sauvegarde complète du monde.
 7. ✅ Reprise après arrêt brutal testée automatiquement (§7).
 8. ⬜ Validation du porteur du projet sur ce document (Statut `Proposé` → `Validé`).

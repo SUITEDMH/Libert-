@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, SYS-NPC puis durcissement des codecs, de la restauration et des relations.** Branche `main`, base SYS-NPC poussée `ac354e0` ; le lot de durcissement et de relations est local et non poussé.
+**État de revue : 2026-12-30, durcissement des codecs de session et optimisations de persistance.** Branche `main`, base relations/codecs `9c4043a` poussée ; le lot courant est validé localement et Windows/CI distante restent distincts.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément et aucun run distant ne valide cet état de travail.
 
 ## 1. Ce qui tourne, module par module
@@ -24,7 +24,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 792 tests réussis en Debug et 1 792 en Release**, 0 échec et 0 test ignoré (exécutions séquentielles des 11 projets après le durcissement des codecs et des relations du 2026-12-30) :
+**1 813 tests réussis en Debug et 1 813 en Release**, 0 échec et 0 test ignoré (exécutions séquentielles des 11 projets après le durcissement des codecs de session du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
@@ -33,20 +33,20 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | `Libert.Characters.Tests` | 204 |
 | `Libert.Persistence.Tests` | 117 |
 | `Libert.Content.Tests` | 285 |
-| `Libert.World.Tests` | 140 |
+| `Libert.World.Tests` | 146 |
 | `Libert.Economy.Tests` | 61 |
-| `Libert.AI.Tests` | 144 |
-| `Libert.Composition.Tests` | 248 |
+| `Libert.AI.Tests` | 156 |
+| `Libert.Composition.Tests` | 251 |
 | `Libert.Robustness.Tests` | 157 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 792** |
+| **Total** | **1 813** |
 
-Preuves : `/tmp/libert-final-hardening-Debug-*.log` et `/tmp/libert-final-hardening-Release-*.log` (`/tmp/libert-final-hardening-gates-summary.txt`). Ces runs locaux sont distincts de la validation Windows et d'un éventuel run CI distant. Le total SYS-NPC de **1 778** ci-dessous reste une mesure historique.
+Preuves : `/tmp/libert-codec-final2-gates-{Debug,Release}-*.log` et `/tmp/libert-codec-final2-gates-summary.txt`. Ces runs locaux sont distincts de la validation Windows et d'un éventuel run CI distant. Les totaux SYS-NPC et des lots précédents ci-dessous restent des mesures historiques.
 
 ### Godot et hooks
 
-- Builds Godot `Debug` et `Release` rejoués après le lot de durcissement : **0 avertissement, 0 erreur** (`/tmp/libert-final-hardening-godot-{Debug,Release}.log`).
-- Campagne `HookCampaign` rejouée avec Godot 4.8 .NET : **16/16 hooks verts** — collision, transition, activité, apparence, économie, testament, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course, multi-mondes et changement de monde joueur (`/tmp/libert-final-hardening-campaign.log`).
+- Builds Godot `Debug` et `Release` rejoués après le lot de durcissement : **0 avertissement, 0 erreur** (`/tmp/libert-codec-final2-godot-{Debug,Release}.log`).
+- Campagne `HookCampaign` rejouée avec Godot 4.8 .NET : **16/16 hooks verts** — collision, transition, activité, apparence, économie, testament, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course, multi-mondes et changement de monde joueur (`/tmp/libert-codec-final2-campaign.log`).
 - Hook social : **10/10 vérifications**.
 - Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
 - Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
@@ -58,12 +58,14 @@ Preuves : `/tmp/libert-final-hardening-Debug-*.log` et `/tmp/libert-final-harden
 
 ### Nouveaux contrats de cette passe
 
-- **Codecs stricts sans migration de format** : `ComponentCodecJson` centralise une lecture `JsonDocument` qui refuse les entrées manquantes, malformées, les propriétés dupliquées et les champs inconnus. Les codecs relations, historique, testament, alliances/conflits, stocks, gisements et règlement d’héritage conservent leurs clés et leurs formes JSON valides ; les tableaux immuables non initialisés sont refusés à l’écriture au lieu d’être transformés silencieusement en état vide. Sept tests adversariaux passent du rouge au vert.
+- **Codecs stricts sans migration de format** : les codecs de session et les codecs autonomes d’objectif du lot conservent leurs clés et leurs formes JSON valides. `ComponentCodecJson` utilise `JsonDocument` avec des validateurs à masque borné : `HasClosedProperties` pour les objets fermés et `HasOnlyProperties` pour les champs facultatifs. Les doublons, champs inconnus, entrées malformées et valeurs hors domaine sont refusés par les validateurs. `SessionCodecHardeningTests`, `NpcObjectiveCodecHardeningTests` et `CodecHardeningTests` couvrent les round-trips, les objets imbriqués et les entrées adversariales. Les champs facultatifs legacy de `Zone` (`blocksMovement`, `terrain`, `worldUnitsPerCell`) restent lisibles.
+- **Chemins rapides mesurés** : lecture du walker en une passe, écritures directes des identifiants ASCII/GUID sûrs pour `character.occupation` et `world.carried_by`, et passage des `JsonElement`/`JsonObject` internes entre les codecs d’objectif pour éviter un second parsing. Le benchmark ciblé `dotnet run --project benchmarks/Libert.Benchmarks -c Release -- --session-codecs` mesure chaque lecture et écriture ; les médianes de trois runs donnent notamment walker lecture **2,5 → 1,7 µs/op**, occupation écriture **0,7 → 0,2 µs/op**, carried-by écriture **0,8 → 0,1 µs/op**, état d’objectif lecture **14,4 → 7,3 µs/op** et écriture **12,4 → 3,5 µs/op**.
 - **Restauration moins coûteuse** : `EntityStoreSystem.ValidateExisting` compare d’abord les JSON canoniques produits par les codecs et ne parse que si les chaînes diffèrent ; `JsonNode.DeepEquals` reste le repli pour un codec tiers ou une formatage différent. Les tests prouvent qu’un JSON équivalent avec un autre formatage est accepté et qu’une vraie divergence est refusée sans mutation.
 - **Relations existantes consolidées, sans historique inventé** : `EntityStore.FindUniqueByDefinition` met en cache la résolution unique d’une définition et son index est invalidé à chaque mutation de `StateVersion`. `NpcRelationBonus` utilise cet index ; les cibles absentes ou ambiguës donnent toujours aucun bonus. `Allies` et `ConflictPartners` construisent les ensembles sortants/entrants une fois et conservent l’ordre de création. L’historique relationnel, la confiance et la réputation restent des arbitrages séparés, non validés par ce lot.
-- **Mesures locales** : restauration d’une capture identique à 10 000 composants : **18 368,2 µs avant**, **5 172,5–5 894,0 µs après** sur les runs finaux (médianes, environ **68–72 % de moins**). Bonus de relation répété après warmup à 10 002 entités : **252,7 µs avant**, **0,4–0,5 µs après** ; le premier appel après mutation reconstruit l’index. Preuves de référence `/tmp/libert-codec-bench-before.log` et `/tmp/libert-relation-bench-before.log`, mesures finales `/tmp/libert-final-hardening-bench.log` et `/tmp/libert-final-hardening-bench-2.log`. Ces mesures ne sont pas des seuils de test et ne valident pas le matériel Windows.
+- **Mesures locales du lot relations/codecs précédent** : restauration d’une capture identique à 10 000 composants : **18 368,2 µs avant**, **5 172,5–5 894,0 µs après** sur les runs finaux (médianes, environ **68–72 % de moins**). Bonus de relation répété après warmup à 10 002 entités : **252,7 µs avant**, **0,4–0,5 µs après** ; le premier appel après mutation reconstruit l’index. Preuves de référence `/tmp/libert-codec-bench-before.log` et `/tmp/libert-relation-bench-before.log`, mesures finales `/tmp/libert-final-hardening-bench.log` et `/tmp/libert-final-hardening-bench-2.log`. Ces mesures ne sont pas des seuils de test et ne valident pas le matériel Windows.
 
 - **SYS-NPC — socle vertical livré** : `NpcObjectiveSystem` conserve les états legacy et utilise le chemin canonique pour les entités marquées `NpcCanonicalSimulation`. L'horloge canonique avance de **60 ticks logiques par seconde** ; les niveaux legacy sont `Detailed` = 1 tick, `Intermediate` = 4 ticks et `Aggregated` = 60 ticks. Les tests vérifient la parité d'état, de mémoire et de carrière après la même durée logique, ainsi que l'absence d'accumulation pendant un gel. Les restes temporels et les objectifs sont restaurés sans divergence.
+- **Mesures du lot codecs de session** : les médianes avant/après sont consignées dans `/tmp/libert-session-codec-final-expanded-summary.txt`, avec les runs `/tmp/libert-session-codec-expanded-before-{1..3}.log` et `/tmp/libert-session-codec-final-expanded-after-{1..3}.log`. Un contrôle d’allocation local sur le code final mesure aussi `world.location` **624 → 144 octets/lecture**, `ai.walker` **1 208 → 264** et `character.parentage` **1 704 → 688** (`/tmp/codecalloc-final-{before,current}.log`). Ce sont des microbenchmarks locaux, pas des seuils de test ni une validation du matériel Windows.
 - **Mémoire et carrière persistantes** : `NpcMemory` est append-only ; le classement conserve au plus 16 habitudes, avec une fenêtre de 3 600 ticks, des valeurs d'importance/utilité bornées à 0..100 (défaut 50) et un score déterministe tenant compte de la récence et des relations. `CareerProgress` conserve l'XP par métier, sans confondre `Occupation` et `SkillSet`. L'arbitrage **`link_harvest`** appelle `CareerProgression.CompleteWork` après une récolte validée dans la transaction atomique existante ; une carrière corrompue produit `character.career_invalid` et annule prise, stock et version de store.
 - **Provenance et restauration** : les codecs `ai.npc_canonical_simulation`, `ai.npc_memory` et `character.career_progress` sont enregistrés dans `SessionCodecs.Build()`. Les captures neuves portent `npcSimulationVersion = 1`; une capture legacy non marquée reste non marquée et n'est pas rétrofittée. `ToJson` refuse une version non positive et `SessionCoordinator.Opening` retourne `session.invalid_capture` avant initialisation pour une version `<= 0`.
 - `PlayerCharacter` et son codec `character.player` sont inclus dans `SessionCodecs`.
@@ -112,7 +114,7 @@ Preuves : `/tmp/libert-final-hardening-Debug-*.log` et `/tmp/libert-final-harden
 ## 3. Ce qui n'est pas prouvé
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
-- **CI distante** : aucun run distant n'a été lancé pour le lot de durcissement local courant. Les runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais ce sont des mesures historiques qui ne valident ni la base `317c815`, ni `ac354e0`, ni l'état de travail actuel. Le lot local n'a pas été poussé ; la validation Windows reste également ouverte.
+- **CI distante et Windows** : les runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais ils sont historiques et ne valident pas le lot courant. Aucun run CI distant n'est revendiqué pour ce lot ; la validation Windows sur configuration réelle reste ouverte.
 - **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 

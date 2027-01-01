@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 using Libert.World;
@@ -15,6 +16,9 @@ public sealed class NpcObjectiveCodec
     public ContentId Key { get; } = ContentId.Parse("ai.npc_objective");
 
     public string Write(NpcObjective component)
+        => WriteObject(component).ToJsonString();
+
+    internal JsonObject WriteObject(NpcObjective component)
     {
         var valid = NpcObjectiveRules.ValidateObjective(component);
         if (valid.IsFailure)
@@ -33,60 +37,55 @@ public sealed class NpcObjectiveCodec
             ["target"] = target,
             ["durationTicks"] = component.DurationTicks,
             ["remainingTicks"] = component.RemainingTicks
-        }.ToJsonString();
+        };
     }
 
     public Result<NpcObjective> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
-        catch (ArgumentNullException)
-        {
-            return Invalid("The objective JSON cannot be null.");
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The objective JSON is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The objective must be a JSON object.");
-        if (!obj.ContainsKey("kind")
-            || obj["kind"] is not JsonValue kindValue
-            || !kindValue.TryGetValue<int>(out var kind)
+        using (document)
+        {
+            return Read(document.RootElement);
+        }
+    }
+
+    internal Result<NpcObjective> Read(JsonElement root)
+    {
+        if (!ComponentCodecJson.HasClosedProperties(root,
+                ["kind", "habitId", "target", "durationTicks", "remainingTicks"]))
+            return Invalid("The objective fields are required and unique.");
+
+        if (!ComponentCodecJson.TryGetInt32(root, "kind", out var kind)
             || kind is < 0 or > byte.MaxValue
             || !Enum.IsDefined(typeof(NpcObjectiveKind), (byte)kind))
             return Invalid("The objective kind must be a defined integer.");
-        if (!obj.ContainsKey("habitId"))
-            return Invalid("The objective habitId field is required.");
 
+        root.TryGetProperty("habitId", out var habitElement);
         ContentId? habitId = null;
-        if (obj["habitId"] is not null)
+        if (habitElement.ValueKind != JsonValueKind.Null)
         {
-            if (obj["habitId"] is not JsonValue habitValue
-                || !habitValue.TryGetValue<string>(out var habitText)
-                || !ContentId.TryParse(habitText, out var parsedId))
+            if (habitElement.ValueKind != JsonValueKind.String
+                || !ContentId.TryParse(habitElement.GetString(), out var parsedId))
                 return Invalid("The objective habitId must be a valid ContentId or null.");
             habitId = parsedId;
         }
 
-        if (!obj.ContainsKey("target"))
-            return Invalid("The objective target field is required.");
+        root.TryGetProperty("target", out var targetElement);
         WorldPosition? target = null;
-        if (obj["target"] is not null)
+        if (targetElement.ValueKind != JsonValueKind.Null)
         {
-            if (obj["target"] is not JsonObject targetObject
-                || !TryInt64(targetObject["x"], out var x)
-                || !TryInt64(targetObject["y"], out var y))
-                return Invalid("The objective target must contain whole x and y values.");
+            if (targetElement.ValueKind != JsonValueKind.Object
+                || !ComponentCodecJson.HasClosedProperties(targetElement, ["x", "y"])
+                || !ComponentCodecJson.TryGetInt64(targetElement, "x", out var x)
+                || !ComponentCodecJson.TryGetInt64(targetElement, "y", out var y))
+                return Invalid("The objective target must contain only whole x and y values.");
             target = new WorldPosition(x, y);
         }
 
-        if (!TryInt64(obj["durationTicks"], out var duration)
-            || !TryInt64(obj["remainingTicks"], out var remaining))
+        if (!ComponentCodecJson.TryGetInt64(root, "durationTicks", out var duration)
+            || !ComponentCodecJson.TryGetInt64(root, "remainingTicks", out var remaining))
             return Invalid("Objective durations must be whole logical ticks.");
 
         var objective = new NpcObjective(
@@ -95,12 +94,6 @@ public sealed class NpcObjectiveCodec
         return valid.IsFailure
             ? Result<NpcObjective>.Failure(valid.Error!)
             : Result<NpcObjective>.Success(objective);
-    }
-
-    private static bool TryInt64(JsonNode? node, out long value)
-    {
-        value = 0;
-        return node is JsonValue jsonValue && jsonValue.TryGetValue<long>(out value);
     }
 
     private static Result<NpcObjective> Invalid(string message)

@@ -44,7 +44,7 @@ public sealed class InheritancePlanCodec : IComponentCodec<InheritancePlan>
         using (document)
         {
             var root = document.RootElement;
-            if (!ComponentCodecJson.HasOnlyProperties(root, ["mode", "beneficiaries"])
+            if (!ComponentCodecJson.HasClosedProperties(root, ["mode", "beneficiaries"])
                 || !ComponentCodecJson.TryGetString(root, "mode", out var modeText)
                 || !root.TryGetProperty("beneficiaries", out var entries)
                 || entries.ValueKind != System.Text.Json.JsonValueKind.Array
@@ -67,7 +67,7 @@ public sealed class InheritancePlanCodec : IComponentCodec<InheritancePlan>
             var seen = new HashSet<Guid>(entries.GetArrayLength());
             foreach (var entry in entries.EnumerateArray())
             {
-                if (!ComponentCodecJson.HasOnlyProperties(entry, ["recipient", "weight"])
+                if (!ComponentCodecJson.HasClosedProperties(entry, ["recipient", "weight"])
                     || !ComponentCodecJson.TryGetGuid(entry, "recipient", out var recipientGuid)
                     || !ComponentCodecJson.TryGetInt64(entry, "weight", out var weight)
                     || weight < 1
