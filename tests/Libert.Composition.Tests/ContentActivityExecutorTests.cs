@@ -86,6 +86,32 @@ public sealed class ContentActivityExecutorTests
     }
 
     [Fact]
+    public void Harvest_EmptyingNode_CommitsRemovalAndStockInOneTransition()
+    {
+        var catalog = Catalog();
+        var store = new EntityStore();
+        var actor = Character(store);
+        var node = Node(store, 1);
+        var other = Character(store);
+        Assert.True(store.Add(other, new PlayerCharacter()).IsSuccess);
+        AssignJob(store, actor, catalog);
+        var beforeVersion = store.StateVersion;
+        var beforeOtherPlayerVersion = store.GetComponentVersion(typeof(PlayerCharacter));
+
+        var result = ContentActivityExecutor.Execute(store, catalog, Context(
+            catalog, "test.activity.harvest", actor, node, 10));
+
+        Assert.Equal(ActivityResultStatus.Completed, result.Status);
+        Assert.False(store.Contains(node));
+        Assert.Equal(1, Stocks.Quantity(store, actor,
+            ContentId.Parse("test.item.fruit")).Value);
+        Assert.True(store.Contains(other));
+        Assert.Equal(beforeVersion + 1, store.StateVersion);
+        Assert.Equal(beforeOtherPlayerVersion,
+            store.GetComponentVersion(typeof(PlayerCharacter)));
+    }
+
+    [Fact]
     public void AssignJob_RecordsOccupationAndHistoryThroughTheContentDefinition()
     {
         var catalog = Catalog();
@@ -229,6 +255,10 @@ public sealed class ContentActivityExecutorTests
         var actor = Character(store);
         var corruptedHistory = new LifeHistory(default);
         Assert.True(store.Add(actor, corruptedHistory).IsSuccess);
+        var beforeVersion = store.StateVersion;
+        var beforeOccupationVersion = store.GetComponentVersion(typeof(Occupation));
+        var beforeHistoryVersion = store.GetComponentVersion(typeof(LifeHistory));
+        var beforeOrder = store.All().ToArray();
 
         var result = ContentActivityExecutor.Execute(store, catalog, Context(
             catalog, "test.activity.assign", actor, null, 10));
@@ -237,6 +267,10 @@ public sealed class ContentActivityExecutorTests
         Assert.Equal("activity.execution_failed", result.Error?.Code);
         Assert.True(store.Get<Occupation>(actor).IsFailure);
         Assert.Same(corruptedHistory, store.Get<LifeHistory>(actor).Value);
+        Assert.Equal(beforeOrder, store.All().ToArray());
+        Assert.Equal(beforeVersion, store.StateVersion);
+        Assert.Equal(beforeOccupationVersion, store.GetComponentVersion(typeof(Occupation)));
+        Assert.Equal(beforeHistoryVersion, store.GetComponentVersion(typeof(LifeHistory)));
     }
 
     private static ContentCatalog Catalog()

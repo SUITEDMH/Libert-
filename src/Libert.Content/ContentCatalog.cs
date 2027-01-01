@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Libert.Core.Identity;
 using Libert.Core.Results;
 
@@ -18,6 +19,14 @@ public sealed class ContentCatalog
 {
     /// <summary>Highest document format version this reader understands.</summary>
     public const int KnownFormatVersion = 1;
+
+    // DateTimeOffset.TryParse alone accepts slash-separated dates and a space
+    // before the time. The content contract is ISO 8601, so check the extended
+    // ISO shape first and leave calendar/time validation to the invariant parser.
+    private static readonly Regex IsoDateShape = new(
+        @"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?)?$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        TimeSpan.FromMilliseconds(100));
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -127,8 +136,7 @@ public sealed class ContentCatalog
         // other way round for 24/12/2026. The same document must load, or not,
         // on every machine.
         if (string.IsNullOrWhiteSpace(document.Date)
-            || !DateTimeOffset.TryParse(document.Date,
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            || !IsIsoDate(document.Date))
             return Failure("content.invalid_document",
                 "Le champ date doit être une date ISO 8601.");
 
@@ -303,6 +311,20 @@ public sealed class ContentCatalog
         return Result<ContentEntry>.Success(new ContentEntry(
             id, category, era, parameters.ToImmutable(),
             references.ToImmutable(), metadata.Value));
+    }
+
+    private static bool IsIsoDate(string value)
+    {
+        try
+        {
+            return IsoDateShape.IsMatch(value)
+                && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal, out _);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
     }
 
     private static Result<ContentParameter> BuildParameter(

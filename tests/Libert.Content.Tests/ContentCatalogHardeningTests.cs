@@ -97,6 +97,46 @@ public sealed class ContentCatalogHardeningTests
         Assert.Equal("content.parse_error", refused.Error?.Code);
     }
 
+    [Theory]
+    [InlineData("12/24/2026")]
+    [InlineData("2026/12/24")]
+    [InlineData("12-24-2026")]
+    [InlineData("2026-12-24 12:30:00")]
+    [InlineData("2026-12-24Z")]
+    public void Load_NonIsoDate_IsRefusedWithoutDependingOnCulture(string date)
+    {
+        var french = UnderCulture("fr-FR", () => ContentCatalog.Load(Document(date)));
+        var american = UnderCulture("en-US", () => ContentCatalog.Load(Document(date)));
+
+        Assert.True(french.IsFailure, $"Date acceptée en fr-FR : {date}");
+        Assert.True(american.IsFailure, $"Date acceptée en en-US : {date}");
+        Assert.Equal("content.invalid_document", french.Error?.Code);
+        Assert.Equal("content.invalid_document", american.Error?.Code);
+    }
+
+    [Fact]
+    public void Export_NonIsoDate_IsRefused()
+    {
+        var exported = ContentPack.Export(Document("12/24/2026"));
+
+        Assert.True(exported.IsFailure);
+        Assert.Equal("content.invalid_document", exported.Error?.Code);
+    }
+
+    [Theory]
+    [InlineData("2026-12-24")]
+    [InlineData("2026-12-24T00:00:00Z")]
+    [InlineData("2026-12-24T12:30:00+02:00")]
+    [InlineData("2026-12-24T12:30:00")]
+    [InlineData("2026-12-24T12:30:00.123456789Z")]
+    [InlineData("2026-12-24T12:30:00+0200")]
+    public void Load_IsoDate_RemainsAccepted(string date)
+    {
+        var loaded = ContentCatalog.Load(Document(date));
+
+        Assert.True(loaded.IsSuccess, loaded.Error?.Message);
+    }
+
     [Fact]
     public void Load_ANumberTooWideForDecimal_IsRefusedWithoutThrowing()
     {

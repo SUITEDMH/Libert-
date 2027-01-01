@@ -14,8 +14,8 @@ namespace Libert.Composition;
 /// <summary>
 /// Opt-in executor for the explicitly supported content activity subset. It is
 /// deliberately not registered in a session by default. Every invocation is
-/// validated before mutation and is rolled back if an operation or an exception
-/// leaves a partial write.
+/// validated on a detached store and committed in one atomic store transition;
+/// a refused or failed invocation leaves the original store untouched.
 /// </summary>
 public static class ContentActivityExecutor
 {
@@ -108,9 +108,9 @@ public static class ContentActivityExecutor
             return Refused(MakeError("activity.production_mismatch",
                 $"Le métier '{occupation.Value.Job}' ne produit pas '{resource}'."));
 
-        return ExecuteTransactional(store, context, definition, () =>
+        return ExecuteTransactional(store, context, definition, transactionStore =>
         {
-            var taken = Harvesting.Take(store, context.Actor, target, definition.Quantity);
+            var taken = Harvesting.Take(transactionStore, context.Actor, target, definition.Quantity);
             return taken.IsSuccess
                 ? Result.Success()
                 : Result.Failure(taken.Error!);
@@ -143,7 +143,8 @@ public static class ContentActivityExecutor
                 "Une affectation de métier ne peut pas précéder la naissance."));
 
         return ExecuteTransactional(store, context, definition,
-            () => Jobs.Assign(store, context.Actor, jobId, context.Instant));
+            transactionStore => Jobs.Assign(
+                transactionStore, context.Actor, jobId, context.Instant));
     }
 
     private static ActivityResult AddStock(
@@ -168,52 +169,46 @@ public static class ContentActivityExecutor
                 "Le stock déborderait la capacité d'un entier long."));
 
         return ExecuteTransactional(store, context, definition,
-            () => Stocks.Add(store, context.Actor, resource, definition.Quantity));
+            transactionStore => Stocks.Add(
+                transactionStore, context.Actor, resource, definition.Quantity));
     }
 
     private static ActivityResult ExecuteTransactional(
         EntityStore store,
         ActivityContext context,
         ContentActivityDefinition definition,
-        Func<Result> operation)
+        Func<EntityStore, Result> operation)
     {
-        var snapshot = StoreSnapshot.Capture(store);
-        if (snapshot.IsFailure)
-            return ActivityResult.Failed(snapshot.Error!);
+        var transaction = StoreTransaction.Capture(store);
+        if (transaction.IsFailure)
+            return ActivityResult.Failed(transaction.Error!);
 
         try
         {
-            var outcome = operation();
-            if (outcome.IsSuccess)
-            {
-                return ActivityResult.Completed(new IDomainEvent[]
-                {
-                    ContentActivityEvents.Executed(context, definition)
-                });
-            }
+            // The supported operations replace immutable components. Running
+            // them on a detached store keeps the original untouched when an
+            // operation refuses or throws halfway through its writes.
+            var outcome = operation(transaction.Value.Store);
+            if (outcome.IsFailure)
+                return Refused(outcome.Error!);
 
-            var rollback = snapshot.Value.Restore(store);
-            return rollback.IsFailure
+            var completed = ActivityResult.Completed(new IDomainEvent[]
+            {
+                ContentActivityEvents.Executed(context, definition)
+            });
+            var committed = transaction.Value.Commit(store);
+            return committed.IsFailure
                 ? ActivityResult.Failed(Error.Combine(
-                    "activity.rollback_failed",
-                    "L'opération et son rollback ont échoué.",
-                    ErrorSeverity.Critical,
-                    new[] { outcome.Error!, rollback.Error! }))
-                : Refused(outcome.Error!);
+                    "activity.commit_failed",
+                    "La validation atomique des changements a échoué.",
+                    ErrorSeverity.Critical, committed.Error!))
+                : completed;
         }
         catch (Exception exception)
         {
-            var error = Error.FromException(
+            return ActivityResult.Failed(Error.FromException(
                 "activity.execution_failed", "L'exécution de l'activité a échoué.",
-                ErrorSeverity.Critical, exception);
-            var rollback = snapshot.Value.Restore(store);
-            return rollback.IsFailure
-                ? ActivityResult.Failed(Error.Combine(
-                    "activity.rollback_failed",
-                    "L'exécution et son rollback ont échoué.",
-                    ErrorSeverity.Critical,
-                    new[] { error, rollback.Error! }))
-                : ActivityResult.Failed(error);
+                ErrorSeverity.Critical, exception));
         }
     }
 
@@ -226,77 +221,132 @@ public static class ContentActivityExecutor
     private static Error MakeError(string code, string message)
         => new(code, message, ErrorSeverity.Error);
 
-    /// <summary>A complete store snapshot used only by the opt-in executor.</summary>
-    private sealed class StoreSnapshot
+    /// <summary>
+    /// A detached store used to validate an activity before one atomic commit.
+    /// The original snapshot is retained only to avoid emitting updates for
+    /// entities whose information and components did not change.
+    /// </summary>
+    private sealed class StoreTransaction
     {
-        private readonly ImmutableArray<EntitySnapshot> _entities;
+        private readonly EntityStore _store;
+        private readonly ImmutableArray<EntitySnapshot> _before;
 
-        private StoreSnapshot(ImmutableArray<EntitySnapshot> entities)
-            => _entities = entities;
+        private StoreTransaction(
+            EntityStore store,
+            ImmutableArray<EntitySnapshot> before)
+        {
+            _store = store;
+            _before = before;
+        }
+
+        public EntityStore Store => _store;
 
         private sealed record EntitySnapshot(
             EntityInfo Info,
             ImmutableArray<ComponentEntry> Components);
 
-        public static Result<StoreSnapshot> Capture(EntityStore store)
+        public static Result<StoreTransaction> Capture(EntityStore store)
         {
             try
             {
+                var working = new EntityStore();
                 var entities = ImmutableArray.CreateBuilder<EntitySnapshot>();
                 foreach (var id in store.All())
                 {
                     var info = store.GetEntity(id);
                     if (info.IsFailure)
-                        return Result<StoreSnapshot>.Failure(info.Error!);
+                        return Result<StoreTransaction>.Failure(info.Error!);
                     var components = store.GetComponents(id);
                     if (components.IsFailure)
-                        return Result<StoreSnapshot>.Failure(components.Error!);
+                        return Result<StoreTransaction>.Failure(components.Error!);
                     entities.Add(new EntitySnapshot(info.Value, components.Value));
+
+                    var added = working.AddEntity(
+                        info.Value.Id, info.Value.DefinitionId, info.Value.DefinitionVersion);
+                    if (added.IsFailure)
+                        return Result<StoreTransaction>.Failure(added.Error!);
+                    foreach (var component in components.Value)
+                    {
+                        var restored = working.AddComponent(
+                            id, component.Type, component.Value);
+                        if (restored.IsFailure)
+                            return Result<StoreTransaction>.Failure(restored.Error!);
+                    }
                 }
-                return Result<StoreSnapshot>.Success(
-                    new StoreSnapshot(entities.ToImmutable()));
+                return Result<StoreTransaction>.Success(
+                    new StoreTransaction(working, entities.ToImmutable()));
             }
             catch (Exception exception)
             {
-                return Result<StoreSnapshot>.Failure(Error.FromException(
-                    "activity.snapshot_failed", "La snapshot du store a échoué.",
+                return Result<StoreTransaction>.Failure(Error.FromException(
+                    "activity.snapshot_failed", "La copie du store a échoué.",
                     ErrorSeverity.Critical, exception));
             }
         }
 
-        public Result Restore(EntityStore store)
+        public Result Commit(EntityStore target)
         {
             try
             {
-                foreach (var id in store.All())
-                {
-                    var removed = store.Remove(id);
-                    if (removed.IsFailure)
-                        return removed;
-                }
+                var beforeById = _before.ToDictionary(entity => entity.Info.Id);
+                var removals = _before
+                    .Select(entity => entity.Info.Id)
+                    .Where(id => !_store.Contains(id))
+                    .ToArray();
+                var updates = new List<(
+                    EntityInfo Info,
+                    IReadOnlyList<ComponentEntry> Components)>();
 
-                foreach (var entity in _entities)
+                foreach (var id in _store.All())
                 {
-                    var added = store.AddEntity(
-                        entity.Info.Id, entity.Info.DefinitionId, entity.Info.DefinitionVersion);
-                    if (added.IsFailure)
-                        return Result.Failure(added.Error!);
-                    foreach (var component in entity.Components)
+                    var info = _store.GetEntity(id);
+                    if (info.IsFailure)
+                        return Result.Failure(info.Error!);
+                    var components = _store.GetComponents(id);
+                    if (components.IsFailure)
+                        return Result.Failure(components.Error!);
+
+                    if (!beforeById.TryGetValue(id, out var before)
+                        || before.Info != info.Value
+                        || !ComponentsEqual(before.Components, components.Value))
                     {
-                        var restored = store.AddComponent(
-                            entity.Info.Id, component.Type, component.Value);
-                        if (restored.IsFailure)
-                            return restored;
+                        updates.Add((info.Value, components.Value));
                     }
                 }
-                return Result.Success();
+
+                return target.ApplyEntityChanges(removals, updates, _store.All());
             }
             catch (Exception exception)
             {
                 return Result.Failure(Error.FromException(
-                    "activity.rollback_failed", "La restauration du store a échoué.",
+                    "activity.commit_failed", "Le commit atomique du store a échoué.",
                     ErrorSeverity.Critical, exception));
             }
+        }
+
+        private static bool ComponentsEqual(
+            ImmutableArray<ComponentEntry> left,
+            ImmutableArray<ComponentEntry> right)
+        {
+            if (left.Length != right.Length)
+                return false;
+
+            foreach (var entry in left)
+            {
+                var found = false;
+                foreach (var candidate in right)
+                {
+                    if (candidate.Type != entry.Type)
+                        continue;
+                    found = true;
+                    if (!object.Equals(entry.Value, candidate.Value))
+                        return false;
+                    break;
+                }
+                if (!found)
+                    return false;
+            }
+            return true;
         }
     }
 }

@@ -2,7 +2,7 @@
 
 - **Version :** 1.0
 - **Date :** 2026-12-30
-- **Statut :** Phase 0 en cours — correctifs locaux validés, publication et validation Windows à confirmer
+- **Statut :** Phase 0 publiée dans `7d970f1` ; validation Windows humaine ouverte — phase 1 en cours
 - **Documents liés :** `docs/ROADMAP.md`, `docs/matrice-ecart-canonique.md`, `docs/verification-windows.md`
 
 ## Objectif
@@ -13,7 +13,8 @@ Stabiliser le moteur et ses fondations transverses, terminer les systèmes de je
 
 - Le checkout Windows affiché à `27f7201` présente **1 709 tests réussis en Debug et 1 709 en Release** pour les suites listées, ainsi que des builds Godot Debug et Release réussis.
 - La campagne Windows de hooks ne s’est pas exécutée : le chemin de l’exécutable Godot était encore un placeholder. Les hooks, la reprise et le rendu Windows restent donc à valider avec le vrai exécutable.
-- Ces résultats historiques ne valident pas les correctifs de phase 0 actuellement non commités du worktree local.
+- Les correctifs de phase 0 ont été publiés dans `7d970f1` ; les **1 731/1 731** tests en Debug et Release, les builds Godot **0/0** et la campagne **16/16** sont des mesures locales. La validation Windows humaine reste ouverte.
+- Phase 1 locale, non publiée : documentation réconciliée, validation ISO 8601 durcie et rollback des activités rendu atomique. Preuves : **1 744/1 744** tests en Debug et Release, Content **281/281**, Composition **240/240**, builds Godot **0/0**, campagne **16/16**, bug hunter rollback **160/160** et bug hunter ISO sans exception ni désaccord.
 - Les deux défauts confirmés par l’audit — conversion d’une version de définition trop négative en `int` et décodage d’un testament invalide hors fermeture régionale — ont des reproductions rouges puis des tests verts. La validation d’une région distante invalide est arbitrée à son activation, avec conservation de l’archive et absence de mutation de projection après refus. Les preuves locales sont de **1 731/1 731** tests en Debug et Release, builds Godot **0/0**, campagne **16/16** ; la validation Windows humaine reste ouverte.
 
 ## Ordre recommandé
@@ -56,4 +57,4 @@ Avant l’intégration visuelle, faire l’inventaire des fichiers fournis : for
 
 ## Prochaine action
 
-La phase 0 locale est validée ; terminer sa validation Windows humaine du rendu, des transitions et des sauvegardes. L’audit de la phase 1 peut commencer sans clore cette validation Windows.
+La phase 0 locale est publiée (`7d970f1`) ; sa validation Windows humaine reste ouverte. La phase 1 locale est vérifiée : matrice réconciliée, dates ISO strictes et rollback atomique avec tests rouges puis verts et campagnes bug hunter. Prochaine action : revue humaine du diff et arbitrage du branchement runtime des activités ; aucune publication phase 1 sans confirmation explicite, et la validation Windows reste ouverte.
