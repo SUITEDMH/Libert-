@@ -41,6 +41,49 @@ public sealed class SuccessionAdversarialTests
     }
 
     [Fact]
+    public void Transfer_AutomaticDescendant_RollsBackRolesAndDesignationOnHistoryFailure()
+    {
+        var store = new EntityStore();
+        var head = CharacterFactory.Create(
+            store, "Head", new SimulationInstant(100)).Value;
+        var descendant = CharacterFactory.Create(store, "Descendant", BornAt).Value;
+        var designated = CharacterFactory.Create(store, "Designated", BornAt).Value;
+        var family = Families.Create(store, "Dawn").Value;
+        Assert.True(Families.Join(store, head, family, FamilyRole.Head).IsSuccess);
+        Assert.True(Families.Join(store, descendant, family).IsSuccess);
+        Assert.True(Families.Join(store, designated, family).IsSuccess);
+        Assert.True(Lineage.AddParent(
+            store, descendant, head, ParentKind.Biological).IsSuccess);
+        Assert.True(Succession.Designate(
+            store, family, designated, BornAt).IsSuccess);
+        Assert.True(History.Add(store, designated, BornAt,
+            CharacterLife.DeathKind).IsSuccess);
+        Assert.True(store.Set(designated, new VitalAttributes(0)).IsSuccess);
+
+        // The death fact predates the head's identity. Selection reaches the
+        // descendant, but the first history write must roll back every change.
+        Assert.True(store.Set(head, new LifeHistory(
+            ImmutableArray.Create(new HistoryEntry(
+                BornAt, CharacterLife.DeathKind)))).IsSuccess);
+
+        var result = Succession.TransferOnDeath(
+            store, head, new SimulationInstant(50));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("history.before_birth", result.Error?.Code);
+        Assert.Equal(FamilyRole.Head,
+            Families.Membership(store, head).Value.Role);
+        Assert.Equal(FamilyRole.Member,
+            Families.Membership(store, descendant).Value.Role);
+        Assert.Equal(FamilyRole.Member,
+            Families.Membership(store, designated).Value.Role);
+        Assert.Equal(designated,
+            Succession.Designation(store, family).Value!.Heir);
+        Assert.DoesNotContain(History.Entries(store, descendant).Value,
+            entry => entry.Kind == Succession.HeadChangedKind);
+    }
+
+    [Fact]
     public void Transfer_MultipleHeads_IsRefusedWithoutChoosingOne()
     {
         var store = new EntityStore();

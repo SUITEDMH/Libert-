@@ -8,8 +8,9 @@ namespace Libert.Characters;
 
 /// <summary>
 /// Explicit heir designation and the death-driven transfer of family
-/// authority. The component and its codec stay in Characters; era systems
-/// call this service as a command when a head dies (ARCH-001 §9).
+/// authority, with an automatic descendant fallback. The component and its
+/// codec stay in Characters; era systems call this service as a command when
+/// a head dies (ARCH-001 §9).
 /// </summary>
 public static class Succession
 {
@@ -106,10 +107,11 @@ public static class Succession
 
     /// <summary>
     /// Consumes the succession of a family whose head has a recorded death.
-    /// The former head becomes a Member. If the designated heir is still an
-    /// eligible member, they become Head; otherwise the family is left
-    /// without a Head and a vacancy event is emitted. A non-head death and a
-    /// second call for an already transferred head are no-ops.
+    /// The former head becomes a Member. An eligible explicitly designated heir
+    /// becomes Head first; otherwise the first eligible descendant is promoted
+    /// by degree, birth and creation order. If neither path has an heir, the
+    /// family is left without a Head and a vacancy event is emitted. A non-head
+    /// death and a second call for an already transferred head are no-ops.
     /// </summary>
     public static Result TransferOnDeath(
         EntityStore store,
@@ -188,7 +190,28 @@ public static class Succession
                 newHeadMembership = candidate.Value;
             }
             // An unknown, departed, unborn, dying or dead designated heir is
-            // simply no longer eligible: the family takes the vacancy path.
+            // no longer eligible. The descendant fallback below still applies.
+        }
+
+        if (!hasHeir)
+        {
+            var descendant = FindDescendant(
+                store, family, deceased, occurredAt);
+            if (descendant.IsFailure)
+                return Result.Failure(descendant.Error!);
+            if (descendant.Value is { } candidateId)
+            {
+                var candidate = store.Get<FamilyMembership>(candidateId);
+                if (candidate.IsFailure)
+                    return Result.Failure(candidate.Error!);
+                if (candidate.Value.Role == FamilyRole.Head)
+                    return Failure("family.head_exists",
+                        $"Family '{family}' already has a head.");
+
+                hasHeir = true;
+                newHead = candidateId;
+                newHeadMembership = candidate.Value;
+            }
         }
 
         var transaction = new Transaction();
@@ -234,6 +257,129 @@ public static class Succession
         events?.Publish(FamilyEvents.HeadVacant(
             family, deceased, occurredAt, sessionId ?? SessionId.New()));
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Finds the first eligible descendant of a deceased head. Breadth-first
+    /// traversal makes direct children precede more remote descendants; within
+    /// one degree, birth and then entity creation order provide a stable tie
+    /// break. Ineligible intermediate characters do not hide their descendants.
+    /// </summary>
+    private static Result<EntityId?> FindDescendant(
+        EntityStore store,
+        EntityId family,
+        EntityId deceased,
+        SimulationInstant at)
+    {
+        var childrenResult = DescendantsByParent(store);
+        if (childrenResult.IsFailure)
+            return Result<EntityId?>.Failure(childrenResult.Error!);
+        var children = childrenResult.Value;
+
+        var creationOrder = new Dictionary<EntityId, int>();
+        var index = 0;
+        foreach (var id in store.All())
+            creationOrder.Add(id, index++);
+
+        // The first discovery is the shortest degree. The visited set also
+        // bounds traversal if a crafted save contains a parentage cycle; the
+        // deceased head is never considered as its own successor.
+        var visited = new HashSet<EntityId> { deceased };
+        var level = new List<EntityId> { deceased };
+        while (level.Count > 0)
+        {
+            var nextLevel = new List<EntityId>();
+            var candidates = new List<EntityId>();
+            foreach (var parent in level)
+            {
+                if (!children.TryGetValue(parent, out var offspring))
+                    continue;
+                foreach (var child in offspring)
+                {
+                    if (!visited.Add(child))
+                        continue;
+                    nextLevel.Add(child);
+                    candidates.Add(child);
+                }
+            }
+
+            EntityId? best = null;
+            var bestBirth = 0L;
+            var bestCreationOrder = int.MaxValue;
+            foreach (var candidate in candidates)
+            {
+                var eligibility = EvaluateHeir(store, family, candidate, at);
+                if (eligibility.IsFailure)
+                    return Result<EntityId?>.Failure(eligibility.Error!);
+                if (eligibility.Value != HeirState.Eligible)
+                    continue;
+
+                var identity = store.Get<CharacterIdentity>(candidate);
+                if (identity.IsFailure)
+                    return Result<EntityId?>.Failure(identity.Error!);
+                var order = creationOrder[candidate];
+                if (best is null
+                    || identity.Value.BornAt.Ticks < bestBirth
+                    || (identity.Value.BornAt.Ticks == bestBirth
+                        && order < bestCreationOrder))
+                {
+                    best = candidate;
+                    bestBirth = identity.Value.BornAt.Ticks;
+                    bestCreationOrder = order;
+                }
+            }
+
+            if (best is not null)
+                return Result<EntityId?>.Success(best);
+            level = nextLevel;
+        }
+
+        return Result<EntityId?>.Success(null);
+    }
+
+    /// <summary>
+    /// Builds the descendant edges used by succession. Only biological and
+    /// adoptive parentage count; Guardian remains a distinct tutelle link.
+    /// Malformed restored components are refused rather than silently interpreted.
+    /// </summary>
+    private static Result<Dictionary<EntityId, List<EntityId>>> DescendantsByParent(
+        EntityStore store)
+    {
+        var children = new Dictionary<EntityId, List<EntityId>>();
+        foreach (var child in store.With<Parentage>())
+        {
+            var current = store.Get<Parentage>(child);
+            if (current.IsFailure)
+                return Result<Dictionary<EntityId, List<EntityId>>>.Failure(
+                    current.Error!);
+            if (current.Value.Links.IsDefault)
+                return Result<Dictionary<EntityId, List<EntityId>>>.Failure(
+                    new Error("character.parentage_invalid",
+                        "The parent links must be initialized.", ErrorSeverity.Error));
+
+            var seenParents = new HashSet<EntityId>();
+            foreach (var link in current.Value.Links)
+            {
+                if (link.Parent.IsEmpty
+                    || !Enum.IsDefined(link.Kind)
+                    || !seenParents.Add(link.Parent))
+                    return Result<Dictionary<EntityId, List<EntityId>>>.Failure(
+                        new Error("character.parentage_invalid",
+                            "The parentage contains an invalid or duplicate link.",
+                            ErrorSeverity.Error));
+                if (link.Kind is not (ParentKind.Biological or ParentKind.Adoptive))
+                    continue;
+
+                if (!children.TryGetValue(link.Parent, out var offspring))
+                {
+                    offspring = [];
+                    children.Add(link.Parent, offspring);
+                }
+                offspring.Add(child);
+            }
+        }
+
+        return Result<Dictionary<EntityId, List<EntityId>>>.Success(children);
     }
 
     private static Result<HeirState> EvaluateHeir(

@@ -14,7 +14,7 @@ public sealed record FamilyHeirDesignated(
     EntityId Family,
     EntityId Heir) : IDomainEvent;
 
-/// <summary>The designated heir became the head after the previous head died.</summary>
+/// <summary>The designated heir or automatic descendant became head after the previous head died.</summary>
 public sealed record FamilyHeadChanged(
     EventId Id,
     int Version,

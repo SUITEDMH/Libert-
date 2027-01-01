@@ -19,8 +19,9 @@ namespace Libert.AI;
 /// (ARCH-001 §9). One crossing to zero asks for the pause, exactly like
 /// the needs coupling, and never re-asks on later runs. When the deceased
 /// is a family Head, the same pass also invokes the Characters succession
-/// command, including when restoring an already-dead Head. After death and
-/// authority, the Economy inheritance command settles any personal stock
+/// command, including when restoring an already-dead Head. The command uses an
+/// eligible explicit heir first and then its descendant fallback. After death
+/// and authority, the Economy inheritance command settles any personal stock
 /// according to the family patrimony or the persisted testament.
 /// </summary>
 public sealed class AgingSystem : ISimulationSystem
