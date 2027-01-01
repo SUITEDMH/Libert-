@@ -254,6 +254,68 @@ public sealed class ActivityRuntimeTests
     }
 
     [Fact]
+    public async Task SqliteSaveRestore_PreservesDeferredQueue()
+    {
+        await using var database = new TestDatabase();
+        var world = CreateWorld(nodeQuantity: 3);
+        SessionCapture capture;
+
+        await using (var snapshotStore = await database.OpenStoreAsync())
+        {
+            var writer = new SqliteSessionCaptureWriter(snapshotStore);
+            var scheduler = new SimulationScheduler();
+            Assert.True(scheduler.Register(
+                new EntityStoreSystem(world.Store, SessionCodecs.Build())).IsSuccess);
+            var runtime = new ActivityRuntime(world.Store, world.Catalog);
+            Assert.True(scheduler.Register(runtime).IsSuccess);
+            var session = new SessionCoordinator(
+                world.Session, scheduler, timeSource: new FrozenTimeSource(),
+                loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100),
+                saveOptions: new SessionSaveOptions(writer, automaticInterval: null));
+            Assert.True((await session.InitializeAsync()).IsSuccess);
+            Assert.True(runtime.Schedule(Context(
+                world, "test.activity.harvest", world.Actor, world.Node, 0),
+                new SimulationDuration(5)).IsSuccess);
+
+            Assert.True((await session.SaveAsync()).IsSuccess);
+            var saved = await snapshotStore.LoadLatestAsync(session.Id);
+            Assert.True(saved.IsSuccess, saved.Error?.Message);
+            var decoded = SqliteSessionCaptureWriter.ReadCapture(saved.Value!);
+            Assert.True(decoded.IsSuccess, decoded.Error?.Message);
+            capture = decoded.Value;
+            Assert.True((await session.StopAsync()).IsSuccess);
+        }
+
+        await using var reopened = await database.OpenStoreAsync();
+        var loaded = await new SqliteSessionLoader(reopened).LoadLatestAsync(capture.SessionId);
+        Assert.True(loaded.IsSuccess, loaded.Error?.Message);
+        var restoredStore = new EntityStore();
+        var restoredScheduler = new SimulationScheduler();
+        Assert.True(restoredScheduler.Register(
+            new EntityStoreSystem(restoredStore, SessionCodecs.Build())).IsSuccess);
+        var restoredRuntime = new ActivityRuntime(restoredStore, world.Catalog);
+        Assert.True(restoredScheduler.Register(restoredRuntime).IsSuccess);
+        var restored = new SessionCoordinator(
+            capture.SessionId, restoredScheduler, timeSource: new FrozenTimeSource(),
+            loopOptions: new SimulationLoopOptions(maxTicksPerUpdate: 100));
+        var restoredOpen = await restored.InitializeRestoredAsync(loaded.Value);
+        Assert.True(restoredOpen.IsSuccess, restoredOpen.Error?.Message);
+
+        Assert.Equal(1, restoredRuntime.PendingCount);
+        Assert.Equal(3, NodeQuantity(restoredStore, world.Node));
+        Assert.Equal(SystemExecutionStatus.Completed,
+            restoredRuntime.Execute(Step(capture.SessionId, 4)).Status);
+        Assert.Equal(1, restoredRuntime.PendingCount);
+        Assert.Equal(SystemExecutionStatus.Completed,
+            restoredRuntime.Execute(Step(capture.SessionId, 5)).Status);
+        Assert.Equal(0, restoredRuntime.PendingCount);
+        Assert.Equal(2, NodeQuantity(restoredStore, world.Node));
+        Assert.Equal(1, Stocks.Quantity(restoredStore, world.Actor,
+            ContentId.Parse("test.item.fruit")).Value);
+        Assert.True((await restored.StopAsync()).IsSuccess);
+    }
+
+    [Fact]
     public void RegionReferences_IncludeQueueActorAndTarget()
     {
         var world = CreateWorld(nodeQuantity: 3);
