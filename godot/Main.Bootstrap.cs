@@ -459,6 +459,10 @@ public partial class Main
         // modules ship, because the store refuses to capture a component it
         // cannot encode and takes the whole save with it.
         var codecs = SessionCodecs.Build();
+        var selectedCapture = useStartupCapture ? RestorableCapture() : capture;
+        if (selectedCapture is null)
+            MaterializeMarket(store, allowCreate: true);
+
         var randomness = new SimulationRandomness();
         if (_dynamicWorld)
         {
@@ -468,7 +472,6 @@ public partial class Main
                 asyncOptions: new DynamicRegionAsyncOptions(
                     () => SessionCodecs.Build()));
         }
-        var selectedCapture = useStartupCapture ? RestorableCapture() : capture;
         var scheduler = BuildScheduler(store, codecs, randomness, () => PlayerFocus(store),
             dynamicRegions: _dynamicRegions, restoreCapture: selectedCapture);
 
@@ -500,6 +503,10 @@ public partial class Main
         if (!restored.IsSuccess)
             throw new InvalidOperationException(
                 $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
+        // A capture is restored verbatim. In particular, an era with a market
+        // block cannot acquire a fresh demand table merely because an older
+        // save does not contain one yet.
+        MaterializeMarket(store, allowCreate: false);
         var migration = NpcObjectiveComposition.MigrateRestoredComponents(
             store, selectedCapture, _catalog?.WorldContent);
         if (migration.IsSuccess && _dynamicRegions is not null)

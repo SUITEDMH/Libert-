@@ -8,6 +8,12 @@ public static class ContentSemanticValidator
     public static Result Validate(ContentCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        foreach (var era in catalog.Entries.Where(entry => entry.Category == ContentCategory.Era))
+        {
+            var market = MarketContentRules.FromEra(catalog, era.Id);
+            if (market.IsFailure)
+                return Result.Failure(market.Error!);
+        }
         foreach (var entry in catalog.Entries)
         {
             Result? semantic = entry.Category switch

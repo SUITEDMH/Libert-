@@ -16,6 +16,9 @@
     <ProjectReference Include="../../src/Libert.Core/Libert.Core.csproj" />
     <ProjectReference Include="../../src/Libert.Characters/Libert.Characters.csproj" />
     <ProjectReference Include="../../src/Libert.Content/Libert.Content.csproj" />
+    <ProjectReference Include="../../src/Libert.Economy.Contracts/Libert.Economy.Contracts.csproj" />
+    <!-- Test-only compatibility for assertions on other Economy runtime types. -->
+    <ProjectReference Include="../../src/Libert.Economy/Libert.Economy.csproj" />
     <ProjectReference Include="../../src/Libert.World/Libert.World.csproj" />
     <ProjectReference Include="../../tools/ContentEditor.Cli/ContentEditor.Cli.csproj" />
   </ItemGroup>

@@ -1,0 +1,43 @@
+using System.Collections.Immutable;
+using Libert.Core.Entities;
+using Libert.Core.Identity;
+using Libert.Core.Results;
+
+namespace Libert.Economy;
+
+/// <summary>Global demand pressure for each resource of one era.</summary>
+public sealed record MarketState(
+    ContentId Era,
+    ImmutableDictionary<ContentId, long> Demand)
+    : IEntityComponent
+{
+    public static MarketState ForRules(MarketRuleSet rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        var validation = rules.Validate();
+        if (validation.IsFailure)
+            throw new ArgumentException(validation.Error!.Message, nameof(rules));
+
+        return new MarketState(rules.Era, rules.Resources!.Keys.ToImmutableDictionary(
+            resource => resource, _ => rules.DemandBase));
+    }
+
+    public Result Validate()
+    {
+        if (!ContentId.TryParse(Era.Value, out var era) || era != Era)
+            return Failure("The era id is invalid.");
+        if (Demand is null)
+            return Failure("The demand table must be initialized.");
+        foreach (var pair in Demand!)
+        {
+            if (!ContentId.TryParse(pair.Key.Value, out var parsed) || parsed != pair.Key
+                || pair.Value < 0)
+                return Failure("Demand entries need a valid resource and a non-negative quantity.");
+        }
+        return Result.Success();
+    }
+
+    private static Result Failure(string message)
+        => Result.Failure(new Error(
+            "economy.market_state_invalid", message, ErrorSeverity.Error));
+}

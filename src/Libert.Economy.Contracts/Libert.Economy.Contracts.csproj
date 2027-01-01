@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Libert.Economy.Contracts</RootNamespace>
+    <AssemblyName>Libert.Economy.Contracts</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
+  </ItemGroup>
+</Project>

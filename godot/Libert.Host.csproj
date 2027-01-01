@@ -14,6 +14,7 @@
     <ProjectReference Include="../src/Libert.Composition/Libert.Composition.csproj" />
     <ProjectReference Include="../src/Libert.Content/Libert.Content.csproj" />
     <ProjectReference Include="../src/Libert.Economy/Libert.Economy.csproj" />
+    <ProjectReference Include="../src/Libert.Economy.Contracts/Libert.Economy.Contracts.csproj" />
     <ProjectReference Include="../src/Libert.World/Libert.World.csproj" />
   </ItemGroup>
 </Project>

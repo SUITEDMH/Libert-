@@ -6,6 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../Libert.Core/Libert.Core.csproj" />
     <ProjectReference Include="../Libert.Characters/Libert.Characters.csproj" />
+    <!-- Shared market data contracts only; no concrete Economy dependency. -->
+    <ProjectReference Include="../Libert.Economy.Contracts/Libert.Economy.Contracts.csproj" />
     <ProjectReference Include="../Libert.World/Libert.World.csproj" />
   </ItemGroup>
 </Project>

@@ -38,6 +38,66 @@
         },
         "label": {
           "value": "Néolithique"
+        },
+        "barter_reference": {
+          "value": "neolithique.item.fruit"
+        },
+        "barter_base.neolithique.item.fruit": {
+          "value": 1
+        },
+        "barter_base.neolithique.item.stone": {
+          "value": 1
+        },
+        "barter_base.neolithique.item.meat": {
+          "value": 2
+        },
+        "barter_base.neolithique.item.flint": {
+          "value": 3
+        },
+        "demand_base": {
+          "value": 10
+        },
+        "demand_min": {
+          "value": 1
+        },
+        "demand_max": {
+          "value": 100
+        },
+        "demand_factor_min": {
+          "value": 0.5
+        },
+        "demand_factor_max": {
+          "value": 2.0
+        },
+        "price_factor_min": {
+          "value": 0.25
+        },
+        "price_factor_max": {
+          "value": 4.0
+        },
+        "season_factor.spring.neolithique.item.fruit": {
+          "value": 1.0
+        },
+        "season_factor.summer.neolithique.item.fruit": {
+          "value": 0.8
+        },
+        "season_factor.autumn.neolithique.item.fruit": {
+          "value": 1.1
+        },
+        "season_factor.winter.neolithique.item.fruit": {
+          "value": 1.3
+        },
+        "season_factor.spring.neolithique.item.meat": {
+          "value": 1.0
+        },
+        "season_factor.summer.neolithique.item.meat": {
+          "value": 1.1
+        },
+        "season_factor.autumn.neolithique.item.meat": {
+          "value": 0.9
+        },
+        "season_factor.winter.neolithique.item.meat": {
+          "value": 1.2
         }
       },
       "references": [

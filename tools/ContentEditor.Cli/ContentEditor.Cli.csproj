@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Libert.Content/Libert.Content.csproj" />
+    <ProjectReference Include="../../src/Libert.Economy.Contracts/Libert.Economy.Contracts.csproj" />
   </ItemGroup>
 </Project>
