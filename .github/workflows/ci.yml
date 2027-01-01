@@ -44,8 +44,8 @@ jobs:
           $dlls = @(
             Get-ChildItem -Path 'tests' -Recurse -Filter '*.Tests.dll' -File |
               Where-Object {
-                $_.Directory.Name -eq $configuration -and
-                $_.Directory.Parent.Name -eq 'net10.0' -and
+                $_.Directory.Name -eq 'net10.0' -and
+                $_.Directory.Parent.Name -eq $configuration -and
                 $_.Directory.Parent.Parent.Name -eq 'bin'
               } |
               ForEach-Object FullName |
