@@ -65,6 +65,15 @@ public partial class Main
                 $"la création du bénéficiaire de test {index + 1} doit réussir");
         }
 
+        var family = store.With<Family>().FirstOrDefault();
+        if (family.IsEmpty)
+        {
+            var createdFamily = Families.Create(store, "Famille testament");
+            RequireTestament(createdFamily.IsSuccess,
+                "la création de la famille de test doit réussir");
+            family = createdFamily.Value;
+        }
+
         var panel = EnsureTestamentPanel();
         panel.Show();
         RequireTestament(RefreshTestamentPanel(),
@@ -74,6 +83,8 @@ public partial class Main
         var candidates = panel.CandidateIds;
         RequireTestament(candidates.Count >= 2 && !candidates.Contains(_habitant),
             "le panneau doit proposer d’autres personnages, sans le propriétaire");
+        RequireTestament(candidates.Contains(family),
+            "le panneau doit proposer la famille comme bénéficiaire mixte");
         var first = candidates[0];
         var second = candidates[1];
 
@@ -130,6 +141,27 @@ public partial class Main
             "un poids invalide ne doit pas modifier le testament déjà enregistré");
         panel.SetBeneficiaryWeight(first, 2);
 
+        // Prove the mixed family/person path through the real panel, not only
+        // through the engine API. Keep exactly one family and one person so the
+        // persisted weights and the remainder rule are unambiguous.
+        var person = candidates.First(id => id != family && id != _habitant);
+        foreach (var candidate in panel.CandidateIds)
+            panel.SetBeneficiarySelected(candidate, candidate == family || candidate == person);
+        panel.SetMode(InheritanceDistributionMode.Weighted);
+        RequireTestament(panel.SetBeneficiaryWeight(family, 3)
+                && panel.SetBeneficiaryWeight(person, 4),
+            "le panneau doit permettre de pondérer la famille et la personne");
+        RequireTestament(panel.RequestSave(),
+            "le panneau doit transmettre un testament mixte famille/personne");
+        var mixed = StoredTestamentPlan();
+        RequireTestament(mixed is not null
+                && mixed.Beneficiaries.Length == 2
+                && mixed.Beneficiaries.Any(beneficiary =>
+                    beneficiary.Recipient == family && beneficiary.Weight == 3)
+                && mixed.Beneficiaries.Any(beneficiary =>
+                    beneficiary.Recipient == person && beneficiary.Weight == 4),
+            "le moteur doit enregistrer les deux parts mixtes avec leurs poids exacts");
+
         // Save through the real session writer into the isolated test database,
         // then read the exact snapshot back. The codec is already covered by the
         // .NET suite; this assertion proves that the UI write reaches that path.
@@ -147,8 +179,9 @@ public partial class Main
             "la sauvegarde du testament doit être relue par son identifiant exact");
         var payload = loaded.Value!.PayloadJson;
         RequireTestament(payload.Contains("character.inheritance_plan", StringComparison.Ordinal)
-                && payload.Contains("Weighted", StringComparison.Ordinal),
-            "la capture doit contenir le testament pondéré sérialisé par le moteur");
+                && payload.Contains("Weighted", StringComparison.Ordinal)
+                && payload.Contains(family.Value.ToString("D"), StringComparison.Ordinal),
+            "la capture doit contenir le testament mixte et la famille sérialisés par le moteur");
 
         panel.SetFamilyDefault(true);
         RequireTestament(panel.RequestSave(),
@@ -157,7 +190,7 @@ public partial class Main
             "le retour au défaut doit supprimer le testament personnalisé");
 
         panel.Hide();
-        Log("testament-test : défaut familial, sélection, égal, pondéré, refus et sauvegarde vérifiés");
+        Log("testament-test : défaut familial, sélection, égal, pondéré, mixte famille/personne, refus et sauvegarde vérifiés");
     }
 
     private InheritancePlan? StoredTestamentPlan()

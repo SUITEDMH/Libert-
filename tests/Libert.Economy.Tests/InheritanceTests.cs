@@ -17,7 +17,7 @@ public sealed class InheritanceTests
     public void DefaultWithoutPlan_TransfersEverythingToTheFamilyPatrimonyOnce()
     {
         var (store, family, owner, _, _) = FamilyCharacters();
-        Assert.True(Stocks.Add(store, family, Fruit, 4).IsSuccess);
+        Assert.True(Stocks.Add(store, owner, family, Fruit, 4).IsSuccess);
         Assert.True(Stocks.Add(store, owner, Fruit, 5).IsSuccess);
         Assert.True(Stocks.Add(store, owner, Meat, 2).IsSuccess);
         Die(store, owner, new SimulationInstant(10));
@@ -28,15 +28,15 @@ public sealed class InheritanceTests
         Assert.True(settled.IsSuccess, settled.Error?.Message);
         Assert.Equal(0, Stocks.Quantity(store, owner, Fruit).Value);
         Assert.Equal(0, Stocks.Quantity(store, owner, Meat).Value);
-        Assert.Equal(9, Stocks.Quantity(store, family, Fruit).Value);
-        Assert.Equal(2, Stocks.Quantity(store, family, Meat).Value);
+        Assert.Equal(9, Stocks.Quantity(store, owner, family, Fruit).Value);
+        Assert.Equal(2, Stocks.Quantity(store, owner, family, Meat).Value);
         Assert.Equal(new SimulationInstant(10),
             store.Get<InheritanceSettlement>(owner).Value.SettledAt);
         var version = store.StateVersion;
         Assert.True(Inheritance.SettleOnDeath(store, owner,
             new SimulationInstant(11)).IsSuccess);
         Assert.Equal(version, store.StateVersion);
-        Assert.Equal(9, Stocks.Quantity(store, family, Fruit).Value);
+        Assert.Equal(9, Stocks.Quantity(store, owner, family, Fruit).Value);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class InheritanceTests
             Stocks.Quantity(store, second, Meat).Value,
             Stocks.Quantity(store, third, Meat).Value,
         });
-        Assert.Equal(0, Stocks.Quantity(store, family, Fruit).Value);
+        Assert.Equal(0, Stocks.Quantity(store, owner, family, Fruit).Value);
         Assert.Equal(0, Stocks.Quantity(store, owner, Fruit).Value);
     }
 
@@ -109,7 +109,7 @@ public sealed class InheritanceTests
         Assert.True(settled.IsSuccess, settled.Error?.Message);
         Assert.Equal(0, Stocks.Quantity(store, first, Fruit).Value);
         Assert.Equal(7, Stocks.Quantity(store, second, Fruit).Value);
-        Assert.Equal(0, Stocks.Quantity(store, family, Fruit).Value);
+        Assert.Equal(0, Stocks.Quantity(store, owner, family, Fruit).Value);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed class InheritanceTests
             new SimulationInstant(10));
 
         Assert.True(settled.IsSuccess, settled.Error?.Message);
-        Assert.Equal(7, Stocks.Quantity(store, family, Fruit).Value);
+        Assert.Equal(7, Stocks.Quantity(store, owner, family, Fruit).Value);
         Assert.Equal(0, Stocks.Quantity(store, owner, Fruit).Value);
     }
 

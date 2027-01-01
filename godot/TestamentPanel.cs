@@ -86,8 +86,10 @@ public partial class TestamentPanel : PanelContainer
 
         var subtitle = new Label
         {
-            Text = "Pour un membre de famille, sans testament personnalisé, le stock personnel rejoint le patrimoine familial. "
-                + "Le choix ne modifie pas les droits d’accès à ce patrimoine.",
+            Text = "Sans testament personnalisé, le stock personnel rejoint le patrimoine familial. "
+                + "Le testament peut aussi répartir des parts entre personnes et familles ; en mode pondéré, "
+                + "chaque bénéficiaire a un poids positif et les restes suivent le plus grand reste dans l’ordre choisi. "
+                + "Seuls les membres consultent le patrimoine familial et seul le Head le modifie ; le testament ne change pas ces droits.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
         subtitle.AddThemeFontSizeOverride("font_size", 13);
@@ -114,7 +116,7 @@ public partial class TestamentPanel : PanelContainer
         _summary.AddThemeColorOverride("font_color", new Color(0.80f, 0.85f, 0.92f));
         column.AddChild(_summary);
 
-        var beneficiariesLabel = new Label { Text = "Bénéficiaires" };
+        var beneficiariesLabel = new Label { Text = "Bénéficiaires (personnes ou familles)" };
         beneficiariesLabel.AddThemeFontSizeOverride("font_size", 15);
         column.AddChild(beneficiariesLabel);
 

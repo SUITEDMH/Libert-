@@ -11,6 +11,10 @@ namespace Libert.Economy;
 /// never dips below zero: the rules check before they write, so a refused
 /// call leaves the stock exactly as it was. A malformed stored stock is
 /// refused with `economy.stock_invalid`.
+///
+/// Family entities use the actor-aware overloads: reading requires a family
+/// member and writing requires its Head. The core methods are internal so the
+/// inheritance and atomic trade transactions cannot bypass those checks.
 /// </summary>
 public static class Stocks
 {
@@ -19,6 +23,30 @@ public static class Stocks
         EntityStore store, EntityId holder, ContentId resource)
     {
         ArgumentNullException.ThrowIfNull(store);
+        if (!string.IsNullOrWhiteSpace(resource.Value)
+            && FamilyPatrimony.IsFamily(store, holder))
+            return Result<long>.Failure(FamilyPatrimony.ReadDenied());
+        return QuantityCore(store, holder, resource);
+    }
+
+    /// <summary>Reads a stock after checking the viewer's family rights.</summary>
+    public static Result<long> Quantity(
+        EntityStore store, EntityId viewer, EntityId holder, ContentId resource)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (!string.IsNullOrWhiteSpace(resource.Value)
+            && FamilyPatrimony.IsFamily(store, holder))
+        {
+            var access = FamilyPatrimony.AuthorizeRead(store, viewer, holder);
+            if (access.IsFailure)
+                return Result<long>.Failure(access.Error!);
+        }
+        return QuantityCore(store, holder, resource);
+    }
+
+    internal static Result<long> QuantityCore(
+        EntityStore store, EntityId holder, ContentId resource)
+    {
         if (string.IsNullOrWhiteSpace(resource.Value))
             return Result<long>.Failure(Err("economy.invalid_resource",
                 "The resource id cannot be empty."));
@@ -49,6 +77,31 @@ public static class Stocks
         EntityStore store, EntityId holder, ContentId resource, long quantity)
     {
         ArgumentNullException.ThrowIfNull(store);
+        if (HasValidWriteRequest(store, holder, resource, quantity)
+            && FamilyPatrimony.IsFamily(store, holder))
+            return Result.Failure(FamilyPatrimony.WriteDenied());
+        return AddCore(store, holder, resource, quantity);
+    }
+
+    /// <summary>Adds units after checking the actor's family write rights.</summary>
+    public static Result Add(
+        EntityStore store, EntityId actor, EntityId holder,
+        ContentId resource, long quantity)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (HasValidWriteRequest(store, holder, resource, quantity)
+            && FamilyPatrimony.IsFamily(store, holder))
+        {
+            var access = FamilyPatrimony.AuthorizeWrite(store, actor, holder);
+            if (access.IsFailure)
+                return access;
+        }
+        return AddCore(store, holder, resource, quantity);
+    }
+
+    internal static Result AddCore(
+        EntityStore store, EntityId holder, ContentId resource, long quantity)
+    {
         if (!store.Contains(holder))
             return Result.Failure(Err("entity.unknown",
                 $"Entity '{holder}' does not exist."));
@@ -106,6 +159,31 @@ public static class Stocks
         EntityStore store, EntityId holder, ContentId resource, long quantity)
     {
         ArgumentNullException.ThrowIfNull(store);
+        if (HasValidWriteRequest(store, holder, resource, quantity)
+            && FamilyPatrimony.IsFamily(store, holder))
+            return Result.Failure(FamilyPatrimony.WriteDenied());
+        return RemoveCore(store, holder, resource, quantity);
+    }
+
+    /// <summary>Removes units after checking the actor's family write rights.</summary>
+    public static Result Remove(
+        EntityStore store, EntityId actor, EntityId holder,
+        ContentId resource, long quantity)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (HasValidWriteRequest(store, holder, resource, quantity)
+            && FamilyPatrimony.IsFamily(store, holder))
+        {
+            var access = FamilyPatrimony.AuthorizeWrite(store, actor, holder);
+            if (access.IsFailure)
+                return access;
+        }
+        return RemoveCore(store, holder, resource, quantity);
+    }
+
+    internal static Result RemoveCore(
+        EntityStore store, EntityId holder, ContentId resource, long quantity)
+    {
         if (!store.Contains(holder))
             return Result.Failure(Err("entity.unknown",
                 $"Entity '{holder}' does not exist."));
@@ -153,6 +231,12 @@ public static class Stocks
             ? Result.Success()
             : Result.Failure(stored.Error!);
     }
+
+    private static bool HasValidWriteRequest(
+        EntityStore store, EntityId holder, ContentId resource, long quantity)
+        => store.Contains(holder)
+            && !string.IsNullOrWhiteSpace(resource.Value)
+            && quantity >= 1;
 
     internal static Result Validate(Stock stock)
     {

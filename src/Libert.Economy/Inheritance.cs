@@ -12,7 +12,7 @@ namespace Libert.Economy;
 /// Settles a dead character's personal stock without losing or duplicating
 /// units. With no testament, a family member's stock goes to the family
 /// entity's <see cref="Stock"/>, which is the family patrimony. A testament
-/// can instead select living beneficiaries and choose equal or weighted
+/// can instead select eligible people or families and choose equal or weighted
 /// shares. Ineligible selected beneficiaries are skipped; if none remains,
 /// the family patrimony receives the estate. A character with neither a
 /// family nor a testament keeps the legacy no-automatic-transfer behavior.
@@ -288,6 +288,24 @@ public static class Inheritance
     private static Result<bool> IsEligible(
         EntityStore store, EntityId recipient, SimulationInstant at)
     {
+        // A family is a persistent entity rather than a character. It remains
+        // an eligible destination without requiring birth, vitality or life
+        // components; a missing family is simply ineligible at settlement.
+        var family = store.Get<Family>(recipient);
+        if (family.IsSuccess)
+        {
+            return string.IsNullOrWhiteSpace(family.Value.Name)
+                ? Result<bool>.Failure(Error("family.name_invalid",
+                    $"Family '{recipient}' has an invalid name."))
+                : Result<bool>.Success(true);
+        }
+        if (family.Error?.Code != "entity.component_missing")
+        {
+            return family.Error?.Code == "entity.unknown"
+                ? Result<bool>.Success(false)
+                : Result<bool>.Failure(family.Error!);
+        }
+
         var identity = store.Get<CharacterIdentity>(recipient);
         if (identity.IsFailure)
         {

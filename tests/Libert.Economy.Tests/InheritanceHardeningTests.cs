@@ -51,7 +51,7 @@ public sealed class InheritanceHardeningTests
         Assert.Equal("character.vitals_invalid", result.Error?.Code);
         Assert.Equal(ownerBefore, store.Get<Stock>(owner).Value.Lines.ToArray());
         Assert.Equal(0, Stocks.Quantity(store, recipient, Fruit).Value);
-        Assert.Equal(0, Stocks.Quantity(store, family, Fruit).Value);
+        Assert.Equal(0, Stocks.Quantity(store, owner, family, Fruit).Value);
         Assert.Equal(version, store.StateVersion);
         Assert.Equal("entity.component_missing",
             store.Get<InheritanceSettlement>(owner).Error?.Code);

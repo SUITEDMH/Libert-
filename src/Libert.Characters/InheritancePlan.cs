@@ -7,10 +7,10 @@ namespace Libert.Characters;
 /// <summary>How a character's personal stock is shared after death.</summary>
 public enum InheritanceDistributionMode : byte
 {
-    /// <summary>Equal parts among the surviving selected beneficiaries.</summary>
+    /// <summary>Equal parts among the eligible selected people or families.</summary>
     Equal = 0,
 
-    /// <summary>Positive weights; each survivor receives a proportional part.</summary>
+    /// <summary>Positive weights; each eligible beneficiary receives a proportional part.</summary>
     Weighted = 1,
 }
 

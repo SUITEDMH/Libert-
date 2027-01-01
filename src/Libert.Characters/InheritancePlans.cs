@@ -8,8 +8,9 @@ namespace Libert.Characters;
 
 /// <summary>
 /// Writes and reads a character's testament. A plan can be replaced while the
-/// owner is alive. Recipients must be living, born characters at the date of
-/// the designation; eligibility is checked again when the estate is settled.
+/// owner is alive. Recipients must be living, born characters or existing
+/// families at the date of the designation; eligibility is checked again when
+/// the estate is settled.
 /// </summary>
 public static class InheritancePlans
 {
@@ -148,7 +149,7 @@ public static class InheritancePlans
                 return Failure<InheritancePlan>("inheritance.duplicate_recipient",
                     $"Character '{beneficiary.Recipient}' is selected more than once.");
 
-            var recipientCheck = CheckCharacter(
+            var recipientCheck = CheckRecipient(
                 store, beneficiary.Recipient, designatedAt);
             if (recipientCheck.IsFailure)
                 return Result<InheritancePlan>.Failure(recipientCheck.Error!);
@@ -158,6 +159,24 @@ public static class InheritancePlans
         return stored.IsSuccess
             ? Result<InheritancePlan>.Success(plan)
             : Result<InheritancePlan>.Failure(stored.Error!);
+    }
+
+    private static Result CheckRecipient(
+        EntityStore store, EntityId recipient, SimulationInstant at)
+    {
+        // Families are valid testament beneficiaries in their own right. They
+        // do not have character birth, vitality or death components.
+        var family = store.Get<Family>(recipient);
+        if (family.IsSuccess)
+        {
+            return string.IsNullOrWhiteSpace(family.Value.Name)
+                ? Failure("family.name_invalid",
+                    $"Family '{recipient}' has an invalid name.")
+                : Result.Success();
+        }
+        if (family.Error?.Code != "entity.component_missing")
+            return Result.Failure(family.Error!);
+        return CheckCharacter(store, recipient, at);
     }
 
     private static Result CheckCharacter(

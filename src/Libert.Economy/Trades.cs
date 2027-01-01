@@ -9,6 +9,10 @@ namespace Libert.Economy;
 /// validate both stocks and the destination capacity before moving units:
 /// an anticipated refusal leaves both stocks and their versions untouched,
 /// and the giver can never go negative.
+///
+/// When either endpoint is a family, the actor-aware overload requires the
+/// Head authorization for that family. The no-actor overload refuses family
+/// endpoints instead of providing a bypass.
 /// </summary>
 public static class Trades
 {
@@ -19,6 +23,17 @@ public static class Trades
     /// </summary>
     public static Result Give(
         EntityStore store, EntityId from, EntityId to,
+        ContentId resource, long quantity)
+        => GiveCore(store, null, from, to, resource, quantity);
+
+    /// <summary>Gives units after checking family authority on both endpoints.</summary>
+    public static Result Give(
+        EntityStore store, EntityId actor, EntityId from, EntityId to,
+        ContentId resource, long quantity)
+        => GiveCore(store, actor, from, to, resource, quantity);
+
+    private static Result GiveCore(
+        EntityStore store, EntityId? actor, EntityId from, EntityId to,
         ContentId resource, long quantity)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -38,7 +53,30 @@ public static class Trades
             return Failure("economy.invalid_quantity",
                 "A trade only accepts a positive quantity.");
 
-        var held = Stocks.Quantity(store, from, resource);
+        var fromIsFamily = FamilyPatrimony.IsFamily(store, from);
+        var toIsFamily = FamilyPatrimony.IsFamily(store, to);
+        if (fromIsFamily || toIsFamily)
+        {
+            if (actor is not { } authorizedActor)
+                return Failure("family.patrimony_write_denied",
+                    "An authorized family Head is required for this transfer.");
+            if (fromIsFamily)
+            {
+                var sourceAccess = FamilyPatrimony.AuthorizeWrite(
+                    store, authorizedActor, from);
+                if (sourceAccess.IsFailure)
+                    return sourceAccess;
+            }
+            if (toIsFamily)
+            {
+                var destinationAccess = FamilyPatrimony.AuthorizeWrite(
+                    store, authorizedActor, to);
+                if (destinationAccess.IsFailure)
+                    return destinationAccess;
+            }
+        }
+
+        var held = Stocks.QuantityCore(store, from, resource);
         if (held.IsFailure)
             return Result.Failure(held.Error!);
         if (held.Value < quantity)
@@ -49,7 +87,7 @@ public static class Trades
         // Check the destination before removing anything. Quantity also
         // validates the complete stored shape, so malformed lines cannot be
         // discovered only after the source has already been changed.
-        var destinationCheck = Stocks.Quantity(store, to, resource);
+        var destinationCheck = Stocks.QuantityCore(store, to, resource);
         if (destinationCheck.IsFailure)
             return Result.Failure(destinationCheck.Error!);
 
@@ -75,10 +113,10 @@ public static class Trades
         if (sourceBefore.IsFailure)
             return Result.Failure(sourceBefore.Error!);
 
-        var removed = Stocks.Remove(store, from, resource, quantity);
+        var removed = Stocks.RemoveCore(store, from, resource, quantity);
         if (removed.IsFailure)
             return removed;
-        var added = Stocks.Add(store, to, resource, quantity);
+        var added = Stocks.AddCore(store, to, resource, quantity);
         if (added.IsFailure)
         {
             // The expected validation failures are refused above. Keep an

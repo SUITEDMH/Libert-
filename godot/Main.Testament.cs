@@ -80,9 +80,9 @@ public partial class Main
         return true;
     }
 
-    /// <summary>Lists persistent characters, not just the currently visible
-    /// NPC squares. Existing recipients are retained even when their character
-    /// row can no longer be read, so refreshing never silently drops them.</summary>
+    /// <summary>Lists persistent characters and families, not just the currently
+    /// visible NPC squares. Existing recipients are retained even when their row
+    /// can no longer be read, so refreshing never silently drops them.</summary>
     private List<TestamentPanel.Candidate> ReadTestamentCandidates(InheritancePlan? plan)
     {
         var store = RequireStore();
@@ -101,6 +101,21 @@ public partial class Main
                 id, $"{name} ({ShortTestamentId(id)})"));
         }
 
+        // A family is a valid beneficiary too, not just a fallback destination.
+        // Keep it in the same ordered candidate list so its weight can be edited
+        // exactly like a person's weight.
+        foreach (var id in store.With<Family>())
+        {
+            if (!seen.Add(id))
+                continue;
+            var family = store.Get<Family>(id);
+            var name = family.IsSuccess
+                ? $"Famille — {family.Value.Name}"
+                : "Famille illisible";
+            candidates.Add(new TestamentPanel.Candidate(
+                id, $"{name} ({ShortTestamentId(id)})"));
+        }
+
         if (plan is not null)
         {
             foreach (var beneficiary in plan.Beneficiaries)
@@ -109,7 +124,7 @@ public partial class Main
                     continue;
                 var reason = beneficiary.Recipient == _habitant
                     ? "propriétaire"
-                    : "personnage introuvable";
+                    : "personnage ou famille introuvable";
                 candidates.Add(new TestamentPanel.Candidate(
                     beneficiary.Recipient,
                     $"{beneficiary.Recipient.Value:D} ({reason})"));

@@ -37,7 +37,7 @@ public sealed class InheritanceAgingSystemTests
         Assert.True(result.PauseRequested);
         Assert.Equal(FamilyRole.Head,
             Families.Membership(store, heir).Value.Role);
-        Assert.Equal(6, Stocks.Quantity(store, family, Fruit).Value);
+        Assert.Equal(6, Stocks.Quantity(store, heir, family, Fruit).Value);
         Assert.Equal(0, Stocks.Quantity(store, head, Fruit).Value);
         Assert.True(store.Get<InheritanceSettlement>(head).IsSuccess);
     }
