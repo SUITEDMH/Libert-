@@ -21,8 +21,14 @@ public static class History
 
         var current = store.Get<LifeHistory>(character);
         if (current.IsSuccess)
+        {
+            if (current.Value.Entries.IsDefault)
+                return Result<ImmutableArray<HistoryEntry>>.Failure(
+                    new Error("character.history_invalid",
+                        "The history entries must be initialized.", ErrorSeverity.Error));
             return Result<ImmutableArray<HistoryEntry>>.Success(
                 current.Value.Entries);
+        }
         if (current.Error?.Code == "entity.component_missing")
             return Result<ImmutableArray<HistoryEntry>>.Success(
                 ImmutableArray<HistoryEntry>.Empty);

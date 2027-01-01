@@ -194,6 +194,9 @@ public static class InheritancePlans
                     $"Character '{character}' has no living vitality.");
             return Result.Failure(vitals.Error!);
         }
+        if (vitals.Value.Health is < 0 or > VitalAttributes.MaxHealth)
+            return Failure("character.vitals_invalid",
+                $"Character '{character}' has vitality outside 0..{VitalAttributes.MaxHealth}.");
         return vitals.Value.Health > 0
             ? Result.Success()
             : Failure("inheritance.not_alive",

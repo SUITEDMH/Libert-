@@ -312,6 +312,9 @@ public static class Inheritance
                 return Result<bool>.Success(false);
             return Result<bool>.Failure(vitals.Error!);
         }
+        if (vitals.Value.Health is < 0 or > VitalAttributes.MaxHealth)
+            return Result<bool>.Failure(Error("character.vitals_invalid",
+                $"Character '{recipient}' has vitality outside 0..{VitalAttributes.MaxHealth}."));
         return Result<bool>.Success(vitals.Value.Health > 0);
     }
 

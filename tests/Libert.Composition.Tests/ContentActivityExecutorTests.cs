@@ -280,7 +280,7 @@ public sealed class ContentActivityExecutorTests
     }
 
     [Fact]
-    public void AssignJob_WhenHistoryCannotAppend_RollsBackTheOccupation()
+    public void AssignJob_WhenHistoryIsInvalid_RefusesWithoutOccupationOrMutation()
     {
         var catalog = Catalog();
         var store = new EntityStore();
@@ -295,8 +295,8 @@ public sealed class ContentActivityExecutorTests
         var result = ContentActivityExecutor.Execute(store, catalog, Context(
             catalog, "test.activity.assign", actor, null, 10));
 
-        Assert.Equal(ActivityResultStatus.Failed, result.Status);
-        Assert.Equal("activity.execution_failed", result.Error?.Code);
+        Assert.Equal(ActivityResultStatus.Refused, result.Status);
+        Assert.Equal("character.history_invalid", result.Error?.Code);
         Assert.True(store.Get<Occupation>(actor).IsFailure);
         Assert.Same(corruptedHistory, store.Get<LifeHistory>(actor).Value);
         Assert.Equal(beforeOrder, store.All().ToArray());
