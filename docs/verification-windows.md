@@ -4,8 +4,8 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30, après le lot de durcissement des codecs de session (lot relations/codecs précédent poussé `9c4043a`) :
-**1 813 tests verts en Debug et en Release** (11 projets séquentiels), builds Godot Debug/Release
+Référence .NET locale courante au 2026-12-30, après le durcissement des relations existantes (base `6f72169`) :
+**1 820 tests verts en Debug et en Release** (11 projets séquentiels), builds Godot Debug/Release
 à 0/0 et campagne de hooks verte (**16/16**). Ces résultats ne cochent pas les étapes Windows
 ci-dessous ; aucun run CI distant ne valide cet état de travail.
 
@@ -14,8 +14,8 @@ ci-dessous ; aucun run CI distant ne valide cet état de travail.
 - [ ] depuis la racine sur `main` : `git pull --ff-only origin main`
 - [ ] `git rev-parse --short HEAD` pour confirmer le commit publié
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 813 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 813 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 820 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 820 tests)
 
 Pour cibler les nouveaux contrats d'effets différés sans relancer toute la solution :
 

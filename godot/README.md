@@ -111,7 +111,7 @@ La mémoire est append-only et les composants `ai.npc_canonical_simulation`, `ai
 
 `ContentActivityExecutor` reste opt-in. Avec le lien **`link_harvest`**, une récolte validée appelle `CareerProgression.CompleteWork` dans la même transaction atomique que la prise et le stock ; un échec de carrière annule toute la transaction.
 
-Les gates locaux du 2026-12-30 après le durcissement des codecs de session sont **1 813/1 813 tests en Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur** et campagne **16/16 hooks verts**. Le benchmark ciblé `--session-codecs` mesure les lectures et écritures ; Windows et la CI distante restent des validations distinctes.
+Les gates locaux du 2026-12-30 après le durcissement des relations existantes sont **1 820/1 820 tests en Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur** et campagne **16/16 hooks verts**. Le benchmark ciblé `--session-codecs` mesure les lectures et écritures ; les parcours de relations dirigées sont comparés avant/après dans `/tmp/libert-relations-bench-final-summary.txt`. Windows et la CI distante restent des validations distinctes.
 
 ## Limites connues
 

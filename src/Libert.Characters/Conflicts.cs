@@ -322,8 +322,14 @@ public static class Conflicts
     {
         var current = store.Get<FamilyConflicts>(family);
         if (current.IsSuccess)
+        {
+            if (current.Value.Links.IsDefault)
+                return Result<ImmutableArray<FamilyConflictLink>>.Failure(
+                    new Error("family.conflicts_invalid",
+                        "The conflict links must be initialized.", ErrorSeverity.Error));
             return Result<ImmutableArray<FamilyConflictLink>>.Success(
                 current.Value.Links);
+        }
         if (current.Error?.Code == "entity.component_missing")
             return Result<ImmutableArray<FamilyConflictLink>>.Success(
                 ImmutableArray<FamilyConflictLink>.Empty);

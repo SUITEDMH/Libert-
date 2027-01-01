@@ -43,7 +43,7 @@ public static class Relations
         var current = Outgoing(store, from);
         if (current.IsFailure)
             return Result.Failure(current.Error!);
-        if (current.Value.Any(link => link.Other == to))
+        if (ContainsTarget(current.Value, to))
             return Failure("relation.exists",
                 $"A link to '{to}' already exists.");
 
@@ -60,18 +60,12 @@ public static class Relations
     {
         ArgumentNullException.ThrowIfNull(store);
 
-        var current = store.Get<SocialRelations>(from);
-        if (current.IsFailure
-            && current.Error?.Code != "entity.component_missing")
-            return Result.Failure(current.Error!);
+        var current = Outgoing(store, from);
         if (current.IsFailure)
-            return Failure("relation.missing",
-                $"No link to '{to}' exists.");
+            return Result.Failure(current.Error!);
 
-        var remaining = current.Value.Links
-            .Where(link => link.Other != to)
-            .ToImmutableArray();
-        if (remaining.Length == current.Value.Links.Length)
+        var remaining = RemoveTarget(current.Value, to, out var found);
+        if (!found)
             return Failure("relation.missing",
                 $"No link to '{to}' exists.");
 
@@ -89,7 +83,13 @@ public static class Relations
 
         var current = store.Get<SocialRelations>(from);
         if (current.IsSuccess)
+        {
+            if (current.Value.Links.IsDefault)
+                return Result<ImmutableArray<RelationLink>>.Failure(
+                    new Error("character.relations_invalid",
+                        "The relation links must be initialized.", ErrorSeverity.Error));
             return Result<ImmutableArray<RelationLink>>.Success(current.Value.Links);
+        }
         if (current.Error?.Code == "entity.component_missing")
             return Result<ImmutableArray<RelationLink>>.Success(
                 ImmutableArray<RelationLink>.Empty);
@@ -104,8 +104,50 @@ public static class Relations
         if (outgoing.IsFailure)
             return Result<bool>.Failure(outgoing.Error!);
 
-        return Result<bool>.Success(
-            outgoing.Value.Any(link => link.Other == to));
+        return Result<bool>.Success(ContainsTarget(outgoing.Value, to));
+    }
+
+    private static bool ContainsTarget(
+        ImmutableArray<RelationLink> links, EntityId target)
+    {
+        for (var index = 0; index < links.Length; index++)
+        {
+            if (links[index].Other == target)
+                return true;
+        }
+        return false;
+    }
+
+    private static ImmutableArray<RelationLink> RemoveTarget(
+        ImmutableArray<RelationLink> links, EntityId target, out bool found)
+    {
+        var firstMatch = -1;
+        var matches = 0;
+        for (var index = 0; index < links.Length; index++)
+        {
+            if (links[index].Other != target)
+                continue;
+            if (firstMatch < 0)
+                firstMatch = index;
+            matches++;
+        }
+
+        found = matches != 0;
+        if (!found)
+            return links;
+        if (matches == 1)
+            return links.RemoveAt(firstMatch);
+
+        // A crafted component may contain duplicates even though the service
+        // and codec refuse them. Keep the old remove-all behavior without a
+        // capturing predicate on the normal, single-link path.
+        var remaining = links;
+        for (var index = remaining.Length - 1; index >= 0; index--)
+        {
+            if (remaining[index].Other == target)
+                remaining = remaining.RemoveAt(index);
+        }
+        return remaining;
     }
 
     private static Result Failure(string code, string message)

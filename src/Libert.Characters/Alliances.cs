@@ -232,8 +232,14 @@ public static class Alliances
     {
         var current = store.Get<FamilyAlliances>(family);
         if (current.IsSuccess)
+        {
+            if (current.Value.Links.IsDefault)
+                return Result<ImmutableArray<FamilyAllianceLink>>.Failure(
+                    new Error("family.alliances_invalid",
+                        "The alliance links must be initialized.", ErrorSeverity.Error));
             return Result<ImmutableArray<FamilyAllianceLink>>.Success(
                 current.Value.Links);
+        }
         if (current.Error?.Code == "entity.component_missing")
             return Result<ImmutableArray<FamilyAllianceLink>>.Success(
                 ImmutableArray<FamilyAllianceLink>.Empty);
