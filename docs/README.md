@@ -24,6 +24,7 @@
 | [ADR-0008](decisions/ADR-0008-modele-monde-multi-echelles.md) | Décisions du modèle du monde multi-échelles | Accepté |
 | [ADR-0009](decisions/ADR-0009-activites-contrats-minimaux.md) | Contrats C# minimaux des activités | Accepté |
 | [ADR-0010](decisions/ADR-0010-transition-budgets-et-lod.md) | Budgets de transition et LOD de présentation | Périmètre accepté ; calibration proposée |
+| [ADR-0011](decisions/ADR-0011-activites-effets-differes.md) | Contrats minimaux des effets différés d’activités | Proposé |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
 | [Feuille de route](ROADMAP.md) | Étapes de réalisation | Prévisionnel |
 
@@ -42,7 +43,7 @@
 - Bump de version : `x.9` → `x.10` pour des compléments mineurs ; `x.y` → `x+1.0` pour un changement de portée, de décisions ou de statut validé. La date du dernier changement majeur figure dans le corps du document.
 - Une validation se fait sur le document complet, après rendu dans l'arbre principal ; elle est tracée par la fusion git — pas d'annotation de validation dans le corps.
 - Tout chiffre mesuré (ARCH-007) porte sa date et sa machine d'origine ; il est remesuré quand le code mesuré change.
-- Les conventions de versionnement des **contenus de jeu** (mondes, personnages, traits…) sont détaillées ci-dessous, en attendant leur entrée en production (ADR-0019).
+- Les conventions de versionnement des **contenus de jeu** (mondes, personnages, traits…) sont détaillées ci-dessous, en attendant leur entrée en production dans un ADR distinct à créer.
 
 ### Versionnement des contenus de jeu
 

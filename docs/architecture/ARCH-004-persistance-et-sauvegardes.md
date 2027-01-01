@@ -4,7 +4,7 @@
 **Statut :** Proposé
 **Dépendances :** ARCH-001, ARCH-002, ARCH-003, ARCH-005, ARCH-006
 **Document parent :** ARCH-001 — Architecture générale
-**Décisions techniques applicables :** ADR-0019 (versionnement des contenus différé), ADR-0007 (mesure de performance hors tests)
+**Décisions techniques applicables :** ADR-0007 (mesure de performance hors tests) ; ADR distinct à créer pour le versionnement des contenus différé
 
 > Document porté à v1.0 le 2026-12-23 : le stockage SQLite, la chaîne de sauvegarde de session et la restauration par systèmes sont écrits, testés et fusionnés (SES-009, SES-012, SES-018). Ce qui reste ouvert est indiqué comme tel ; le format final de tous les domaines du jeu n'est pas prétendu ici.
 > Document porté à v1.3 le 2026-12-23 : les champs de métadonnées d'ARCH-001 §12 (version du jeu, contexte d'univers, statut d'intégrité) sont écrits, lus, migrés (schéma v3) et testés ; la capture hors lock de session est sortie (SES-022, §8.3).
@@ -20,7 +20,7 @@
 - Identifier explicitement les versions du schéma SQLite et du format de sauvegarde ; refuser les versions inconnues plutôt que de les interpréter silencieusement.
 - Garder Core et Simulation indépendants de SQLite ; permettre tous les tests sans démarrer Godot.
 
-Hors périmètre de ce socle : sauvegarde incrémentale, journal d'événements complet, compression, chiffrement, synchronisation cloud et migration automatique des payloads de contenu (ADR-0019). Les slots sont une métadonnée SQLite versionnée, le checkpoint est un type de snapshot distinct et le nom est une métadonnée facultative hors payload. Les workflows Godot F5/F6/F7 et de slots sont implémentés et testés headless, mais le présent document `Proposé` ne vaut pas validation humaine de ces workflows par le porteur.
+Hors périmètre de ce socle : sauvegarde incrémentale, journal d'événements complet, compression, chiffrement, synchronisation cloud et migration automatique des payloads de contenu (ADR distinct à créer). Les slots sont une métadonnée SQLite versionnée, le checkpoint est un type de snapshot distinct et le nom est une métadonnée facultative hors payload. Les workflows Godot F5/F6/F7 et de slots sont implémentés et testés headless, mais le présent document `Proposé` ne vaut pas validation humaine de ces workflows par le porteur.
 
 ## 2. Découpage des projets
 

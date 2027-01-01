@@ -8,7 +8,7 @@ Cette feuille de route est un ordre de travail, pas une promesse de date ni une 
 - [x] Référentiel de responsabilités validé.
 - [x] Dépôt officiel confirmé.
 - [x] Décisions techniques initiales P1 à P8 validées.
-- [x] Définir les conventions de versionnement documentaire : fait — docs/README § Règles documentaires : en-tête complet obligatoire (Version, Statut, Dépendances, Document parent), cycle de statut `Brouillon → Proposé → Validé`, règles de bump de version, validation tracée par fusion git, chiffres mesurés datés + convention des contenus de jeu (`version`/`date`, refus des versions inconnues, migrations explicites — application à l'entrée en production, ADR-0019).
+- [x] Définir les conventions de versionnement documentaire : fait — docs/README § Règles documentaires : en-tête complet obligatoire (Version, Statut, Dépendances, Document parent), cycle de statut `Brouillon → Proposé → Validé`, règles de bump de version, validation tracée par fusion git, chiffres mesurés datés + convention des contenus de jeu (`version`/`date`, refus des versions inconnues, migrations explicites — application à l'entrée en production, ADR distinct à créer).
 
 ## Phase 1 — Architecture détaillée
 
