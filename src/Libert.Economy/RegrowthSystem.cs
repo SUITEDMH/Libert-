@@ -40,13 +40,29 @@ public sealed class RegrowthSystem(EntityStore store, SimulationDuration? interv
 
     public SystemExecutionResult Execute(in SimulationStepContext context)
     {
-        foreach (var id in store.With<ResourceNode>())
+        // Read and validate each node once, then write only after the complete
+        // set is known to be valid. A corrupt node cannot cause a partial tick.
+        var ids = store.With<ResourceNode>();
+        var nodes = new ResourceNode[ids.Length];
+        for (var index = 0; index < ids.Length; index++)
         {
-            var node = store.Get<ResourceNode>(id);
-            if (node.IsFailure || node.Value.IsFull)
-                continue;
+            var node = store.Get<ResourceNode>(ids[index]);
+            if (node.IsFailure)
+                return SystemExecutionResult.Failed(node.Error!);
+            var validation = ResourceNode.Validate(node.Value);
+            if (validation.IsFailure)
+                return SystemExecutionResult.Failed(validation.Error!);
+            nodes[index] = node.Value;
+        }
 
-            store.Set(id, node.Value with { Quantity = node.Value.Quantity + 1 });
+        for (var index = 0; index < nodes.Length; index++)
+        {
+            var node = nodes[index];
+            if (node.IsFull)
+                continue;
+            var written = store.Set(ids[index], node with { Quantity = node.Quantity + 1 });
+            if (written.IsFailure)
+                return SystemExecutionResult.Failed(written.Error!);
         }
 
         return SystemExecutionResult.Completed();

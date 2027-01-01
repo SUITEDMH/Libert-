@@ -18,15 +18,9 @@ public sealed class ResourceNodeCodec : IComponentCodec<ResourceNode>
     public string Write(ResourceNode component)
     {
         ArgumentNullException.ThrowIfNull(component);
-        if (!ContentId.TryParse(component.Item.Value, out _))
-            throw new InvalidOperationException("A resource node needs a valid item.");
-        if (component.Quantity is <= 0 or > ResourceNode.MaxQuantity)
-            throw new InvalidOperationException(
-                $"A resource node holds between 1 and {ResourceNode.MaxQuantity}.");
-        if (component.Capacity < 0 || component.Capacity > ResourceNode.MaxQuantity
-            || component.Capacity > 0 && component.Capacity < component.Quantity)
-            throw new InvalidOperationException(
-                "A resource node capacity cannot be below what it holds or above the maximum.");
+        var validation = ResourceNode.Validate(component);
+        if (validation.IsFailure)
+            throw new InvalidOperationException(validation.Error!.Message);
 
         return new JsonObject
         {
@@ -65,7 +59,11 @@ public sealed class ResourceNodeCodec : IComponentCodec<ResourceNode>
                         + $"{ResourceNode.MaxQuantity}.");
             }
 
-            return Result<ResourceNode>.Success(new ResourceNode(item, quantity, capacity));
+            var node = new ResourceNode(item, quantity, capacity);
+            var validation = ResourceNode.Validate(node);
+            return validation.IsFailure
+                ? Result<ResourceNode>.Failure(validation.Error!)
+                : Result<ResourceNode>.Success(node);
         }
     }
 

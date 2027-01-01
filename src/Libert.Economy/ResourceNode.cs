@@ -1,5 +1,6 @@
 using Libert.Core.Entities;
 using Libert.Core.Identity;
+using Libert.Core.Results;
 
 namespace Libert.Economy;
 
@@ -29,4 +30,22 @@ public sealed record ResourceNode(ContentId Item, int Quantity, int Capacity = 0
 
     /// <summary>True when nothing can be added: a full node is left alone.</summary>
     public bool IsFull => Quantity >= FullCapacity;
+
+    /// <summary>Validates a node read directly from a store.</summary>
+    public static Result Validate(ResourceNode node)
+    {
+        if (!ContentId.TryParse(node.Item.Value, out _))
+            return Failure("A resource node needs a valid item.");
+        if (node.Quantity is <= 0 or > MaxQuantity)
+            return Failure($"A resource node holds between 1 and {MaxQuantity}.");
+        if (node.Capacity < 0 || node.Capacity > MaxQuantity
+            || node.Capacity > 0 && node.Capacity < node.Quantity)
+            return Failure(
+                "A resource node capacity cannot be below what it holds or above the maximum.");
+        return Result.Success();
+    }
+
+    private static Result Failure(string message)
+        => Result.Failure(new Error(
+            "economy.invalid_resource_node", message, ErrorSeverity.Error));
 }

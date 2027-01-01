@@ -40,6 +40,9 @@ public static class Harvesting
         if (resource.IsFailure)
             return Failure("economy.not_a_resource",
                 "That entity holds nothing to gather.");
+        var validation = ResourceNode.Validate(resource.Value);
+        if (validation.IsFailure)
+            return Result<ContentId>.Failure(validation.Error!);
         if (resource.Value.Quantity < amount)
             return Failure("economy.depleted",
                 $"Only {resource.Value.Quantity} unit(s) left on that node.");

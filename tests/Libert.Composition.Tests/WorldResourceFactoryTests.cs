@@ -108,6 +108,28 @@ public sealed class WorldResourceFactoryTests
     }
 
     [Fact]
+    public void Materialize_InvalidReusedResource_IsRefusedWithoutOverwritingIt()
+    {
+        var store = new EntityStore();
+        var definition = Id("test.resource.flint");
+        var existing = store.Create(definition, 1).Value;
+        Assert.True(store.Set(existing, new Location(new WorldPosition(4, 5))).IsSuccess);
+        var invalid = new ResourceNode(Id("test.item.flint"), 2, -1);
+        Assert.True(store.Set(existing, invalid).IsSuccess);
+        var beforeEntities = store.All().ToArray();
+        var world = World(Resource("test.resource.flint", new WorldPosition(4, 5), 2, 2));
+
+        var result = WorldContentFactory.Materialize(store, world);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("content.incompatible_content", result.Error?.Code);
+        Assert.Equal(beforeEntities, store.All().ToArray());
+        Assert.Equal(invalid, store.Get<ResourceNode>(existing).Value);
+        Assert.Empty(store.With<Zone>());
+        Assert.Empty(store.With<WorldRegion>());
+    }
+
+    [Fact]
     public void Materialize_ConflictingReusedResource_IsRefusedWithoutOverwritingIt()
     {
         var store = new EntityStore();

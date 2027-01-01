@@ -279,6 +279,7 @@ public static class WorldContentFactory
         var location = store.Get<Location>(entityId);
         var node = store.Get<ResourceNode>(entityId);
         if (location.IsFailure || node.IsFailure
+            || !ResourceNode.Validate(node.Value).IsSuccess
             || location.Value.Position != definition.Position
             || node.Value.Item != definition.Item
             || node.Value.FullCapacity != definition.Capacity
