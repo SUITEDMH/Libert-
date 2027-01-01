@@ -19,6 +19,8 @@ public sealed class EntityStore
     private readonly Func<EntityId> _newId;
     private readonly Dictionary<Type, long> _componentVersions = [];
     private readonly Dictionary<Type, (long MembershipVersion, ImmutableArray<EntityId> Ids)> _componentMembershipCache = [];
+    private Dictionary<ContentId, EntityId?> _definitionLookup = [];
+    private long? _definitionLookupVersion;
     private Type? _singleComponentVersionType;
     private long _componentMembershipVersion;
     private long _orderVersion;
@@ -237,6 +239,23 @@ public sealed class EntityStore
     }
 
     public bool Contains(EntityId id) => _entities.ContainsKey(id);
+
+    /// <summary>
+    /// Resolves a definition to exactly one live entity. Missing and ambiguous
+    /// definitions both return null, which is the relation-bonus contract.
+    /// The index is rebuilt after any store mutation and reused while the
+    /// state is unchanged, avoiding a full entity scan for every NPC habit.
+    /// </summary>
+    public EntityId? FindUniqueByDefinition(ContentId definition)
+    {
+        if (string.IsNullOrEmpty(definition.Value))
+            return null;
+
+        EnsureDefinitionLookup();
+        return _definitionLookup.TryGetValue(definition, out var resolved)
+            ? resolved
+            : null;
+    }
 
     /// <summary>Metadata of an entity: id and referenced definition.</summary>
     public Result<EntityInfo> GetEntity(EntityId id)
@@ -581,6 +600,31 @@ public sealed class EntityStore
         var ids = builder.ToImmutable();
         _componentMembershipCache[type] = (membershipVersion, ids);
         return ids;
+    }
+
+    private void EnsureDefinitionLookup()
+    {
+        if (_definitionLookupVersion == _stateVersion)
+            return;
+
+        var index = new Dictionary<ContentId, EntityId?>();
+        var ambiguous = new HashSet<ContentId>();
+        foreach (var id in _creationOrder)
+        {
+            if (_entities[id].DefinitionId is not { } definition
+                || ambiguous.Contains(definition))
+                continue;
+            if (index.TryGetValue(definition, out _))
+            {
+                index[definition] = null;
+                ambiguous.Add(definition);
+                continue;
+            }
+            index.Add(definition, id);
+        }
+
+        _definitionLookup = index;
+        _definitionLookupVersion = _stateVersion;
     }
 
     private void BumpComponentMembershipVersion()

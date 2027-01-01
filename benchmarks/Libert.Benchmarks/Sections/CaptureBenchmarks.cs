@@ -54,6 +54,17 @@ internal static class CaptureBenchmarks
         var selectedIds = ids.Take(Math.Max(1, count / 100)).ToArray();
         Report($"  ReadCapturedState (complete) N={count,6}",
             MedianOf(25, 5, () => { _ = system.ReadCapturedState(captured); }), 1);
+
+        var decoded = system.ReadCapturedState(captured);
+        if (decoded.IsFailure)
+            throw new InvalidOperationException(decoded.Error?.Message);
+        Report($"  RestoreSelected (identical) N={count,6}",
+            MedianOf(10, 2, () =>
+            {
+                var restored = system.RestoreSelected(decoded.Value, ids);
+                if (restored.IsFailure)
+                    throw new InvalidOperationException(restored.Error?.Message);
+            }), 1);
         Report($"  ReadCapturedState (selected) N={count,6}, {selectedIds.Length} entités",
             MedianOf(25, 5, () => { _ = system.ReadCapturedState(captured, selectedIds); }), 1);
     }

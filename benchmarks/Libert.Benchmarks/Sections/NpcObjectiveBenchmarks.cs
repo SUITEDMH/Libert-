@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using Libert.AI;
+using Libert.Characters;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Core.Time;
 using Libert.Simulation.Systems;
 using Libert.World;
+using static Libert.Benchmarks.Program;
 
 namespace Libert.Benchmarks;
 
@@ -20,6 +22,7 @@ internal static class NpcObjectiveBenchmarks
             Measure(count, system, context, count == 10_000 ? 7 : 15);
         }
         Console.WriteLine();
+        RelationBonusBenchmark();
     }
 
     private static void Measure(
@@ -51,6 +54,34 @@ internal static class NpcObjectiveBenchmarks
         var result = system.Execute(context);
         if (result.Status != SystemExecutionStatus.Completed)
             throw new InvalidOperationException(result.Error?.Message ?? "objective failed");
+    }
+
+    private static void RelationBonusBenchmark()
+    {
+        Console.WriteLine("ai.npc_relation_bonus (repeated unique-target resolution)");
+        var targetDefinition = ContentId.Parse("npc.relation_target");
+        var fillerDefinition = ContentId.Parse("npc.relation_filler");
+        foreach (var count in new[] { 100, 1_000, 10_000 })
+        {
+            var store = new EntityStore();
+            var target = store.Create(targetDefinition).Value;
+            var npc = store.Create().Value;
+            _ = store.Set(npc, new SocialRelations(
+            [
+                new RelationLink(target, RelationKind.Friend, 80),
+            ]));
+            for (var index = 0; index < count; index++)
+                _ = store.Create(fillerDefinition).Value;
+
+            var habit = new NpcHabit(
+                ContentId.Parse("npc.habit.relation"), NpcObjectiveKind.Wander,
+                60, null, 0, 0, RelationTarget: targetDefinition,
+                RelationKind: RelationKind.Friend, RelationWeight: 100);
+            var median = MedianOf(10, 2, () =>
+                _sink += NpcRelationBonus.Calculate(store, npc, habit));
+            Report($"  Calculate N={count + 2,6}", median, 1);
+        }
+        Console.WriteLine();
     }
 
     private static (NpcObjectiveSystem System, SimulationStepContext Context) Build(int count)

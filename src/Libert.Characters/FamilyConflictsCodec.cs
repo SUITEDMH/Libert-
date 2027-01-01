@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -19,9 +18,13 @@ public sealed class FamilyConflictsCodec : IComponentCodec<FamilyConflicts>
 
     public string Write(FamilyConflicts component)
     {
+        ArgumentNullException.ThrowIfNull(component);
+        if (component.Links.IsDefault)
+            throw new InvalidOperationException("The family conflict links must be initialized.");
+        var sourceLinks = component.Links;
         var links = new JsonArray();
-        var seen = new HashSet<EntityId>();
-        foreach (var link in component.Links)
+        var seen = new HashSet<EntityId>(sourceLinks.Length);
+        foreach (var link in sourceLinks)
         {
             if (link.OtherFamily.IsEmpty || link.DeclaredAt.Ticks < 0
                 || !Enum.IsDefined(link.Level) || !seen.Add(link.OtherFamily))
@@ -41,50 +44,43 @@ public sealed class FamilyConflictsCodec : IComponentCodec<FamilyConflicts>
 
     public Result<FamilyConflicts> Read(string json)
     {
-        JsonNode? node;
-        try
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The family conflicts are not valid, unambiguous JSON.");
+
+        using (document)
         {
-            node = JsonNode.Parse(json);
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasOnlyProperties(root, ["conflicts"])
+                || !root.TryGetProperty("conflicts", out var conflictArray)
+                || conflictArray.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return Invalid("The family conflicts must hold only a conflicts array.");
+
+            var links = ImmutableArray.CreateBuilder<FamilyConflictLink>(
+                conflictArray.GetArrayLength());
+            var seen = new HashSet<EntityId>(conflictArray.GetArrayLength());
+            foreach (var element in conflictArray.EnumerateArray())
+            {
+                if (!ComponentCodecJson.HasOnlyProperties(
+                        element, ["other", "level", "declaredAt"])
+                    || !ComponentCodecJson.TryGetGuid(element, "other", out var otherGuid)
+                    || !ComponentCodecJson.TryGetByte(element, "level", out var levelByte)
+                    || !Enum.IsDefined(typeof(FamilyConflictLevel), levelByte)
+                    || !ComponentCodecJson.TryGetInt64(element, "declaredAt", out var declaredAt)
+                    || declaredAt < 0)
+                    return Invalid("Every family conflict is invalid or ambiguous.");
+
+                var other = new EntityId(otherGuid);
+                if (!seen.Add(other))
+                    return Invalid($"Family '{other}' appears twice.");
+
+                links.Add(new FamilyConflictLink(
+                    other, (FamilyConflictLevel)levelByte,
+                    new SimulationInstant(declaredAt)));
+            }
+
+            return Result<FamilyConflicts>.Success(
+                new FamilyConflicts(links.ToImmutable()));
         }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
-
-        if (node is not JsonObject obj
-            || obj["conflicts"] is not JsonArray conflictArray)
-            return Invalid("The family conflicts must hold a conflicts array.");
-
-        var links = ImmutableArray.CreateBuilder<FamilyConflictLink>(conflictArray.Count);
-        var seen = new HashSet<EntityId>();
-        foreach (var element in conflictArray)
-        {
-            if (element is not JsonObject linkObject)
-                return Invalid("Every family conflict must be an object.");
-            if (linkObject["other"] is not JsonValue otherValue
-                || !otherValue.TryGetValue<string>(out var otherText)
-                || !Guid.TryParse(otherText, out var otherGuid)
-                || otherGuid == Guid.Empty)
-                return Invalid("A family conflict needs a valid other family id.");
-            var other = new EntityId(otherGuid);
-            if (!seen.Add(other))
-                return Invalid($"Family '{other}' appears twice.");
-            if (linkObject["level"] is not JsonValue levelValue
-                || !levelValue.TryGetValue<byte>(out var levelByte)
-                || !Enum.IsDefined(typeof(FamilyConflictLevel), levelByte))
-                return Invalid("A family conflict needs a defined level.");
-            if (linkObject["declaredAt"] is not JsonValue dateValue
-                || !dateValue.TryGetValue<long>(out var declaredAt)
-                || declaredAt < 0)
-                return Invalid("A family conflict needs a non-negative declaration date.");
-
-            links.Add(new FamilyConflictLink(
-                other, (FamilyConflictLevel)levelByte,
-                new SimulationInstant(declaredAt)));
-        }
-
-        return Result<FamilyConflicts>.Success(
-            new FamilyConflicts(links.ToImmutable()));
     }
 
     private static Result<FamilyConflicts> Invalid(string message)

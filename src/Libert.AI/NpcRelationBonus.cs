@@ -21,16 +21,7 @@ public static class NpcRelationBonus
         if (habit.RelationTarget is not { } targetDefinition)
             return 0;
 
-        EntityId? resolved = null;
-        foreach (var id in store.All())
-        {
-            var info = store.GetEntity(id);
-            if (info.IsFailure || info.Value.DefinitionId != targetDefinition)
-                continue;
-            if (resolved is not null)
-                return 0;
-            resolved = id;
-        }
+        var resolved = store.FindUniqueByDefinition(targetDefinition);
         if (resolved is null)
             return 0;
 

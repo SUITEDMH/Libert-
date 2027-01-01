@@ -672,8 +672,17 @@ public sealed class EntityStoreSystem
 
             try
             {
-                var before = JsonNode.Parse(targetCodec.Write(currentValue));
-                var after = JsonNode.Parse(component.Codec.Write(component.Value));
+                var beforeJson = targetCodec.Write(currentValue);
+                var afterJson = component.Codec.Write(component.Value);
+                // Canonical codecs produce the same string for an identical
+                // component. Avoid two JSON parses on this hot restore path;
+                // keep DeepEquals as the fallback for different formatting or
+                // for a third-party codec with the same key.
+                if (string.Equals(beforeJson, afterJson, StringComparison.Ordinal))
+                    continue;
+
+                var before = JsonNode.Parse(beforeJson);
+                var after = JsonNode.Parse(afterJson);
                 if (!JsonNode.DeepEquals(before, after))
                     return Duplicate(source.Info.Id);
             }

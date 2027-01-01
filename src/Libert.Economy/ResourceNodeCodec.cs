@@ -17,11 +17,16 @@ public sealed class ResourceNodeCodec : IComponentCodec<ResourceNode>
 
     public string Write(ResourceNode component)
     {
-        if (string.IsNullOrEmpty(component.Item.Value))
-            throw new InvalidOperationException("A resource node needs an item.");
+        ArgumentNullException.ThrowIfNull(component);
+        if (!ContentId.TryParse(component.Item.Value, out _))
+            throw new InvalidOperationException("A resource node needs a valid item.");
         if (component.Quantity is <= 0 or > ResourceNode.MaxQuantity)
             throw new InvalidOperationException(
                 $"A resource node holds between 1 and {ResourceNode.MaxQuantity}.");
+        if (component.Capacity < 0 || component.Capacity > ResourceNode.MaxQuantity
+            || component.Capacity > 0 && component.Capacity < component.Quantity)
+            throw new InvalidOperationException(
+                "A resource node capacity cannot be below what it holds or above the maximum.");
 
         return new JsonObject
         {
@@ -33,48 +38,38 @@ public sealed class ResourceNodeCodec : IComponentCodec<ResourceNode>
 
     public Result<ResourceNode> Read(string json)
     {
-        JsonNode? node;
-        try
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The resource node is not valid, unambiguous JSON.");
+
+        using (document)
         {
-            node = JsonNode.Parse(json);
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasOnlyProperties(root, ["item", "quantity", "capacity"])
+                || !ComponentCodecJson.TryGetString(root, "item", out var itemText)
+                || !ContentId.TryParse(itemText, out var item)
+                || !ComponentCodecJson.TryGetInt32(root, "quantity", out var quantity)
+                || quantity is <= 0 or > ResourceNode.MaxQuantity)
+                return Invalid("The resource node needs a valid item and quantity.");
+
+            // The capacity is optional: a node saved before it existed can hold what it
+            // carries and no more, instead of failing to load.
+            var capacity = quantity;
+            if (root.TryGetProperty("capacity", out var capacityElement))
+            {
+                if (capacityElement.ValueKind != JsonValueKind.Number
+                    || !capacityElement.TryGetInt32(out capacity)
+                    || capacity is <= 0 or > ResourceNode.MaxQuantity
+                    || capacity < quantity)
+                    return Invalid(
+                        "A resource node capacity is between what it holds and "
+                        + $"{ResourceNode.MaxQuantity}.");
+            }
+
+            return Result<ResourceNode>.Success(new ResourceNode(item, quantity, capacity));
         }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
-
-        if (node is not JsonObject obj)
-            return Invalid("The resource node must be a JSON object.");
-
-        if (obj["item"] is not JsonValue itemValue
-            || !itemValue.TryGetValue<string>(out var itemText)
-            || !ContentId.TryParse(itemText, out var item))
-            return Invalid("A resource node needs a valid item identifier.");
-
-        if (obj["quantity"] is not JsonValue quantityValue
-            || !quantityValue.TryGetValue<int>(out var quantity)
-            || quantity is <= 0 or > ResourceNode.MaxQuantity)
-            return Invalid(
-                $"A resource node holds between 1 and {ResourceNode.MaxQuantity}.");
-
-        // The capacity is optional: a node saved before it existed can hold what it
-        // carries and no more, instead of failing to load.
-        var capacity = quantity;
-        if (obj["capacity"] is { } capacityNode)
-        {
-            if (capacityNode is not JsonValue capacityValue
-                || !capacityValue.TryGetValue<int>(out capacity)
-                || capacity is <= 0 or > ResourceNode.MaxQuantity
-                || capacity < quantity)
-                return Invalid(
-                    "A resource node capacity is between what it holds and "
-                    + $"{ResourceNode.MaxQuantity}.");
-        }
-
-        return Result<ResourceNode>.Success(new ResourceNode(item, quantity, capacity));
     }
 
     private static Result<ResourceNode> Invalid(string message)
-        => Result<ResourceNode>.Failure(new Error(
-            "economy.invalid_resource_node", message, ErrorSeverity.Error));
+        => Result<ResourceNode>.Failure(
+            new Error("economy.invalid_resource_node", message, ErrorSeverity.Error));
 }

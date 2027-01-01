@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -20,8 +19,12 @@ public sealed class HistoryCodec : IComponentCodec<LifeHistory>
 
     public string Write(LifeHistory component)
     {
+        ArgumentNullException.ThrowIfNull(component);
+        if (component.Entries.IsDefault)
+            throw new InvalidOperationException("The history entries must be initialized.");
+        var sourceEntries = component.Entries;
         var entries = new JsonArray();
-        foreach (var entry in component.Entries)
+        foreach (var entry in sourceEntries)
         {
             if (entry.When.Ticks < 0)
                 throw new InvalidOperationException(
@@ -42,41 +45,33 @@ public sealed class HistoryCodec : IComponentCodec<LifeHistory>
 
     public Result<LifeHistory> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException)
-        {
-            return Invalid("The history is not valid JSON.");
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The history is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj)
-            return Invalid("The history must be a JSON object.");
-        if (obj["entries"] is not JsonArray entriesArray)
-            return Invalid("The history needs an entries array.");
-
-        var entries = ImmutableArray.CreateBuilder<HistoryEntry>();
-        foreach (var element in entriesArray)
+        using (document)
         {
-            if (element is not JsonObject entry)
-                return Invalid("Every history fact must be an object.");
-            if (entry["when"] is not JsonValue whenValue
-                || !whenValue.TryGetValue<long>(out var when)
-                || when < 0)
-                return Invalid(
-                    "A history fact needs a non-negative date.");
-            if (entry["kind"] is not JsonValue kindValue
-                || !kindValue.TryGetValue<string>(out var kindText)
-                || !ContentId.TryParse(kindText, out var kind))
-                return Invalid(
-                    "A history fact needs a valid content id kind.");
-            entries.Add(new HistoryEntry(new SimulationInstant(when), kind));
-        }
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasOnlyProperties(root, ["entries"])
+                || !root.TryGetProperty("entries", out var entriesArray)
+                || entriesArray.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return Invalid("The history needs only an entries array.");
 
-        return Result<LifeHistory>.Success(new LifeHistory(
-            entries.ToImmutable()));
+            var entries = ImmutableArray.CreateBuilder<HistoryEntry>(
+                entriesArray.GetArrayLength());
+            foreach (var element in entriesArray.EnumerateArray())
+            {
+                if (!ComponentCodecJson.HasOnlyProperties(element, ["when", "kind"])
+                    || !ComponentCodecJson.TryGetInt64(element, "when", out var when)
+                    || when < 0
+                    || !ComponentCodecJson.TryGetString(element, "kind", out var kindText)
+                    || !ContentId.TryParse(kindText, out var kind))
+                    return Invalid("A history fact is invalid or ambiguous.");
+
+                entries.Add(new HistoryEntry(new SimulationInstant(when), kind));
+            }
+
+            return Result<LifeHistory>.Success(new LifeHistory(entries.ToImmutable()));
+        }
     }
 
     private static Result<LifeHistory> Invalid(string message)

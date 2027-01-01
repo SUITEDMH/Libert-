@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -19,11 +18,17 @@ public sealed class SocialRelationsCodec : IComponentCodec<SocialRelations>
 
     public string Write(SocialRelations component)
     {
+        ArgumentNullException.ThrowIfNull(component);
+        if (component.Links.IsDefault)
+            throw new InvalidOperationException("The relation links must be initialized.");
+        var sourceLinks = component.Links;
         var links = new JsonArray();
-        foreach (var link in component.Links)
+        var seenTargets = new HashSet<EntityId>(sourceLinks.Length);
+        foreach (var link in sourceLinks)
         {
             if (link.Other.IsEmpty || !Enum.IsDefined(link.Kind)
-                || link.Strength is < 0 or > RelationLink.MaxStrength)
+                || link.Strength is < 0 or > RelationLink.MaxStrength
+                || !seenTargets.Add(link.Other))
                 throw new InvalidOperationException(
                     $"The link toward '{link.Other}' breaks the relation rules.");
 
@@ -40,49 +45,43 @@ public sealed class SocialRelationsCodec : IComponentCodec<SocialRelations>
 
     public Result<SocialRelations> Read(string json)
     {
-        JsonNode? node;
-        try
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The relations are not valid, unambiguous JSON.");
+
+        using (document)
         {
-            node = JsonNode.Parse(json);
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasOnlyProperties(root, ["links"])
+                || !root.TryGetProperty("links", out var linksArray)
+                || linksArray.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return Invalid("The relations must hold only a links array.");
+
+            var links = ImmutableArray.CreateBuilder<RelationLink>(
+                linksArray.GetArrayLength());
+            var seenTargets = new HashSet<EntityId>(linksArray.GetArrayLength());
+            foreach (var link in linksArray.EnumerateArray())
+            {
+                if (!ComponentCodecJson.HasOnlyProperties(
+                        link, ["other", "kind", "strength"])
+                    || !ComponentCodecJson.TryGetGuid(link, "other", out var otherGuid)
+                    || !ComponentCodecJson.TryGetByte(link, "kind", out var kindByte)
+                    || !Enum.IsDefined(typeof(RelationKind), kindByte)
+                    || !ComponentCodecJson.TryGetInt32(
+                        link, "strength", out var strength)
+                    || strength is < 0 or > RelationLink.MaxStrength)
+                    return Invalid("Every relation link is invalid or ambiguous.");
+
+                var other = new EntityId(otherGuid);
+                if (!seenTargets.Add(other))
+                    return Invalid($"Target '{other}' appears twice.");
+
+                links.Add(new RelationLink(
+                    other, (RelationKind)kindByte, strength));
+            }
+
+            return Result<SocialRelations>.Success(
+                new SocialRelations(links.ToImmutable()));
         }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
-
-        if (node is not JsonObject obj || obj["links"] is not JsonArray linksArray)
-            return Invalid("The relations must hold a links array.");
-
-        var links = ImmutableArray.CreateBuilder<RelationLink>(linksArray.Count);
-        var seenTargets = new HashSet<EntityId>();
-        foreach (var linkNode in linksArray)
-        {
-            if (linkNode is not JsonObject linkObject)
-                return Invalid("Every link must be an object.");
-            if (linkObject["other"] is not JsonValue otherValue
-                || !otherValue.TryGetValue<string>(out var otherText)
-                || !Guid.TryParse(otherText, out var otherGuid)
-                || otherGuid == Guid.Empty)
-                return Invalid("A link needs a valid target id.");
-            var other = new EntityId(otherGuid);
-            if (!seenTargets.Add(other))
-                return Invalid($"Target '{other}' appears twice.");
-            if (linkObject["kind"] is not JsonValue kindValue
-                || !kindValue.TryGetValue<byte>(out var kindByte)
-                || !Enum.IsDefined(typeof(RelationKind), kindByte))
-                return Invalid("A link needs a defined relation kind.");
-            if (linkObject["strength"] is not JsonValue strengthValue
-                || !strengthValue.TryGetValue<int>(out var strength)
-                || strength is < 0 or > RelationLink.MaxStrength)
-                return Invalid(
-                    $"Strength must be between 0 and {RelationLink.MaxStrength}.");
-
-            links.Add(new RelationLink(
-                other, (RelationKind)kindByte, strength));
-        }
-
-        return Result<SocialRelations>.Success(
-            new SocialRelations(links.MoveToImmutable()));
     }
 
     private static Result<SocialRelations> Invalid(string message)

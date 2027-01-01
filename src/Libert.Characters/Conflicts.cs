@@ -247,16 +247,33 @@ public static class Conflicts
         if (own.IsFailure)
             return Result<ImmutableArray<EntityId>>.Failure(own.Error!);
 
-        var partners = ImmutableArray.CreateBuilder<EntityId>();
-        foreach (var candidate in store.With<Family>())
+        var families = store.With<Family>();
+        var ownTargets = new HashSet<EntityId>(own.Value.Length);
+        foreach (var link in own.Value)
+            ownTargets.Add(link.OtherFamily);
+
+        var incomingPartners = new HashSet<EntityId>();
+        foreach (var candidate in families)
         {
             if (candidate == family)
                 continue;
             var incoming = Links(store, candidate);
             if (incoming.IsFailure)
                 return Result<ImmutableArray<EntityId>>.Failure(incoming.Error!);
-            if (own.Value.Any(link => link.OtherFamily == candidate)
-                || incoming.Value.Any(link => link.OtherFamily == family))
+            foreach (var link in incoming.Value)
+            {
+                if (link.OtherFamily != family)
+                    continue;
+                incomingPartners.Add(candidate);
+                break;
+            }
+        }
+
+        var partners = ImmutableArray.CreateBuilder<EntityId>();
+        foreach (var candidate in families)
+        {
+            if (candidate != family
+                && (ownTargets.Contains(candidate) || incomingPartners.Contains(candidate)))
                 partners.Add(candidate);
         }
 

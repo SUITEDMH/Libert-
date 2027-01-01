@@ -181,18 +181,35 @@ public static class Alliances
         if (own.IsFailure)
             return Result<ImmutableArray<EntityId>>.Failure(own.Error!);
 
-        var seen = new HashSet<EntityId>();
-        var allies = ImmutableArray.CreateBuilder<EntityId>();
-        foreach (var candidate in store.With<Family>())
+        var families = store.With<Family>();
+        var ownTargets = new HashSet<EntityId>(own.Value.Length);
+        foreach (var link in own.Value)
+            ownTargets.Add(link.OtherFamily);
+
+        // Read each incoming component once instead of scanning every link
+        // list again for every candidate. The second pass keeps creation order.
+        var incomingAllies = new HashSet<EntityId>();
+        foreach (var candidate in families)
         {
             if (candidate == family)
                 continue;
             var incoming = Links(store, candidate);
             if (incoming.IsFailure)
                 return Result<ImmutableArray<EntityId>>.Failure(incoming.Error!);
-            var allied = own.Value.Any(link => link.OtherFamily == candidate)
-                || incoming.Value.Any(link => link.OtherFamily == family);
-            if (allied && seen.Add(candidate))
+            foreach (var link in incoming.Value)
+            {
+                if (link.OtherFamily != family)
+                    continue;
+                incomingAllies.Add(candidate);
+                break;
+            }
+        }
+
+        var allies = ImmutableArray.CreateBuilder<EntityId>();
+        foreach (var candidate in families)
+        {
+            if (candidate != family
+                && (ownTargets.Contains(candidate) || incomingAllies.Contains(candidate)))
                 allies.Add(candidate);
         }
 

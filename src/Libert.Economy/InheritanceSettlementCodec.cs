@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -16,6 +15,7 @@ public sealed class InheritanceSettlementCodec
 
     public string Write(InheritanceSettlement component)
     {
+        ArgumentNullException.ThrowIfNull(component);
         if (component.SettledAt.Ticks < 0)
             throw new InvalidOperationException(
                 "An inheritance settlement cannot predate simulation zero.");
@@ -28,24 +28,20 @@ public sealed class InheritanceSettlementCodec
 
     public Result<InheritanceSettlement> Read(string json)
     {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(json);
-        }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The inheritance settlement is not valid, unambiguous JSON.");
 
-        if (node is not JsonObject obj
-            || obj["settledAt"] is not JsonValue dateValue
-            || !dateValue.TryGetValue<long>(out var settledAt)
-            || settledAt < 0)
-            return Invalid("An inheritance settlement needs a non-negative date.");
+        using (document)
+        {
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasOnlyProperties(root, ["settledAt"])
+                || !ComponentCodecJson.TryGetInt64(root, "settledAt", out var settledAt)
+                || settledAt < 0)
+                return Invalid("An inheritance settlement needs a non-negative date.");
 
-        return Result<InheritanceSettlement>.Success(
-            new InheritanceSettlement(new SimulationInstant(settledAt)));
+            return Result<InheritanceSettlement>.Success(
+                new InheritanceSettlement(new SimulationInstant(settledAt)));
+        }
     }
 
     private static Result<InheritanceSettlement> Invalid(string message)

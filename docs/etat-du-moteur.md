@@ -1,6 +1,6 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, SYS-NPC — objectifs canoniques, niveaux de simulation, mémoire, carrière et persistance.** Branche `main`, lot SYS-NPC appliqué sur la base `317c815`.
+**État de revue : 2026-12-30, SYS-NPC puis durcissement des codecs, de la restauration et des relations.** Branche `main`, base SYS-NPC poussée `ac354e0` ; le lot de durcissement et de relations est local et non poussé.
 Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément et aucun run distant ne valide cet état de travail.
 
 ## 1. Ce qui tourne, module par module
@@ -24,29 +24,29 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 778 tests réussis en Debug et 1 778 en Release**, 0 échec et 0 test ignoré (exécutions séquentielles des 11 projets après les derniers correctifs SYS-NPC du 2026-12-30) :
+**1 792 tests réussis en Debug et 1 792 en Release**, 0 échec et 0 test ignoré (exécutions séquentielles des 11 projets après le durcissement des codecs et des relations du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
-| `Libert.Core.Tests` | 109 |
-| `Libert.Simulation.Tests` | 315 |
-| `Libert.Characters.Tests` | 199 |
+| `Libert.Core.Tests` | 111 |
+| `Libert.Simulation.Tests` | 317 |
+| `Libert.Characters.Tests` | 204 |
 | `Libert.Persistence.Tests` | 117 |
 | `Libert.Content.Tests` | 285 |
 | `Libert.World.Tests` | 140 |
-| `Libert.Economy.Tests` | 57 |
-| `Libert.AI.Tests` | 143 |
+| `Libert.Economy.Tests` | 61 |
+| `Libert.AI.Tests` | 144 |
 | `Libert.Composition.Tests` | 248 |
 | `Libert.Robustness.Tests` | 157 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 778** |
+| **Total** | **1 792** |
 
-Preuves : `/tmp/libert-final-debug-*.log` et `/tmp/libert-release-*.log`. Ces runs locaux sont distincts de la validation Windows et d'un éventuel run CI distant.
+Preuves : `/tmp/libert-final-hardening-Debug-*.log` et `/tmp/libert-final-hardening-Release-*.log` (`/tmp/libert-final-hardening-gates-summary.txt`). Ces runs locaux sont distincts de la validation Windows et d'un éventuel run CI distant. Le total SYS-NPC de **1 778** ci-dessous reste une mesure historique.
 
 ### Godot et hooks
 
-- Builds Godot `Debug` et `Release` rejoués après les derniers edits : **0 avertissement, 0 erreur** (`/tmp/libert-final-godot-{Debug,Release}.log`).
-- Campagne `HookCampaign` rejouée avec l'environnement Godot corrigé : **16/16 hooks verts** — collision, transition, activité, apparence, économie, testament, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course, multi-mondes et changement de monde joueur (`/tmp/libert-final-hook-campaign.log`).
+- Builds Godot `Debug` et `Release` rejoués après le lot de durcissement : **0 avertissement, 0 erreur** (`/tmp/libert-final-hardening-godot-{Debug,Release}.log`).
+- Campagne `HookCampaign` rejouée avec Godot 4.8 .NET : **16/16 hooks verts** — collision, transition, activité, apparence, économie, testament, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course, multi-mondes et changement de monde joueur (`/tmp/libert-final-hardening-campaign.log`).
 - Hook social : **10/10 vérifications**.
 - Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
 - Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
@@ -57,6 +57,11 @@ Preuves : `/tmp/libert-final-debug-*.log` et `/tmp/libert-release-*.log`. Ces ru
 - Les hooks de test utilisent des bases isolées ou `--no-saves` ; ils n'écrivent pas dans la sauvegarde du joueur.
 
 ### Nouveaux contrats de cette passe
+
+- **Codecs stricts sans migration de format** : `ComponentCodecJson` centralise une lecture `JsonDocument` qui refuse les entrées manquantes, malformées, les propriétés dupliquées et les champs inconnus. Les codecs relations, historique, testament, alliances/conflits, stocks, gisements et règlement d’héritage conservent leurs clés et leurs formes JSON valides ; les tableaux immuables non initialisés sont refusés à l’écriture au lieu d’être transformés silencieusement en état vide. Sept tests adversariaux passent du rouge au vert.
+- **Restauration moins coûteuse** : `EntityStoreSystem.ValidateExisting` compare d’abord les JSON canoniques produits par les codecs et ne parse que si les chaînes diffèrent ; `JsonNode.DeepEquals` reste le repli pour un codec tiers ou une formatage différent. Les tests prouvent qu’un JSON équivalent avec un autre formatage est accepté et qu’une vraie divergence est refusée sans mutation.
+- **Relations existantes consolidées, sans historique inventé** : `EntityStore.FindUniqueByDefinition` met en cache la résolution unique d’une définition et son index est invalidé à chaque mutation de `StateVersion`. `NpcRelationBonus` utilise cet index ; les cibles absentes ou ambiguës donnent toujours aucun bonus. `Allies` et `ConflictPartners` construisent les ensembles sortants/entrants une fois et conservent l’ordre de création. L’historique relationnel, la confiance et la réputation restent des arbitrages séparés, non validés par ce lot.
+- **Mesures locales** : restauration d’une capture identique à 10 000 composants : **18 368,2 µs avant**, **5 172,5–5 894,0 µs après** sur les runs finaux (médianes, environ **68–72 % de moins**). Bonus de relation répété après warmup à 10 002 entités : **252,7 µs avant**, **0,4–0,5 µs après** ; le premier appel après mutation reconstruit l’index. Preuves de référence `/tmp/libert-codec-bench-before.log` et `/tmp/libert-relation-bench-before.log`, mesures finales `/tmp/libert-final-hardening-bench.log` et `/tmp/libert-final-hardening-bench-2.log`. Ces mesures ne sont pas des seuils de test et ne valident pas le matériel Windows.
 
 - **SYS-NPC — socle vertical livré** : `NpcObjectiveSystem` conserve les états legacy et utilise le chemin canonique pour les entités marquées `NpcCanonicalSimulation`. L'horloge canonique avance de **60 ticks logiques par seconde** ; les niveaux legacy sont `Detailed` = 1 tick, `Intermediate` = 4 ticks et `Aggregated` = 60 ticks. Les tests vérifient la parité d'état, de mémoire et de carrière après la même durée logique, ainsi que l'absence d'accumulation pendant un gel. Les restes temporels et les objectifs sont restaurés sans divergence.
 - **Mémoire et carrière persistantes** : `NpcMemory` est append-only ; le classement conserve au plus 16 habitudes, avec une fenêtre de 3 600 ticks, des valeurs d'importance/utilité bornées à 0..100 (défaut 50) et un score déterministe tenant compte de la récence et des relations. `CareerProgress` conserve l'XP par métier, sans confondre `Occupation` et `SkillSet`. L'arbitrage **`link_harvest`** appelle `CareerProgression.CompleteWork` après une récolte validée dans la transaction atomique existante ; une carrière corrompue produit `character.career_invalid` et annule prise, stock et version de store.
@@ -107,7 +112,7 @@ Preuves : `/tmp/libert-final-debug-*.log` et `/tmp/libert-release-*.log`. Ces ru
 ## 3. Ce qui n'est pas prouvé
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
-- **CI distante** : aucun run distant n'a été lancé pour le lot SYS-NPC courant. Les runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais ce sont des mesures historiques qui ne valident ni la base `317c815` ni l'état de travail actuel. La validation Windows reste également ouverte.
+- **CI distante** : aucun run distant n'a été lancé pour le lot de durcissement local courant. Les runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais ce sont des mesures historiques qui ne valident ni la base `317c815`, ni `ac354e0`, ni l'état de travail actuel. Le lot local n'a pas été poussé ; la validation Windows reste également ouverte.
 - **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 

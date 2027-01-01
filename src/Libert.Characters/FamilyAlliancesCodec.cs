@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -19,9 +18,13 @@ public sealed class FamilyAlliancesCodec : IComponentCodec<FamilyAlliances>
 
     public string Write(FamilyAlliances component)
     {
+        ArgumentNullException.ThrowIfNull(component);
+        if (component.Links.IsDefault)
+            throw new InvalidOperationException("The family alliance links must be initialized.");
+        var sourceLinks = component.Links;
         var links = new JsonArray();
-        var seen = new HashSet<EntityId>();
-        foreach (var link in component.Links)
+        var seen = new HashSet<EntityId>(sourceLinks.Length);
+        foreach (var link in sourceLinks)
         {
             if (link.OtherFamily.IsEmpty || link.FormedAt.Ticks < 0
                 || !seen.Add(link.OtherFamily))
@@ -40,44 +43,38 @@ public sealed class FamilyAlliancesCodec : IComponentCodec<FamilyAlliances>
 
     public Result<FamilyAlliances> Read(string json)
     {
-        JsonNode? node;
-        try
+        if (!ComponentCodecJson.TryParse(json, out var document) || document is null)
+            return Invalid("The family alliances are not valid, unambiguous JSON.");
+
+        using (document)
         {
-            node = JsonNode.Parse(json);
+            var root = document.RootElement;
+            if (!ComponentCodecJson.HasOnlyProperties(root, ["alliances"])
+                || !root.TryGetProperty("alliances", out var allianceArray)
+                || allianceArray.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return Invalid("The family alliances must hold only an alliances array.");
+
+            var links = ImmutableArray.CreateBuilder<FamilyAllianceLink>(
+                allianceArray.GetArrayLength());
+            var seen = new HashSet<EntityId>(allianceArray.GetArrayLength());
+            foreach (var element in allianceArray.EnumerateArray())
+            {
+                if (!ComponentCodecJson.HasOnlyProperties(element, ["other", "formedAt"])
+                    || !ComponentCodecJson.TryGetGuid(element, "other", out var otherGuid)
+                    || !ComponentCodecJson.TryGetInt64(element, "formedAt", out var formedAt)
+                    || formedAt < 0)
+                    return Invalid("Every family alliance is invalid or ambiguous.");
+
+                var other = new EntityId(otherGuid);
+                if (!seen.Add(other))
+                    return Invalid($"Family '{other}' appears twice.");
+
+                links.Add(new FamilyAllianceLink(other, new SimulationInstant(formedAt)));
+            }
+
+            return Result<FamilyAlliances>.Success(
+                new FamilyAlliances(links.ToImmutable()));
         }
-        catch (JsonException exception)
-        {
-            return Invalid(exception.Message);
-        }
-
-        if (node is not JsonObject obj
-            || obj["alliances"] is not JsonArray allianceArray)
-            return Invalid("The family alliances must hold an alliances array.");
-
-        var links = ImmutableArray.CreateBuilder<FamilyAllianceLink>(allianceArray.Count);
-        var seen = new HashSet<EntityId>();
-        foreach (var element in allianceArray)
-        {
-            if (element is not JsonObject linkObject)
-                return Invalid("Every family alliance must be an object.");
-            if (linkObject["other"] is not JsonValue otherValue
-                || !otherValue.TryGetValue<string>(out var otherText)
-                || !Guid.TryParse(otherText, out var otherGuid)
-                || otherGuid == Guid.Empty)
-                return Invalid("A family alliance needs a valid other family id.");
-            var other = new EntityId(otherGuid);
-            if (!seen.Add(other))
-                return Invalid($"Family '{other}' appears twice.");
-            if (linkObject["formedAt"] is not JsonValue dateValue
-                || !dateValue.TryGetValue<long>(out var formedAt)
-                || formedAt < 0)
-                return Invalid("A family alliance needs a non-negative formation date.");
-
-            links.Add(new FamilyAllianceLink(other, new SimulationInstant(formedAt)));
-        }
-
-        return Result<FamilyAlliances>.Success(
-            new FamilyAlliances(links.ToImmutable()));
     }
 
     private static Result<FamilyAlliances> Invalid(string message)
