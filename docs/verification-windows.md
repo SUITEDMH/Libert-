@@ -4,9 +4,9 @@
 qui est coché ici est déjà vert dans le bac à sable Linux ; ce qui ne peut l'être que
 chez toi, c'est le moteur : Godot, la fenêtre, le rendu.
 
-Référence .NET locale courante au 2026-12-30, après le durcissement des relations existantes (base `6f72169`) :
-**1 820 tests verts en Debug et en Release** (11 projets séquentiels), builds Godot Debug/Release
-à 0/0 et campagne de hooks verte (**16/16**). Ces résultats ne cochent pas les étapes Windows
+Référence .NET locale courante au 2026-12-30 (base publié `8a116f3`) :
+**1 917 tests verts en Debug et en Release** (11 projets séquentiels), builds Godot Debug/Release
+à 0/0 et campagne de hooks verte (**17/17**). Ces résultats ne cochent pas les étapes Windows
 ci-dessous ; aucun run CI distant ne valide cet état de travail.
 
 ## 1. Récupérer et compiler
@@ -14,8 +14,8 @@ ci-dessous ; aucun run CI distant ne valide cet état de travail.
 - [ ] depuis la racine sur `main` : `git pull --ff-only origin main`
 - [ ] `git rev-parse --short HEAD` pour confirmer le commit publié
 - [ ] `dotnet build Libert.sln -c Release` : aucun avertissement
-- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 820 tests)
-- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 820 tests)
+- [ ] `dotnet test Libert.sln -c Release` : tout vert (référence .NET locale : 1 917 tests)
+- [ ] `dotnet test Libert.sln -c Debug` : tout vert aussi (référence .NET locale : 1 917 tests)
 
 Pour cibler les nouveaux contrats d'effets différés sans relancer toute la solution :
 
@@ -97,16 +97,17 @@ Tous les hooks qui prouvent quelque chose passent maintenant par le même rappor
 | `--multi-world-test` | un seul monde avancé, horloges en veille conservées et writers isolés, en modes normal et dynamique | code 0 ou 1 |
 | `--carried-resume-test` | ramassage avant capture puis conservation du porteur après restauration | code 0 ou 1 |
 | `--sprite-test`, `--activity-test` | avatar et sprites présents ; portée de la pierre à chaque étape | code 0 ou 1 |
+| `--deferred-activity-test` | fruit via E : file, échéance, application, refus sans fallback direct et repli legacy | code 0 ou 1 |
 | `--task-test` | sonde de tâches en arrière-plan | écrit son verdict dans le journal seulement, dernier hook sans rapport |
 
 ## 4 ter. La campagne sans fenêtre, en une commande
 
 - [ ] `dotnet run --project tools/HookCampaign -c Release -- --godot <chemin vers godot.exe>`
-- [ ] elle lance la collision, la transition, l'activité, l'apparence, l'économie, les événements,
-      l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées, la longue course,
-      le multi-mondes et le changement de monde joueur, un par un, en mode sans fenêtre
+- [ ] elle lance la collision, la transition, l'activité, l'activité différée, l'apparence, l'économie,
+      les événements, l'éditeur, le monde, la reprise, le checkpoint, les slots, les sauvegardes nommées,
+      la longue course, le multi-mondes et le changement de monde joueur, un par un, en mode sans fenêtre
 - [ ] chaque ligne dit `campagne : <hook> OK`, et la dernière dit
-      `campagne : 16 hook(s), tous verts`
+      `campagne : 17 hook(s), tous verts`
 - [ ] le code de sortie est 0 ; un hook en échec sort en 1 et montre les dernières
       lignes de son journal
 - [ ] `--only resume` ne lance que ce hook, pour un essai rapide
@@ -139,9 +140,9 @@ ne pas copier directement `session.db` pendant une sauvegarde.
 - [ ] lancer en fenêtré `godot --path godot -- --view-benchmark --dynamic-world --no-saves` pour mesurer `FramePostDraw`, puis rapporter le matériel et le renderer ;
 - [ ] ne pas cocher de seuil `MaxEntities`/`MaxDuration` sans une décision séparée : les mesures locales ne valident pas la machine cible et `--dynamic-world` reste opt-in.
 
-## 4 quater. La campagne dans la CI (autorisée, HEAD courant à confirmer)
+## 4 quater. La campagne dans la CI (à confirmer)
 
-L'utilisateur a autorisé la CI distante et les benchmarks pour cette passe, sans Windows. Pour le lot de codecs de session, aucun run CI distant n'est revendiqué vert ; Windows et la CI distante restent distincts des gates Linux locaux. La campagne locale de **16 hooks** reste la référence de cette revue.
+La CI distante et les benchmarks ne sont pas validés dans cette passe. Pour le lot de codecs de session, aucun run CI distant n'est revendiqué vert ; Windows et la CI distante restent distincts des gates Linux locaux. La campagne locale de **17 hooks** reste la référence de cette revue.
 
 ## 5. La preuve automatique de la reprise
 
@@ -197,6 +198,9 @@ Puis les hooks et la campagne, sans toucher à ta partie :
 ```powershell
 & $godot --headless --path (Join-Path $project 'godot') -- --resume-test --no-saves
 & $godot --headless --path (Join-Path $project 'godot') -- --carried-resume-test --no-saves
+& $godot --headless --path (Join-Path $project 'godot') -- --deferred-activity-test --no-saves
+& $godot --headless --path (Join-Path $project 'godot') -- --resume-test --dynamic-world --no-saves
+& $godot --headless --path (Join-Path $project 'godot') -- --checkpoint-test --dynamic-world --no-saves
 dotnet run --project tools/HookCampaign -c Release -- --godot $godot
 ```
 

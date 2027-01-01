@@ -1,7 +1,9 @@
+using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using Godot;
 using Libert.Characters;
 using Libert.Composition;
+using Libert.Core.Activities;
 using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
@@ -105,6 +107,11 @@ public partial class Main
             + $"{_deferredActivityStockBefore} -> "
             + $"{(finalStock.IsSuccess ? finalStock.Value.ToString() : "illisible")}, "
             + $"gisement {_deferredActivityNodeQuantityBefore} -> {remaining}");
+        if (!CheckLegacyDirectFruitFallback())
+        {
+            FinishDeferredActivityTest();
+            return;
+        }
         Log($"activité différée : {_hooks.Summary()}");
         FinishDeferredActivityTest();
     }
@@ -205,7 +212,9 @@ public partial class Main
         _deferredActivityStockBefore = stockBefore.Value;
         _deferredActivityNodeQuantityBefore = nodeResource.Value.Quantity;
 
-        if (!CheckInvalidFruitActivityDoesNotUseDirectHarvest(node))
+        if (!CheckMissingJobDoesNotUseDirectHarvest(node)
+            || !CheckSchedulingFailureDoesNotUseDirectHarvest(node)
+            || !CheckInvalidFruitActivityDoesNotUseDirectHarvest(node))
         {
             FinishDeferredActivityTest();
             return;
@@ -284,6 +293,145 @@ public partial class Main
             + $"échéance {_deferredActivityDueAt}, stock "
             + $"{_deferredActivityStockBefore}, gisement "
             + $"{_deferredActivityNodeQuantityBefore}");
+    }
+
+    private bool CheckLegacyDirectFruitFallback()
+    {
+        var store = _store!;
+        var runtime = _activityRuntime!;
+        var stockBefore = Stocks.Quantity(store, _habitant, _deferredActivityFruit);
+        var remainingBefore = Harvesting.Remaining(store, _deferredActivityNode);
+        var passed = false;
+        try
+        {
+            _activityRuntime = null;
+            var route = GetDeferredFruitHarvestRoute(_deferredActivityNode);
+            var handled = TryHarvest();
+            var stockAfter = Stocks.Quantity(store, _habitant, _deferredActivityFruit);
+            var remainingAfter = Harvesting.Remaining(store, _deferredActivityNode);
+            passed = route == DeferredFruitHarvestRoute.Direct
+                && handled
+                && stockBefore.IsSuccess && stockAfter.IsSuccess
+                && stockAfter.Value == stockBefore.Value + 1
+                && remainingAfter == remainingBefore - 1
+                && runtime.PendingCount == 0;
+            _hooks.Check(passed,
+                "sans runtime, le fruit valide conserve la récolte directe legacy");
+        }
+        catch (Exception exception)
+        {
+            _hooks.Check(false, $"le contrôle du fallback legacy a échoué : {exception.Message}");
+        }
+        finally
+        {
+            _activityRuntime = runtime;
+        }
+        return passed;
+    }
+
+    private bool CheckMissingJobDoesNotUseDirectHarvest(EntityId node)
+    {
+        var store = _store!;
+        var occupation = store.Get<Occupation>(_habitant);
+        if (occupation.IsFailure)
+        {
+            _hooks.Check(false, $"le métier initial doit être lisible ({occupation.Error?.Code})");
+            return false;
+        }
+        var removed = store.RemoveComponent<Occupation>(_habitant);
+        if (removed.IsFailure)
+        {
+            _hooks.Check(false, $"le métier de test doit être retiré ({removed.Error?.Code})");
+            return false;
+        }
+
+        var passed = false;
+        try
+        {
+            var stockBefore = Stocks.Quantity(store, _habitant, _deferredActivityFruit);
+            var remainingBefore = Harvesting.Remaining(store, node);
+            var route = GetDeferredFruitHarvestRoute(node);
+            var handled = TryHarvest();
+            var stockAfter = Stocks.Quantity(store, _habitant, _deferredActivityFruit);
+            var remainingAfter = Harvesting.Remaining(store, node);
+            passed = route == DeferredFruitHarvestRoute.Refused
+                && handled
+                && stockBefore.IsSuccess && stockAfter.IsSuccess
+                && stockAfter.Value == stockBefore.Value
+                && remainingAfter == remainingBefore
+                && _activityRuntime!.PendingCount == 0;
+            _hooks.Check(passed,
+                "sans métier dans une session moderne, E doit refuser sans récolte directe");
+        }
+        catch (Exception exception)
+        {
+            _hooks.Check(false, $"le contrôle sans métier a échoué : {exception.Message}");
+        }
+        finally
+        {
+            var restored = store.Set(_habitant, occupation.Value);
+            if (restored.IsFailure)
+            {
+                _hooks.Check(false, $"restauration du métier de test refusée ({restored.Error?.Code})");
+                passed = false;
+            }
+        }
+        return passed;
+    }
+
+    private bool CheckSchedulingFailureDoesNotUseDirectHarvest(EntityId node)
+    {
+        var store = _store!;
+        var existing = store.Get<DeferredActivityEffectQueue>(_habitant);
+        if (existing.IsSuccess || existing.Error?.Code != "entity.component_missing")
+        {
+            _hooks.Check(false, "le scénario d’échec de planification exige une file absente");
+            return false;
+        }
+
+        // A null entry makes the persisted queue invalid. Schedule must refuse
+        // it without writing the new effect or touching the resource directly.
+        var invalidQueue = new DeferredActivityEffectQueue(
+            ImmutableArray<DeferredActivityEffect>.Empty.Add(null!));
+        var installed = store.Add(_habitant, invalidQueue);
+        if (installed.IsFailure)
+        {
+            _hooks.Check(false, $"la file invalide de test doit être installée ({installed.Error?.Code})");
+            return false;
+        }
+
+        var passed = false;
+        try
+        {
+            var stockBefore = Stocks.Quantity(store, _habitant, _deferredActivityFruit);
+            var remainingBefore = Harvesting.Remaining(store, node);
+            var route = GetDeferredFruitHarvestRoute(node);
+            var handled = TryHarvest();
+            var stockAfter = Stocks.Quantity(store, _habitant, _deferredActivityFruit);
+            var remainingAfter = Harvesting.Remaining(store, node);
+            passed = route == DeferredFruitHarvestRoute.Deferred
+                && handled
+                && _noticeText == "Récolte impossible : activities.queue_invalid"
+                && stockBefore.IsSuccess && stockAfter.IsSuccess
+                && stockAfter.Value == stockBefore.Value
+                && remainingAfter == remainingBefore;
+            _hooks.Check(passed,
+                "un échec de planification doit être refusé sans récolte directe");
+        }
+        catch (Exception exception)
+        {
+            _hooks.Check(false, $"le contrôle d’échec de planification a échoué : {exception.Message}");
+        }
+        finally
+        {
+            var removed = store.RemoveComponent<DeferredActivityEffectQueue>(_habitant);
+            if (removed.IsFailure || _activityRuntime!.PendingCount != 0)
+            {
+                _hooks.Check(false, "la file invalide de test doit être retirée");
+                passed = false;
+            }
+        }
+        return passed;
     }
 
     /// <summary>
