@@ -3,34 +3,19 @@ using Libert.Core.Results;
 namespace Libert.AI;
 
 /// <summary>
-/// The single objective transition used by detailed, intermediate and
-/// aggregated advances. It advances directly to the next objective boundary
-/// while preserving the same rules as one-tick transitions. Failures never
-/// expose a partially advanced state.
+/// The single objective transition used by every simulation granularity. It
+/// advances directly to objective boundaries while preserving one-tick rules.
+/// Failures never expose a partially advanced state.
 /// </summary>
 public static class NpcObjectiveTransition
 {
     private const long CycleDetectionThreshold = 1_000;
-
-    /// <summary>
-    /// Upper bound for advances that must materialize every physiological
-    /// command. State-only advances keep their cycle optimization and are not
-    /// subject to this resource bound.
-    /// </summary>
     internal const long MaxCommandAdvanceTicks = 1_000_000;
 
     public static Result<NpcObjectiveState> Advance(
         NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog)
         => AdvanceCore(state, elapsedTicks, catalog, effects: null);
 
-    /// <summary>
-    /// Advances the same pure transition and exposes every completed objective
-    /// effect in logical order. The caller remains responsible for sending those
-    /// effects to the owner of <see cref="Needs"/>.
-    /// <remarks>Durations above <see cref="MaxCommandAdvanceTicks"/> are refused
-    /// because every command must be materialized; state-only advances do not
-    /// have this bound.</remarks>
-    /// </summary>
     public static Result<NpcObjectiveAdvanceResult> AdvanceWithEffects(
         NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog)
     {
@@ -43,19 +28,55 @@ public static class NpcObjectiveTransition
                 new NpcObjectiveAdvanceResult(advanced.Value, effects.AsReadOnly()));
     }
 
-    /// <summary>Internal allocation-conscious path for the runtime system.
-    /// The caller has already validated the state and catalogue reference.
-    /// Effects are appended to a caller-owned buffer and rolled back on failure;
-    /// the public API above keeps its independent read-only result.</summary>
+    /// <summary>
+    /// Advances with ordered completion events. The optional selector and
+    /// completion callback are used by the canonical memory-aware runtime; the
+    /// callback can update a detached working memory before the next selection.
+    /// </summary>
+    public static Result<NpcObjectiveEventsResult> AdvanceWithEvents(
+        NpcObjectiveState state,
+        long elapsedTicks,
+        NpcHabitCatalog catalog,
+        NpcObjectiveSelector? selector = null,
+        Action<NpcObjectiveCompletion>? onCompletion = null)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        var effects = new List<NpcNeedsEffect>();
+        var completions = new List<NpcObjectiveCompletion>();
+        try
+        {
+            var advanced = AdvanceWithEffectsCore(
+                state, elapsedTicks, catalog, effects, validate: true,
+                completions, selector, onCompletion);
+            return advanced.IsFailure
+                ? Result<NpcObjectiveEventsResult>.Failure(advanced.Error!)
+                : Result<NpcObjectiveEventsResult>.Success(
+                    new NpcObjectiveEventsResult(
+                        advanced.Value, effects.AsReadOnly(), completions.AsReadOnly()));
+        }
+        catch (Exception exception)
+        {
+            return Result<NpcObjectiveEventsResult>.Failure(Error.FromException(
+                "ai.npc_completion_callback_failed",
+                "The objective completion callback failed.",
+                ErrorSeverity.Error, exception));
+        }
+    }
+
     internal static Result<NpcObjectiveState> AdvanceWithEffects(
         NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog,
         List<NpcNeedsEffect> effects)
-        => AdvanceWithEffectsCore(
-            state, elapsedTicks, catalog, effects, validate: false);
+        => AdvanceWithEffectsCore(state, elapsedTicks, catalog, effects, validate: false);
 
     private static Result<NpcObjectiveState> AdvanceWithEffectsCore(
-        NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog,
-        List<NpcNeedsEffect> effects, bool validate)
+        NpcObjectiveState state,
+        long elapsedTicks,
+        NpcHabitCatalog catalog,
+        List<NpcNeedsEffect> effects,
+        bool validate,
+        List<NpcObjectiveCompletion>? completions = null,
+        NpcObjectiveSelector? selector = null,
+        Action<NpcObjectiveCompletion>? onCompletion = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(effects);
@@ -65,25 +86,35 @@ public static class NpcObjectiveTransition
                 "A command-emitting advance cannot exceed one million logical ticks.",
                 ErrorSeverity.Error));
 
-        var initialCount = effects.Count;
-        var advanced = AdvanceCore(state, elapsedTicks, catalog, effects, validate);
+        var initialEffectCount = effects.Count;
+        var initialCompletionCount = completions?.Count ?? 0;
+        var advanced = AdvanceCore(
+            state, elapsedTicks, catalog, effects, validate,
+            completions, selector, onCompletion);
         if (advanced.IsFailure)
         {
-            effects.RemoveRange(initialCount, effects.Count - initialCount);
-            return Result<NpcObjectiveState>.Failure(advanced.Error!);
+            effects.RemoveRange(initialEffectCount, effects.Count - initialEffectCount);
+            if (completions is not null)
+                completions.RemoveRange(initialCompletionCount, completions.Count - initialCompletionCount);
+            return advanced;
         }
         return advanced;
     }
 
     private static Result<NpcObjectiveState> AdvanceCore(
-        NpcObjectiveState state, long elapsedTicks, NpcHabitCatalog catalog,
-        List<NpcNeedsEffect>? effects, bool validate = true)
+        NpcObjectiveState state,
+        long elapsedTicks,
+        NpcHabitCatalog catalog,
+        List<NpcNeedsEffect>? effects,
+        bool validate = true,
+        List<NpcObjectiveCompletion>? completions = null,
+        NpcObjectiveSelector? selector = null,
+        Action<NpcObjectiveCompletion>? onCompletion = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         if (elapsedTicks < 0)
             return Result<NpcObjectiveState>.Failure(new Error(
-                "ai.npc_duration_negative",
-                "Elapsed NPC time cannot be negative.",
+                "ai.npc_duration_negative", "Elapsed NPC time cannot be negative.",
                 ErrorSeverity.Error));
 
         if (validate)
@@ -102,9 +133,6 @@ public static class NpcObjectiveTransition
         var current = state;
         var remainingElapsed = elapsedTicks;
         long consumed = 0;
-        // Skipping a repeated cycle is valid for a state-only advance. When
-        // commands are requested, every effect must remain observable, so the
-        // optimization is deliberately disabled on that path.
         Dictionary<NpcObjectiveState, long>? seen = effects is null
             && elapsedTicks > CycleDetectionThreshold
             ? new Dictionary<NpcObjectiveState, long>()
@@ -119,8 +147,6 @@ public static class NpcObjectiveTransition
                     var cycleDuration = consumed - previousConsumed;
                     if (cycleDuration > 0 && remainingElapsed >= cycleDuration)
                     {
-                        // The complete logical state repeats. Skip whole
-                        // cycles instead of iterating once per objective.
                         remainingElapsed %= cycleDuration;
                         seen.Clear();
                         consumed = 0;
@@ -135,36 +161,25 @@ public static class NpcObjectiveTransition
                 }
             }
 
-            var selected = validate
-                ? NpcObjectivePlanner.Select(
-                    current.Needs, current.Objective, catalog)
-                : NpcObjectivePlanner.SelectValidated(
-                    current.Needs, current.Objective, catalog);
+            var selected = selector is not null
+                ? selector(current.Needs, current.Objective, catalog)
+                : validate
+                    ? NpcObjectivePlanner.Select(current.Needs, current.Objective, catalog)
+                    : NpcObjectivePlanner.SelectValidated(current.Needs, current.Objective, catalog);
             if (selected.IsFailure)
                 return Result<NpcObjectiveState>.Failure(selected.Error!);
 
             if (selected.Value is not { } objective)
-            {
-                // An empty catalogue with no needs objective has no work to
-                // do, but the requested logical time still passes.
-                return Result<NpcObjectiveState>.Success(
-                    current with { Objective = null });
-            }
+                return Result<NpcObjectiveState>.Success(current with { Objective = null });
 
             if (remainingElapsed < objective.RemainingTicks)
             {
                 return Result<NpcObjectiveState>.Success(current with
                 {
-                    Objective = objective with
-                    {
-                        RemainingTicks = objective.RemainingTicks - remainingElapsed
-                    }
+                    Objective = objective with { RemainingTicks = objective.RemainingTicks - remainingElapsed }
                 });
             }
 
-            // Complete the objective at the end of this segment. The next
-            // objective starts on the following tick, exactly as in the
-            // one-tick reference transition.
             var segment = objective.RemainingTicks;
             remainingElapsed -= segment;
             consumed = checked(consumed + segment);
@@ -173,8 +188,7 @@ public static class NpcObjectiveTransition
             {
                 if (!catalog.TryGet(id, out var habit))
                     return Result<NpcObjectiveState>.Failure(new Error(
-                        "ai.npc_habit_unknown",
-                        $"Objective references unknown habit '{id}'.",
+                        "ai.npc_habit_unknown", $"Objective references unknown habit '{id}'.",
                         ErrorSeverity.Error));
                 effect = (habit.HungerDelta, habit.EnergyDelta);
             }
@@ -183,9 +197,17 @@ public static class NpcObjectiveTransition
                 effect = NpcObjectiveRules.NeedsEffect(objective.Kind);
             }
 
+            var completion = new NpcObjectiveCompletion(
+                objective, NpcObjectiveCompletion.HabitFor(objective), consumed);
+            completions?.Add(completion);
+            onCompletion?.Invoke(completion);
             effects?.Add(new NpcNeedsEffect(effect.HungerDelta, effect.EnergyDelta));
             var needs = ApplyEffect(current.Needs, effect);
-            var next = NpcObjectivePlanner.Select(needs, null, catalog);
+            var next = selector is not null
+                ? selector(needs, null, catalog)
+                : validate
+                    ? NpcObjectivePlanner.Select(needs, null, catalog)
+                    : NpcObjectivePlanner.SelectValidated(needs, null, catalog);
             if (next.IsFailure)
                 return Result<NpcObjectiveState>.Failure(next.Error!);
             current = new NpcObjectiveState(needs, next.Value);
@@ -194,13 +216,9 @@ public static class NpcObjectiveTransition
         }
     }
 
-    // Pure logical projection only: no EntityStore or existing Needs
-    // component is written by this vertical slice.
     private static Needs ApplyEffect(
         Needs needs, (int HungerDelta, int EnergyDelta) effect)
         => new(
-            (int)Math.Clamp(
-                (long)needs.Hunger + effect.HungerDelta, 0, Needs.MaxValue),
-            (int)Math.Clamp(
-                (long)needs.Energy + effect.EnergyDelta, 0, Needs.MaxValue));
+            (int)Math.Clamp((long)needs.Hunger + effect.HungerDelta, 0, Needs.MaxValue),
+            (int)Math.Clamp((long)needs.Energy + effect.EnergyDelta, 0, Needs.MaxValue));
 }

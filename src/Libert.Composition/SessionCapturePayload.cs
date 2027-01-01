@@ -82,6 +82,16 @@ public sealed record SessionCapturePayload(
                 : null
         };
 
+        // Only an explicitly marked session writes this envelope field. An
+        // unmarked legacy capture remains unmarked when it is saved again.
+        if (capture.NpcSimulationVersion is { } npcSimulationVersion)
+        {
+            if (npcSimulationVersion <= 0)
+                throw new InvalidOperationException(
+                    "The NPC simulation marker must be a positive integer.");
+            document["npcSimulationVersion"] = npcSimulationVersion;
+        }
+
         if (capture.ContentVersions is { } contentVersions)
         {
             document["contentVersions"] = new JsonArray(contentVersions
@@ -118,6 +128,7 @@ public sealed record SessionCapturePayload(
                 "randomness"
             };
             var contentVersionsSeen = false;
+            var npcSimulationVersionSeen = false;
             foreach (var property in document.RootElement.EnumerateObject())
             {
                 if (property.Name == "contentVersions")
@@ -125,6 +136,13 @@ public sealed record SessionCapturePayload(
                     if (contentVersionsSeen)
                         return Failure("Capture payload field 'contentVersions' appears twice.");
                     contentVersionsSeen = true;
+                    continue;
+                }
+                if (property.Name == "npcSimulationVersion")
+                {
+                    if (npcSimulationVersionSeen)
+                        return Failure("Capture payload field 'npcSimulationVersion' appears twice.");
+                    npcSimulationVersionSeen = true;
                     continue;
                 }
                 if (!expectedFields.Remove(property.Name))
@@ -163,6 +181,16 @@ public sealed record SessionCapturePayload(
                         return Failure("Content versions must be positive and unique.");
                 }
                 contentVersions = versions.ToImmutable();
+            }
+
+            int? npcSimulationVersion = null;
+            if (root.TryGetProperty("npcSimulationVersion", out var migrationElement))
+            {
+                if (migrationElement.ValueKind != JsonValueKind.Number
+                    || !migrationElement.TryGetInt32(out var migrationVersion)
+                    || migrationVersion <= 0)
+                    return Failure("Capture payload field 'npcSimulationVersion' must be a positive integer.");
+                npcSimulationVersion = migrationVersion;
             }
             if (!Guid.TryParseExact(GetString(root, "sessionId"), "D", out var sessionId))
                 return Failure("Capture payload has an invalid session ID.");
@@ -335,7 +363,8 @@ public sealed record SessionCapturePayload(
             {
                 Systems = systems.ToImmutable(),
                 Randomness = randomness,
-                ContentVersions = contentVersions
+                ContentVersions = contentVersions,
+                NpcSimulationVersion = npcSimulationVersion
             });
         }
         catch (Exception exception) when (

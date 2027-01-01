@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Libert.Characters;
 using Libert.Composition;
 using Libert.Content;
@@ -79,6 +80,8 @@ public sealed class ContentActivityExecutorTests
         Assert.Equal(2, NodeQuantity(store, node));
         Assert.Equal(1, Stocks.Quantity(store, actor,
             ContentId.Parse("test.item.fruit")).Value);
+        Assert.Equal(1, store.Get<CareerProgress>(actor).Value.XpFor(
+            ContentId.Parse("test.job.gatherer")));
         var executed = Assert.IsType<ContentActivityExecuted>(Assert.Single(result.Events));
         Assert.Equal(ContentActivityAction.Harvest, executed.Action);
         Assert.Equal(actor, executed.Actor);
@@ -109,6 +112,35 @@ public sealed class ContentActivityExecutorTests
         Assert.Equal(beforeVersion + 1, store.StateVersion);
         Assert.Equal(beforeOtherPlayerVersion,
             store.GetComponentVersion(typeof(PlayerCharacter)));
+    }
+
+    [Fact]
+    public void Harvest_WhenCareerValidationFails_RollsBackTheHarvest()
+    {
+        var catalog = Catalog();
+        var store = new EntityStore();
+        var actor = Character(store);
+        var node = Node(store, 3);
+        AssignJob(store, actor, catalog);
+        var job = ContentId.Parse("test.job.gatherer");
+        var corrupted = new CareerProgress(ImmutableArray.Create(
+            new CareerExperience(job, 1), new CareerExperience(job, 2)));
+        Assert.True(store.Add(actor, corrupted).IsSuccess);
+        var beforeVersion = store.StateVersion;
+        var beforeQuantity = NodeQuantity(store, node);
+        var beforeStock = Stocks.Quantity(store, actor,
+            ContentId.Parse("test.item.fruit")).Value;
+
+        var result = ContentActivityExecutor.Execute(store, catalog, Context(
+            catalog, "test.activity.harvest", actor, node, 10));
+
+        Assert.Equal(ActivityResultStatus.Refused, result.Status);
+        Assert.Equal("character.career_invalid", result.Error?.Code);
+        Assert.Equal(beforeQuantity, NodeQuantity(store, node));
+        Assert.Equal(beforeStock, Stocks.Quantity(store, actor,
+            ContentId.Parse("test.item.fruit")).Value);
+        Assert.Equal(beforeVersion, store.StateVersion);
+        Assert.Same(corrupted, store.Get<CareerProgress>(actor).Value);
     }
 
     [Fact]

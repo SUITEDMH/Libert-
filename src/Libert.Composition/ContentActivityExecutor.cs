@@ -111,9 +111,13 @@ public static class ContentActivityExecutor
         return ExecuteTransactional(store, context, definition, transactionStore =>
         {
             var taken = Harvesting.Take(transactionStore, context.Actor, target, definition.Quantity);
-            return taken.IsSuccess
+            if (taken.IsFailure)
+                return Result.Failure(taken.Error!);
+            var career = CareerProgression.CompleteWork(
+                transactionStore, context.Actor, job.Value);
+            return career.IsSuccess
                 ? Result.Success()
-                : Result.Failure(taken.Error!);
+                : Result.Failure(career.Error!);
         });
     }
 

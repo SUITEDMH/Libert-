@@ -176,6 +176,15 @@ public static class SocialContentFactory
             }
         }
 
+        // Social NPCs opt into the canonical simulation here, at materialization.
+        // Activation is idempotent and never touches the player character.
+        foreach (var npc in characters.Values)
+        {
+            var activated = NpcObjectiveComposition.ActivateSocialNpc(store, npc);
+            if (activated.IsFailure)
+                return Fail(activated.Error!);
+        }
+
         EntityId? playerFamily = null;
         if (playerDefinition is not { } definition)
             return Result<MaterializedSocial>.Success(new MaterializedSocial(

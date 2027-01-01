@@ -38,19 +38,21 @@ public sealed class NeedsSystem : ISimulationSystem, INpcNeedsCommandOwner
 
     public SystemExecutionResult Execute(in SimulationStepContext context)
     {
+        // Canonical NPCs are decayed by NpcObjectiveSystem once per 60 logical
+        // ticks, immediately before their objective effects. Other needs-owned
+        // characters keep the original one-second cadence.
+        var canonical = _store.With<NpcCanonicalSimulation>().ToHashSet();
+        var objectives = _store.With<NpcObjectiveRuntimeState>().ToHashSet();
         foreach (var id in _store.With<Needs>())
         {
+            if (canonical.Contains(id) && objectives.Contains(id))
+                continue;
+
             var current = _store.Get<Needs>(id);
             if (current.IsFailure)
                 return SystemExecutionResult.Failed(current.Error!);
 
-            var updated = current.Value with
-            {
-                Hunger = Math.Clamp(
-                    current.Value.Hunger + HungerPerRun, 0, Needs.MaxValue),
-                Energy = Math.Clamp(
-                    current.Value.Energy - EnergyPerRun, 0, Needs.MaxValue)
-            };
+            var updated = ApplyDecay(current.Value);
             var stored = _store.Set(id, updated);
             if (stored.IsFailure)
                 return SystemExecutionResult.Failed(stored.Error!);
@@ -58,6 +60,11 @@ public sealed class NeedsSystem : ISimulationSystem, INpcNeedsCommandOwner
 
         return SystemExecutionResult.Completed();
     }
+
+    /// <summary>One physiological decay step, shared by both runtime paths.</summary>
+    public static Needs ApplyDecay(Needs needs) => new(
+        Math.Clamp(needs.Hunger + HungerPerRun, 0, Needs.MaxValue),
+        Math.Clamp(needs.Energy - EnergyPerRun, 0, Needs.MaxValue));
 
     /// <summary>
     /// Applies a batch of objective effects as one owner-owned transition.

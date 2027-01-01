@@ -1,7 +1,7 @@
 # Où en est le moteur
 
-**État de revue : 2026-12-30, fondations transverses, invariant multi-mondes, parcours joueur multi-mondes, persistance, récupération SQLite opt-in et routage/traçabilité de `SetSpeed`.** Branche `feature/moteur-familles-jouables`, base `8f6f6c5`.
-Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément.
+**État de revue : 2026-12-30, SYS-NPC — objectifs canoniques, niveaux de simulation, mémoire, carrière et persistance.** Branche `main`, lot SYS-NPC appliqué sur la base `317c815`.
+Les chiffres ci-dessous sont mesurés sur le dépôt local ; ils ne valent pas validation Windows. Les runs CI sont tracés séparément et aucun run distant ne valide cet état de travail.
 
 ## 1. Ce qui tourne, module par module
 
@@ -24,27 +24,29 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Suite .NET
 
-**1 530 tests réussis en Debug et 1 530 en Release**, 0 échec (mesure courante après la récupération automatique SQLite opt-in du 2026-12-30) :
+**1 778 tests réussis en Debug et 1 778 en Release**, 0 échec et 0 test ignoré (exécutions séquentielles des 11 projets après les derniers correctifs SYS-NPC du 2026-12-30) :
 
 | Suite | Tests |
 |---|---:|
-| `Libert.Core.Tests` | 94 |
-| `Libert.Simulation.Tests` | 298 |
-| `Libert.Characters.Tests` | 194 |
+| `Libert.Core.Tests` | 109 |
+| `Libert.Simulation.Tests` | 315 |
+| `Libert.Characters.Tests` | 199 |
 | `Libert.Persistence.Tests` | 117 |
-| `Libert.Content.Tests` | 219 |
+| `Libert.Content.Tests` | 285 |
 | `Libert.World.Tests` | 140 |
-| `Libert.Economy.Tests` | 48 |
-| `Libert.AI.Tests` | 54 |
-| `Libert.Composition.Tests` | 203 |
-| `Libert.Robustness.Tests` | 155 |
+| `Libert.Economy.Tests` | 57 |
+| `Libert.AI.Tests` | 143 |
+| `Libert.Composition.Tests` | 248 |
+| `Libert.Robustness.Tests` | 157 |
 | `Libert.HookCampaign.Tests` | 8 |
-| **Total** | **1 530** |
+| **Total** | **1 778** |
+
+Preuves : `/tmp/libert-final-debug-*.log` et `/tmp/libert-release-*.log`. Ces runs locaux sont distincts de la validation Windows et d'un éventuel run CI distant.
 
 ### Godot et hooks
 
-- Builds Godot `Debug` et `Release` : **0 avertissement, 0 erreur**.
-- Campagne `HookCampaign` : **15/15 hooks verts**, collision, transition, activité, apparence, économie, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course, multi-mondes et changement de monde joueur.
+- Builds Godot `Debug` et `Release` rejoués après les derniers edits : **0 avertissement, 0 erreur** (`/tmp/libert-final-godot-{Debug,Release}.log`).
+- Campagne `HookCampaign` rejouée avec l'environnement Godot corrigé : **16/16 hooks verts** — collision, transition, activité, apparence, économie, testament, événements, éditeur, monde, reprise, checkpoint, slots, sauvegardes nommées, longue course, multi-mondes et changement de monde joueur (`/tmp/libert-final-hook-campaign.log`).
 - Hook social : **10/10 vérifications**.
 - Hook de reprise : **RÉUSSI, 2 vérifications** ; reprise portée également **RÉUSSI**.
 - Hook activité : **5/5 vérifications** — refus hors portée, ramassage, entrée en salle, dépôt et nouveau ramassage.
@@ -56,6 +58,9 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 
 ### Nouveaux contrats de cette passe
 
+- **SYS-NPC — socle vertical livré** : `NpcObjectiveSystem` conserve les états legacy et utilise le chemin canonique pour les entités marquées `NpcCanonicalSimulation`. L'horloge canonique avance de **60 ticks logiques par seconde** ; les niveaux legacy sont `Detailed` = 1 tick, `Intermediate` = 4 ticks et `Aggregated` = 60 ticks. Les tests vérifient la parité d'état, de mémoire et de carrière après la même durée logique, ainsi que l'absence d'accumulation pendant un gel. Les restes temporels et les objectifs sont restaurés sans divergence.
+- **Mémoire et carrière persistantes** : `NpcMemory` est append-only ; le classement conserve au plus 16 habitudes, avec une fenêtre de 3 600 ticks, des valeurs d'importance/utilité bornées à 0..100 (défaut 50) et un score déterministe tenant compte de la récence et des relations. `CareerProgress` conserve l'XP par métier, sans confondre `Occupation` et `SkillSet`. L'arbitrage **`link_harvest`** appelle `CareerProgression.CompleteWork` après une récolte validée dans la transaction atomique existante ; une carrière corrompue produit `character.career_invalid` et annule prise, stock et version de store.
+- **Provenance et restauration** : les codecs `ai.npc_canonical_simulation`, `ai.npc_memory` et `character.career_progress` sont enregistrés dans `SessionCodecs.Build()`. Les captures neuves portent `npcSimulationVersion = 1`; une capture legacy non marquée reste non marquée et n'est pas rétrofittée. `ToJson` refuse une version non positive et `SessionCoordinator.Opening` retourne `session.invalid_capture` avant initialisation pour une version `<= 0`.
 - `PlayerCharacter` et son codec `character.player` sont inclus dans `SessionCodecs`.
 - La création du joueur est transactionnelle et porte l'identifiant stable dans la capture.
 - La reprise moderne utilise le marqueur, même avec deux personnages portant le même nom.
@@ -102,7 +107,7 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 ## 3. Ce qui n'est pas prouvé
 
 - **Windows** : rendu, fenêtre, panneau et reprise sur une vraie configuration Windows restent à valider. La checklist est `docs/verification-windows.md`.
-- **CI distante** : l'utilisateur a autorisé la CI et les benchmarks pour cette passe. Les deux runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais aucun run sur le HEAD courant de validation des schémas SQLite n’est revendiqué ; les workflows ne se déclenchent pas sur cette branche de travail au push.
+- **CI distante** : aucun run distant n'a été lancé pour le lot SYS-NPC courant. Les runs temporaires `#80` et `#2` sont verts sur `39e61f4`, mais ce sont des mesures historiques qui ne valident ni la base `317c815` ni l'état de travail actuel. La validation Windows reste également ouverte.
 - **Performances de streaming** : les tests prouvent la correction de la projection et des reports atomiques, pas un seuil hard validé. Les benchmarks .NET et `--view-benchmark` mesurent les transitions et le LOD ; leur calibration sur le matériel cible reste ouverte.
 - **Contenu et systèmes de jeu** : les écarts de maladies, combat, transport, apprentissage, magie, institutions, économie avancée, etc. restent ceux de la matrice ; ils ne sont pas déclarés terminés par la verte des tests.
 
@@ -113,7 +118,8 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 | Identité du joueur | **Corrigé** : marqueur persistant et identifiant stable ; fallback legacy strict et migration explicitement testée. |
 | Camp | Retrouvé par `DefinitionId`, avec fallback legacy par nom ; une zone absente ou ambiguë reste un refus de démarrage. |
 | Sauvegarde | SQLite v5, slots, checkpoint et noms facultatifs sont implémentés avec migrations, rétention isolée, validation des colonnes requises à l’initialisation et reprise par slot ; les APIs legacy restent sur `default`. F5, F6, F7 et la sélection de reprise sont livrés avec `ProductionGameVersion` et des hooks isolés. La validation humaine Windows du parcours reste ouverte. |
-| Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés et testés dans `Libert.Core`, avec l'ADR-0009 `Accepté` après validation du porteur. Le cas de la pierre et son hook restent fonctionnels ; aucun exécuteur ni contenu piloté par les documents n'est ajouté sans validation distincte. |
+| Activités | Les contrats `ActivityDefinition`, `ActivityContext` et `ActivityResult` sont implémentés dans `Libert.Core` avec l'ADR-0009 `Accepté`. L'exécuteur opt-in `ContentActivityExecutor` couvre `harvest`, `assign_job` et `add_stock`, avec rollback atomique ; le branchement runtime générique reste ouvert. |
+| SYS-NPC | **Vertical slice livrée** : objectifs canoniques, trois niveaux, mémoire et carrière persistants, migration explicite et parité après restauration testées. Le branchement générique des activités et les validations Windows/CI distante restent ouverts ; ce socle ne vaut pas validation canonique globale. |
 | Streaming dynamique | `DynamicRegionStreamer` charge/décharge les régions autour du focus et préserve l'archive. Godot l'active manuellement avec `--dynamic-world`, pas par défaut. Les budgets atomiques optionnels et le LOD de présentation sont implémentés avec mesures ; la calibration des seuils hard sur machine cible reste ouverte. Le gel des zones lointaines est arbitré et conservé, sans rattrapage. |
 | Capture/restauration | La capture complète et la restauration partielle par région sont testées. L’API de projection en lecture seule des `ResourceNode` est livrée dans ARCH-010 ; la calibration des budgets de transition sur machine cible reste un chantier distinct. Le gel des zones lointaines est arbitré et conservé. Le chargement asynchrone des scènes Godot n’est pas décidé. |
 | Multi-mondes | L’invariant d’un seul monde exécutant par `WorldCoordinator` est prouvé, y compris contre les appels directs de cycle de vie et le double rattachement. Le parcours joueur F8 est livré : création et bascule explicite, monde en pause en mémoire, vues réattachées, slots dédiés et absence de sauvegarde implicite. |
@@ -124,8 +130,8 @@ Les nombres de lignes sont un instantané de revue, pas une métrique de qualit�
 ## 5. Ordre des prochains chantiers, sans nouveau contenu
 
 1. **Finaliser les validations de porteur restantes** : ADR-0009 est `Accepté` pour les contrats minimaux. Les workflows Godot du checkpoint, des slots et des sauvegardes nommées sont livrés et testés headless ; la validation humaine du parcours joueur reste ouverte.
-2. **N'ajouter un exécuteur d'activités ou un nouveau workflow Godot qu'après validation**, avec tests ciblés puis suite Debug/Release et builds Godot. Les workflows F5, F6, F7 et de slots sont déjà livrés ; aucun contenu JSON n'est ajouté dans cette passe.
+2. **Ne pas étendre le branchement générique des activités sans validation distincte** : l'exécuteur opt-in et le lien `link_harvest` sont livrés et testés ; les workflows F5, F6, F7 et de slots sont déjà livrés.
 3. **Conserver le streaming en opt-in `--dynamic-world`** et mesurer transitions, mémoire et temps de chargement avant toute activation par défaut ; le gel arbitré des zones lointaines reste inchangé.
-4. **Valider Windows sur la configuration réelle** ; la CI distante et les benchmarks sont autorisés, sans modifier `main` ni les seuils de streaming.
+4. **Valider Windows sur la configuration réelle et faire rejouer la CI distante sur un état explicitement arrêté** ; ces résultats ne doivent pas être déduits des gates Linux locales.
 
 Les systèmes de contenu avancés et les nouveaux univers restent hors de ce chantier tant que les fondations ci-dessus ne sont pas arbitrées et terminées.

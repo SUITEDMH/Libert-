@@ -3,7 +3,7 @@ namespace Libert.Content;
 /// <summary>
 /// Categories a content entry can belong to, as listed by ARCH-001 §11:
 /// era rules, items, appearances, skills, traits, jobs, diseases, events,
-/// buildings, activities and simulation parameters. An unknown category
+/// buildings, activities, habits and simulation parameters. An unknown category
 /// string in a document is refused, never silently mapped.
 /// </summary>
 public enum ContentCategory : byte
@@ -19,4 +19,5 @@ public enum ContentCategory : byte
     Building,
     Activity,
     Simulation,
+    Habit,
 }

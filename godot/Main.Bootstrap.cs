@@ -434,7 +434,7 @@ public partial class Main
         if (NpcObjectiveComposition.ShouldRegisterForCapture(restoreCapture))
         {
             var objectiveRegistration = scheduler.Register(new NpcObjectiveSystem(
-                store, needsSystem,
+                store, needsSystem, catalog: _npcHabits,
                 focusProvider: inhabitant,
                 radiusCells: NpcObjectiveRadiusCells,
                 levelProvider: SelectNpcSimulationLevel));
@@ -500,6 +500,16 @@ public partial class Main
         if (!restored.IsSuccess)
             throw new InvalidOperationException(
                 $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
+        var migration = NpcObjectiveComposition.MigrateRestoredComponents(
+            store, selectedCapture, _catalog?.WorldContent);
+        if (migration.IsSuccess && _dynamicRegions is not null)
+        {
+            migration = NpcObjectiveComposition.MigrateRestoredComponents(
+                _dynamicRegions.ArchiveStore, selectedCapture, _catalog?.WorldContent);
+        }
+        if (migration.IsFailure)
+            throw new InvalidOperationException(
+                $"Migration SYS-NPC impossible : {migration.Error?.Code} - {migration.Error?.Message}");
         _restored = true;
         _resumeSummary = _resumeSlot == SaveSlotId.Default
             ? "partie reprise"
@@ -556,25 +566,8 @@ public partial class Main
                 $"Matérialisation des familles impossible : {materialized.Error?.Code}"
                 + $" - {materialized.Error?.Message}");
 
-        // Social entities are the host's explicit objective opt-in. Add, rather
-        // than Set: an existing physiological or restored runtime component is
-        // never silently replaced. This method is only called for a fresh world,
-        // so legacy captures are not retrofitted during restore.
-        foreach (var npc in materialized.Value.Characters.Values)
-        {
-            var needs = store.Add(npc, Needs.Fresh);
-            if (needs.IsFailure)
-                throw new InvalidOperationException(
-                    $"Besoins du PNJ {npc} impossibles à initialiser : "
-                    + $"{needs.Error?.Code} - {needs.Error?.Message}");
-            var runtime = store.Add(npc,
-                NpcObjectiveRuntimeState.Create(NpcSimulationLevel.Detailed));
-            if (runtime.IsFailure)
-                throw new InvalidOperationException(
-                    $"Objectifs du PNJ {npc} impossibles à initialiser : "
-                    + $"{runtime.Error?.Code} - {runtime.Error?.Message}");
-        }
-
+        // SocialContentFactory activates each materialized NPC idempotently.
+        // This fresh-world path never retrofits a restored legacy capture.
         Log($"familles sociales : {materialized.Value.Families.Count}, "
             + $"personnages : {materialized.Value.Characters.Count}");
         Log($"objectifs PNJ : {materialized.Value.Characters.Count}, "
@@ -744,6 +737,15 @@ public partial class Main
                 $"Catalogue de contenus impossible : {loaded.Error?.Code} - {loaded.Error?.Message}");
         ValidateActiveEra(loaded.Value, selected.Value.EraId);
         _catalog = loaded.Value;
+        var npcHabits = NpcHabitContentAdapter.FromCatalog(_catalog);
+        if (npcHabits.IsFailure)
+            throw new InvalidOperationException(
+                $"Catalogue d'habitudes PNJ impossible : {npcHabits.Error?.Code} - {npcHabits.Error?.Message}");
+        _npcHabits = npcHabits.Value;
+        var semantic = ContentSemanticValidator.Validate(_catalog);
+        if (semantic.IsFailure)
+            throw new InvalidOperationException(
+                $"Sémantique du catalogue impossible : {semantic.Error?.Code} - {semantic.Error?.Message}");
         Log($"catalogue {_eraName} : {(loaded.Value.WorldContent is null
             ? "legacy sans bloc world"
             : $"{loaded.Value.WorldContent.Zones.Length} zone(s), "

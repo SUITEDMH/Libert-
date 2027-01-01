@@ -35,6 +35,12 @@ public static class NpcObjectiveRules
             return Invalid(
                 "ai.npc_habit_effect_invalid",
                 "Habit effects must be between -100 and 100.");
+        if (habit.RelationWeight is < 0 or > 100
+            || habit.RelationKind is not null && habit.RelationTarget is null
+            || habit.RelationWeight != 100 && habit.RelationTarget is null)
+            return Invalid(
+                "ai.npc_habit_relation_invalid",
+                "A relation bonus needs a target and a weight between 0 and 100.");
         return Result.Success();
     }
 

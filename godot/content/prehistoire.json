@@ -386,6 +386,42 @@
           "value": "world.regrowth"
         }
       }
+    },
+    {
+      "id": "npc.habit.eat",
+      "category": "habit",
+      "parameters": {
+        "label": { "value": "manger" },
+        "kind": { "value": "eat" },
+        "duration_ticks": { "value": 60 },
+        "hunger_delta": { "value": -50, "min": -100, "max": 100 },
+        "energy_delta": { "value": 0, "min": -100, "max": 100 },
+        "priority": { "value": 0 }
+      }
+    },
+    {
+      "id": "npc.habit.rest",
+      "category": "habit",
+      "parameters": {
+        "label": { "value": "se reposer" },
+        "kind": { "value": "rest" },
+        "duration_ticks": { "value": 60 },
+        "hunger_delta": { "value": 0, "min": -100, "max": 100 },
+        "energy_delta": { "value": 50, "min": -100, "max": 100 },
+        "priority": { "value": 0 }
+      }
+    },
+    {
+      "id": "npc.habit.wander",
+      "category": "habit",
+      "parameters": {
+        "label": { "value": "errer" },
+        "kind": { "value": "wander" },
+        "duration_ticks": { "value": 4 },
+        "hunger_delta": { "value": 0, "min": -100, "max": 100 },
+        "energy_delta": { "value": 0, "min": -100, "max": 100 },
+        "priority": { "value": 0 }
+      }
     }
   ],
   "world": {

@@ -75,7 +75,7 @@ public sealed class SessionNpcObjectiveRestoreTests
         Assert.True(sourceStore.Set(id, new Location(new WorldPosition(2, 3))).IsSuccess);
         Assert.True(source.Update(TimeSpan.FromSeconds(1)).IsSuccess);
         Assert.True((await source.SaveAsync()).IsSuccess);
-        var legacy = sourceWriter.Last!;
+        var legacy = sourceWriter.Last! with { NpcSimulationVersion = null };
         Assert.DoesNotContain(legacy.Systems, entry =>
             entry.SystemId == ContentId.Parse("ai.npc_objectives"));
         Assert.True((await source.StopAsync()).IsSuccess);

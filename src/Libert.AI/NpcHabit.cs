@@ -1,3 +1,4 @@
+using Libert.Characters;
 using Libert.Core.Identity;
 using Libert.World;
 
@@ -13,4 +14,8 @@ public readonly record struct NpcHabit(
     long DurationTicks,
     WorldPosition? Target,
     int HungerDelta,
-    int EnergyDelta);
+    int EnergyDelta,
+    int Priority = 0,
+    ContentId? RelationTarget = null,
+    RelationKind? RelationKind = null,
+    int RelationWeight = 100);

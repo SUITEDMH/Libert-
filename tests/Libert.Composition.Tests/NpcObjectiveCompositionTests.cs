@@ -31,18 +31,24 @@ public sealed class NpcObjectiveCompositionTests
         Assert.True(sourceStore.Set(id, new Location(new WorldPosition(2, 3))).IsSuccess);
         Assert.True(source.Update(TimeSpan.FromSeconds(1)).IsSuccess);
         Assert.True((await source.SaveAsync()).IsSuccess);
-        var legacy = sourceWriter.Last!;
+        // The coordinator marks fresh captures. Recreate an old payload explicitly
+        // to test the provenance rule rather than relying on the writer default.
+        var legacy = sourceWriter.Last! with { NpcSimulationVersion = null };
         Assert.Null(legacy.ContentVersions);
+        Assert.Null(legacy.NpcSimulationVersion);
         Assert.DoesNotContain(legacy.Systems, entry => entry.SystemId == ObjectiveSystemId);
 
         var modern = legacy with
         {
             ContentVersions = ImmutableDictionary<ContentId, int>.Empty.Add(
-                ContentId.Parse("test.content"), 1)
+                ContentId.Parse("test.content"), 1),
+            NpcSimulationVersion = null
         };
         Assert.True(NpcObjectiveComposition.ShouldRegisterForCapture(null));
         Assert.True(NpcObjectiveComposition.ShouldRegisterForCapture(legacy));
         Assert.False(NpcObjectiveComposition.ShouldRegisterForCapture(modern));
+        Assert.False(NpcObjectiveComposition.ShouldRegisterForCapture(
+            modern with { NpcSimulationVersion = SessionCapture.CurrentNpcSimulationVersion }));
         var withObjectives = modern with
         {
             Systems = [.. modern.Systems,

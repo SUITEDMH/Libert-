@@ -40,6 +40,8 @@ public sealed partial class SessionCoordinator
     // threads read them without waiting for that tick to end.
     private volatile SessionState _state = SessionState.Created;
     private volatile Error? _failureReason;
+    private bool _restoredFromCapture;
+    private int? _restoredNpcSimulationVersion;
 
     public SessionId Id { get; }
 

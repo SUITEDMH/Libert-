@@ -333,13 +333,22 @@ public sealed class ContentCatalog
         if (string.IsNullOrWhiteSpace(name))
             return ParameterFailure("content.invalid_parameter",
                 "Un paramètre sans nom est refusé.");
-        if (dto?.Value is null)
+        if (dto is null || dto.Value.ValueKind == JsonValueKind.Undefined)
             return ParameterFailure("content.invalid_parameter",
                 $"Paramètre '{name}' sans valeur.");
 
-        var raw = dto.Value.Value;
+        var raw = dto.Value;
         decimal? number = null;
         string? text = null;
+        if (raw.ValueKind == JsonValueKind.Null
+            && name is "required_skill" or "next_job" or "relation_target" or "relation_kind")
+        {
+            if (dto.Min is not null || dto.Max is not null)
+                return ParameterFailure("content.invalid_parameter",
+                    $"Paramètre '{name}' : min et max sont réservés aux nombres.");
+            return Result<ContentParameter>.Success(
+                new ContentParameter(null, null, null, null, IsNull: true));
+        }
         if (raw.ValueKind == JsonValueKind.Number)
         {
             if (!raw.TryGetDecimal(out var parsed))
@@ -557,10 +566,15 @@ public sealed class ContentCatalog
     private static ImmutableArray<ContentId> ReferencesOf(ContentEntry entry)
     {
         var references = entry.References.ToBuilder();
-        if (entry.Category == ContentCategory.Job
-            && entry.Parameters.TryGetValue("produces", out var produced)
-            && ContentId.TryParse(produced.Text, out var producedId))
-            references.Add(producedId);
+        if (entry.Category == ContentCategory.Job)
+        {
+            foreach (var key in new[] { "produces", "required_skill", "next_job" })
+            {
+                if (entry.Parameters.TryGetValue(key, out var parameter)
+                    && ContentId.TryParse(parameter.Text, out var referencedId))
+                    references.Add(referencedId);
+            }
+        }
         if (entry.Category == ContentCategory.Activity)
         {
             foreach (var key in new[] { "resource", "job" })
@@ -591,7 +605,7 @@ public sealed class ContentCatalog
         List<string?>? References,
         JsonElement Metadata);
 
-    private sealed record ParameterDto(JsonElement? Value, decimal? Min, decimal? Max);
+    private sealed record ParameterDto(JsonElement Value, decimal? Min, decimal? Max);
 
     private sealed record MetadataDto(
         int? Version, string? Status, JsonElement? Provenance,

@@ -120,6 +120,7 @@ public static class ContentVocabulary
         ["content.save_failed"] = "L'enregistrement a échoué : le fichier n'a pas été modifié.",
         ["content.unsupported_activity"] = "Cette activité utilise une action ou un paramètre non pris en charge.",
         ["content.unsupported_job"] = "Ce métier utilise un paramètre non pris en charge.",
+        ["content.unsupported_habit"] = "Cette habitude utilise un type ou un paramètre non pris en charge.",
         ["content.unknown_category"] = "Cette catégorie n'existe pas.",
         ["content.unknown_era"] = "Cette époque n'existe pas.",
         ["content.version_too_high"] = "Ce fichier vient d'une version plus récente du jeu.",

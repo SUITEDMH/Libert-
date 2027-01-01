@@ -3,12 +3,18 @@ using Libert.Core.Results;
 
 namespace Libert.Content;
 
-/// <summary>A job definition with its optional, validated production reference.</summary>
+/// <summary>A job definition with validated production and career rules.</summary>
 public sealed record ContentJobDefinition(
     ContentId Id,
     int Version,
     ContentId? Produces,
-    ContentMetadata? Metadata)
+    ContentMetadata? Metadata,
+    long XpGain = 1,
+    long XpThreshold = 10,
+    ContentId? RequiredSkill = null,
+    int RequiredLevel = 0,
+    ContentId? NextJob = null,
+    bool AutoAssign = false)
 {
     public static Result<ContentJobDefinition> FromEntry(
         ContentEntry entry,
@@ -28,7 +34,8 @@ public sealed record ContentJobDefinition(
 
         foreach (var key in entry.Parameters.Keys)
         {
-            if (key is not ("label" or "produces"))
+            if (key is not ("label" or "produces" or "xp_gain" or "xp_threshold"
+                or "required_skill" or "required_level" or "next_job" or "auto_assign"))
                 return Failure("content.unsupported_job",
                     $"Le paramètre '{key}' n'est pas pris en charge pour le métier '{entry.Id}'.");
         }
@@ -51,8 +58,71 @@ public sealed record ContentJobDefinition(
             produces = producedId;
         }
 
-        return Result<ContentJobDefinition>.Success(
-            new ContentJobDefinition(entry.Id, version, produces, entry.Metadata));
+        if (!TryInteger(entry, "xp_gain", out var xpGain, 1) || xpGain < 0)
+            return Failure("content.out_of_range", $"xp_gain de '{entry.Id}' doit être positif ou nul.");
+        if (!TryInteger(entry, "xp_threshold", out var xpThreshold, 10) || xpThreshold <= 0)
+            return Failure("content.out_of_range", $"xp_threshold de '{entry.Id}' doit être positif.");
+        if (!TryInteger(entry, "required_level", out var requiredLevel, 0)
+            || requiredLevel is < 0 or > 100)
+            return Failure("content.out_of_range", $"required_level de '{entry.Id}' doit être entre 0 et 100.");
+
+        ContentId? requiredSkill = null;
+        if (entry.Parameters.TryGetValue("required_skill", out var skillParameter)
+            && !skillParameter.IsNull)
+        {
+            if (skillParameter.Text is null
+                || !ContentId.TryParse(skillParameter.Text, out var skillId))
+                return Failure("content.invalid_parameter", $"required_skill de '{entry.Id}' est invalide.");
+            var skill = catalog.Get(skillId);
+            if (skill.IsFailure)
+                return Failure("content.missing_reference", $"La compétence '{skillId}' est absente.");
+            if (skill.Value.Category != ContentCategory.Skill)
+                return Failure("content.incompatible_content", $"'{skillId}' n'est pas une compétence.");
+            requiredSkill = skillId;
+        }
+        if (requiredSkill is null && requiredLevel != 0)
+            return Failure("content.invalid_parameter",
+                $"required_level de '{entry.Id}' exige required_skill.");
+
+        ContentId? nextJob = null;
+        if (entry.Parameters.TryGetValue("next_job", out var nextParameter)
+            && !nextParameter.IsNull)
+        {
+            if (nextParameter.Text is null
+                || !ContentId.TryParse(nextParameter.Text, out var nextId))
+                return Failure("content.invalid_parameter", $"next_job de '{entry.Id}' est invalide.");
+            var next = catalog.Get(nextId);
+            if (next.IsFailure)
+                return Failure("content.missing_reference", $"Le métier suivant '{nextId}' est absent.");
+            if (next.Value.Category != ContentCategory.Job)
+                return Failure("content.incompatible_content", $"'{nextId}' n'est pas un métier.");
+            nextJob = nextId;
+        }
+
+        if (!TryInteger(entry, "auto_assign", out var autoAssignValue, 0)
+            || autoAssignValue is not (0 or 1))
+            return Failure("content.out_of_range", $"auto_assign de '{entry.Id}' doit valoir 0 ou 1.");
+        var autoAssign = autoAssignValue == 1;
+        if (autoAssign && nextJob is null)
+            return Failure("content.missing_parameter",
+                $"auto_assign=1 de '{entry.Id}' exige next_job.");
+
+        return Result<ContentJobDefinition>.Success(new ContentJobDefinition(
+            entry.Id, version, produces, entry.Metadata, xpGain, xpThreshold,
+            requiredSkill, (int)requiredLevel, nextJob, autoAssign));
+    }
+
+    private static bool TryInteger(
+        ContentEntry entry, string name, out long value, long defaultValue)
+    {
+        value = defaultValue;
+        if (!entry.Parameters.TryGetValue(name, out var parameter))
+            return true;
+        if (parameter.Number is not { } number || number != decimal.Truncate(number)
+            || number < long.MinValue || number > long.MaxValue)
+            return false;
+        value = (long)number;
+        return true;
     }
 
     private static Result<ContentJobDefinition> Failure(string code, string message)

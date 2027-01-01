@@ -33,6 +33,8 @@ public sealed partial class SessionCoordinator
                 if (_state != SessionState.Created)
                     return InvalidState("Only a newly created session can be initialized.");
 
+                _restoredFromCapture = false;
+                _restoredNpcSimulationVersion = null;
                 TransitionUnsafe(SessionState.Initializing);
             }
 
@@ -135,6 +137,11 @@ public sealed partial class SessionCoordinator
                         "The capture and the session do not agree on randomness.",
                         ErrorSeverity.Error));
 
+                if (capture.NpcSimulationVersion is <= 0)
+                    return Result.Failure(new Error("session.invalid_capture",
+                        "The NPC simulation marker must be a positive integer.",
+                        ErrorSeverity.Error));
+
                 if (capture.Instant.Ticks < 0
                     || capture.LastCompletedTickIndex is < 0
                     || capture.LastCompletedTickIndex == long.MaxValue
@@ -146,6 +153,8 @@ public sealed partial class SessionCoordinator
                     return Result.Failure(new Error("session.invalid_capture",
                         "The captured time values are out of range.", ErrorSeverity.Error));
 
+                _restoredFromCapture = true;
+                _restoredNpcSimulationVersion = capture.NpcSimulationVersion;
                 TransitionUnsafe(SessionState.Initializing);
             }
 

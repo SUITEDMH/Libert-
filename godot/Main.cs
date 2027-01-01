@@ -70,6 +70,7 @@ public partial class Main : Control
     private string FruitEntryId => $"{_eraName}.item.fruit";
     private string GathererJobId => $"{_eraName}.job.gatherer";
     private ContentCatalog? _catalog;
+    private NpcHabitCatalog _npcHabits = NpcHabitCatalog.Default;
     private MaterializedWorld? _worldContent;
     private ContentId _outfitFeature;
     private readonly List<ContentEntry> _outfits = [];

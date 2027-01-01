@@ -271,6 +271,8 @@ La lignée est un graphe de parenté et de succession. La filiation biologique, 
 
 Le module AI décide des actions des PNJ à partir d'objectifs, besoins, mémoire et contexte. Il soumet des commandes aux modules propriétaires ; il ne modifie pas directement leurs données. Cette exigence porte sur les décisions : une action choisie par l'IA est soumise comme commande au module propriétaire. Les règles automatiques de simulation ne sont pas des décisions : elles sont portées par un système désigné, qui met à jour l'état concerné tandis que le module propriétaire reste propriétaire du type et du codec — le couplage besoins → santé (`ai.health` sur `VitalAttributes`) est l'exemple actuel. La mémoire doit être sélective et pondérée selon l'importance, la récence et l'utilité.
 
+**État d'implémentation SYS-NPC (2026-12-30, sans modification des décisions validées) :** la vertical slice actuelle fournit des objectifs canoniques sur une horloge de 60 ticks logiques par seconde, et le chemin legacy expose trois cadences (`Detailed`, `Intermediate`, `Aggregated`), avec une mémoire append-only et des codecs de persistance pour l'horloge, la mémoire et la carrière. Les PNJ sociaux sont activés à la matérialisation ; les captures legacy non marquées ne sont pas rétrofitées. Le détail mesuré et les validations restantes sont consignés dans `docs/etat-du-moteur.md` et `docs/matrice-ecart-canonique.md`.
+
 Les personnages historiques documentés doivent être séparés des personnages générés. Les informations non connues ne doivent pas être inventées comme des faits historiques.
 
 ## 10. Monde, géographie et représentation
@@ -289,7 +291,7 @@ Le préchargement est annulable, soumis à des budgets CPU/RAM/VRAM et ne doit p
 
 ## 11. Contenus et univers
 
-Les définitions statiques sont des données JSON versionnées et validées par schémas. Les catégories prévues incluent objets, métiers, maladies, événements, règles d'époque, paramètres de simulation, bâtiments et définitions d'activités.
+Les définitions statiques sont des données JSON versionnées et validées par schémas. Les catégories prévues incluent objets, métiers, maladies, événements, règles d'époque, paramètres de simulation, bâtiments, définitions d'activités et habitudes.
 
 Un contenu peut déclarer :
 - identifiant stable et version ;

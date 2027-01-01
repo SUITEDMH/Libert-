@@ -11,6 +11,7 @@ Stabiliser le moteur et ses fondations transverses, terminer les systèmes de je
 
 ## Point de départ et preuves à distinguer
 
+- **Relais SYS-NPC du 2026-12-30 (lot SYS-NPC, base `317c815`)** : objectifs canoniques, niveaux, mémoire, carrière et persistance sont livrés dans la vertical slice, avec `link_harvest` atomique. Gates rejoués : **1 778/1 778 tests en Debug et Release**, builds Godot **0/0**, campagne **16/16**. Windows et CI distante restent ouverts ; les mesures `1 758` et antérieures ci-dessous sont historiques.
 - Le checkout Windows affiché à `27f7201` présente **1 709 tests réussis en Debug et 1 709 en Release** pour les suites listées, ainsi que des builds Godot Debug et Release réussis.
 - La campagne Windows de hooks ne s’est pas exécutée : le chemin de l’exécutable Godot était encore un placeholder. Les hooks, la reprise et le rendu Windows restent donc à valider avec le vrai exécutable.
 - Les correctifs de phase 0 ont été publiés dans `7d970f1` ; les **1 731/1 731** tests en Debug et Release, les builds Godot **0/0** et la campagne **16/16** sont des mesures locales. La validation Windows humaine reste ouverte.

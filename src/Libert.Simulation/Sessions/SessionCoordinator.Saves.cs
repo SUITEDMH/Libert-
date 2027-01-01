@@ -100,13 +100,17 @@ public sealed partial class SessionCoordinator
                 randomness = captured.Value;
             }
 
+            var npcSimulationVersion = _restoredFromCapture
+                ? _restoredNpcSimulationVersion
+                : SessionCapture.CurrentNpcSimulationVersion;
             return Result<SessionCapture>.Success(
                 new SessionCapture(Id, kind, _state, Clock.CurrentInstant,
                     LastCompletedTickIndex, Clock.Step, Clock.Speed,
                     Clock.PendingDuration, Clock.PendingFractionalTicks)
                 {
                     Systems = materialized.Value,
-                    Randomness = randomness
+                    Randomness = randomness,
+                    NpcSimulationVersion = npcSimulationVersion
                 });
         }
     }
@@ -193,12 +197,16 @@ public sealed partial class SessionCoordinator
                 if (materialized.IsFailure)
                     return Result<SessionCapture>.Failure(materialized.Error!);
 
+                var npcSimulationVersion = _restoredFromCapture
+                    ? _restoredNpcSimulationVersion
+                    : SessionCapture.CurrentNpcSimulationVersion;
                 return Result<SessionCapture>.Success(
                     new SessionCapture(sessionId, kind, state, instant, lastCompletedTickIndex,
                         step, speed, pendingDuration, pendingFractionalTicks)
                     {
                         Systems = materialized.Value,
-                        Randomness = randomness
+                        Randomness = randomness,
+                        NpcSimulationVersion = npcSimulationVersion
                     });
             },
             kind,

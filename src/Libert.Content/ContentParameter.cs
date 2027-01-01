@@ -12,7 +12,8 @@ public sealed record ContentParameter(
     decimal? Number,
     string? Text,
     decimal? Min,
-    decimal? Max)
+    decimal? Max,
+    bool IsNull = false)
 {
     public bool IsNumber => Number is not null;
 

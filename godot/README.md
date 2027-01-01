@@ -102,6 +102,16 @@ Fidélité à l'atelier : les couches d'ombre (`ombre:`) passent sous les couche
 
 Les planches sont réduites à des cellules de 48 px avant l'envoi au GPU : à 192 px, douze planches décodées coûtaient environ 127 Mo de mémoire vidéo pour une figure dessinée à 23 px de haut. La réduction se fait par divisions successives, et l'avatar lit la taille de cellule dans l'image chargée plutôt que de la supposer.
 
+## SYS-NPC et carrière — socle vertical
+
+L'hôte enregistre `ai.npc_objectives` selon la capture et active le composant d'objectif sur les PNJ sociaux matérialisés, jamais sur le joueur. Les PNJ sociaux utilisent une horloge canonique de **60 ticks logiques par seconde** ; sur le chemin legacy, les niveaux `Detailed`, `Intermediate` et `Aggregated` correspondent à des batches de **1**, **4** et **60** ticks. La projection et le gel existants sont conservés, et les restes temporels sont persistés pour reprise sans divergence.
+
+La mémoire est append-only et les composants `ai.npc_canonical_simulation`, `ai.npc_memory` et `character.career_progress` ont leurs codecs dans `SessionCodecs.Build()`. Les captures courantes écrivent `npcSimulationVersion = 1`; une capture legacy sans marqueur reste non marquée et n'est pas rétrofittée. Une version non positive est refusée à la sérialisation et à l'ouverture (`session.invalid_capture`).
+
+`ContentActivityExecutor` reste opt-in. Avec le lien **`link_harvest`**, une récolte validée appelle `CareerProgression.CompleteWork` dans la même transaction atomique que la prise et le stock ; un échec de carrière annule toute la transaction.
+
+Les gates locaux du 2026-12-30 sont **1 778/1 778 tests en Debug et Release**, builds Godot Debug/Release **0 avertissement/0 erreur** et campagne **16/16 hooks verts**. Windows et la CI distante restent des validations distinctes.
+
 ## Limites connues
 
 - **Export et Android :** l'APK doit être reconstruit après `PrepareChar001Assets`. Le preset `Android` inclut `assets/characters/CHAR-001/*` dans `include_filter`, car les `.json` et `.webp.bin` ne sont pas des resources importées. La validation de l'APK reste distincte du hook headless de l'éditeur.

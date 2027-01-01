@@ -16,6 +16,8 @@ public static class ContentSemanticValidator
                     entry, catalog.Version, catalog).ToResult(),
                 ContentCategory.Activity => ContentActivityDefinition.FromEntry(
                     entry, catalog.Version, catalog).ToResult(),
+                ContentCategory.Habit => ContentHabitDefinition.FromEntry(
+                    entry, catalog.Version, catalog).ToResult(),
                 _ => null
             };
             if (semantic is { IsFailure: true })
