@@ -211,6 +211,8 @@ public partial class Main
         await RestoreCheckpointForTestAsync(checkpointDecision.Capture!);
 
         _hooks.Check(true,
+            "checkpoint : métier et runtime restaurés selon la capture, présente ou absente");
+        _hooks.Check(true,
             "sauvegarde manuelle conservée, checkpoints distincts, slots isolés et restauration");
         Log("checkpoint-test : RÉUSSI, sauvegarde default intacte et checkpoint restaurable");
         SetNotice("Checkpoint distinct vérifié et restauré.");
@@ -230,12 +232,14 @@ public partial class Main
                 radiusCells: _simulationRadius);
         }
 
-        var scheduler = BuildScheduler(
+        var composition = BuildScheduler(
             restoredStore, codecs, randomness, () => _habitant,
             events: new DomainEventDispatcher(), dynamicRegions: restoredDynamic,
-            restoreCapture: capture).Scheduler;
+            restoreCapture: capture);
         var restored = new SessionCoordinator(
-            capture.SessionId, scheduler, randomness: randomness, saveOptions: null);
+            capture.SessionId, composition.Scheduler,
+            randomness: randomness, saveOptions: null);
+        var sourceWorld = _dynamicRegions?.ArchiveStore ?? RequireStore();
         try
         {
             var opened = await restored.InitializeRestoredAsync(capture);
@@ -248,8 +252,13 @@ public partial class Main
                     $"projection dynamique du checkpoint refusée : {projected.Error?.Code}");
             }
 
-            var sourceWorld = _dynamicRegions?.ArchiveStore ?? RequireStore();
             var restoredWorld = restoredDynamic?.ArchiveStore ?? restoredStore;
+            var activityProblems = CheckActivityRuntimeRestoration(
+                capture, sourceWorld, restoredWorld, composition, _habitant,
+                expectRuntime: ActivityRuntimeComposition.ShouldRegisterForCapture(capture),
+                compareSourceCapture: true);
+            RequireCheckpointTest(activityProblems.Count == 0,
+                string.Join("; ", activityProblems));
             var sourceState = new EntityStoreSystem(sourceWorld, codecs).CaptureState();
             var restoredState = new EntityStoreSystem(restoredWorld, codecs).CaptureState();
             RequireCheckpointTest(sourceState == restoredState,
@@ -262,6 +271,12 @@ public partial class Main
         {
             await restored.StopAsync();
         }
+
+        var withoutRuntimeProblems = await CheckActivityRuntimeWithoutRuntimeAsync(
+            capture, sourceWorld);
+        RequireCheckpointTest(withoutRuntimeProblems.Count == 0,
+            string.Join("; ", withoutRuntimeProblems));
+        Log("checkpoint-test : métier et runtime vérifiés avec runtime présent et absent");
     }
 
     private static void RequireCheckpointTest(bool condition, string message)

@@ -197,14 +197,117 @@ public partial class Main
         return best;
     }
 
+    private enum DeferredFruitHarvestRoute : byte
+    {
+        Direct,
+        Deferred,
+        Refused
+    }
+
     /// <summary>
-    /// Gathering: the closest node within reach, one unit per press. The engine does
-    /// the two writes as one gesture, so the ground never empties for nothing.
+    /// Classifies a fruit node without losing the distinction between an
+    /// unrelated/legacy direct harvest and an invalid declared activity. An
+    /// invalid activity must never silently become a direct Harvesting.Take.
+    /// </summary>
+    private DeferredFruitHarvestRoute GetDeferredFruitHarvestRoute(EntityId handler)
+    {
+        if (_store is null || _catalog is null || FruitId is not { } fruit)
+            return DeferredFruitHarvestRoute.Direct;
+
+        var resource = _store.Get<ResourceNode>(handler);
+        if (resource.IsFailure || resource.Value.Item != fruit)
+            return DeferredFruitHarvestRoute.Direct;
+
+        var activityId = ContentId.Parse($"{_eraName}.activity.harvest_fruit");
+        var fetched = _catalog.Get(activityId);
+        if (fetched.IsFailure)
+            return DeferredFruitHarvestRoute.Direct;
+
+        try
+        {
+            var parsed = ContentActivityDefinition.FromEntry(
+                fetched.Value, _catalog.Version, _catalog);
+            if (parsed.IsFailure
+                || parsed.Value.Action != ContentActivityAction.Harvest
+                || parsed.Value.Resource != fruit
+                || parsed.Value.Quantity != 1)
+                return DeferredFruitHarvestRoute.Refused;
+
+            // A session without the runtime keeps the legacy direct behavior. A
+            // modern session without the required production job, however, must
+            // refuse rather than bypass the activity's job requirement.
+            if (_activityRuntime is null)
+                return DeferredFruitHarvestRoute.Direct;
+            return HasFruitProductionJob(fruit)
+                ? DeferredFruitHarvestRoute.Deferred
+                : DeferredFruitHarvestRoute.Refused;
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or InvalidOperationException or OverflowException or NullReferenceException)
+        {
+            Log($"contrat de récolte différée illisible : {exception.Message}");
+            return DeferredFruitHarvestRoute.Refused;
+        }
+    }
+
+    private bool HasFruitProductionJob(ContentId fruit)
+    {
+        if (_store is null || _catalog is null)
+            return false;
+
+        var occupation = _store.Get<Occupation>(_habitant);
+        if (occupation.IsFailure)
+            return false;
+        var jobEntry = _catalog.Get(occupation.Value.Job);
+        if (jobEntry.IsFailure || jobEntry.Value.Category != ContentCategory.Job)
+            return false;
+        var job = ContentJobDefinition.FromEntry(
+            jobEntry.Value, _catalog.Version, _catalog);
+        return job.IsSuccess && job.Value.Produces == fruit;
+    }
+
+    /// <summary>Schedules an already validated fruit route. Failure is handled
+    /// here and always consumes the interaction; it never falls through to the
+    /// direct harvesting path.</summary>
+    private void ScheduleDeferredFruitHarvest(EntityId handler)
+    {
+        var activityId = ContentId.Parse($"{_eraName}.activity.harvest_fruit");
+        var scheduled = ScheduleActivity(activityId, handler);
+        if (scheduled.IsFailure)
+        {
+            Log($"récolte différée refusée : {scheduled.Error?.Code} - "
+                + $"{scheduled.Error?.Message}");
+            SetNotice($"Récolte impossible : {scheduled.Error?.Code}");
+            return;
+        }
+
+        Log($"récolte différée planifiée : {activityId}, cible {handler}, "
+            + $"échéance {scheduled.Value.DueAt.Ticks}");
+        SetNotice("Récolte planifiée : le fruit sera ramassé à l’échéance.");
+    }
+
+    /// <summary>
+    /// Gathering: the closest node within reach, one unit per press. Fruit uses
+    /// the deferred activity when supported; other nodes keep the atomic direct
+    /// write so the ground never empties for nothing.
     /// </summary>
     private bool TryHarvest()
     {
         if (_store is null || NearestNode() is not { } handler)
             return false;
+
+        var route = GetDeferredFruitHarvestRoute(handler);
+        if (route == DeferredFruitHarvestRoute.Refused)
+        {
+            SetNotice("Récolte différée indisponible : activité de fruit invalide.");
+            Log("récolte différée refusée : l’activité de fruit est invalide ou incompatible");
+            return true;
+        }
+        if (route == DeferredFruitHarvestRoute.Deferred)
+        {
+            ScheduleDeferredFruitHarvest(handler);
+            return true;
+        }
 
         var _bush = handler;
         var gathered = Harvesting.Take(_store, _habitant, _bush);

@@ -1,8 +1,8 @@
 # ADR-0011 — Activités : effets différés, contrats minimaux
 
-**Version :** 1.0
+**Version :** 2.0
 
-**Statut :** Accepté — contrats et activation runtime Godot par défaut validés le 2026-12-30
+**Statut :** Accepté pour le socle initial ; complément de routage fruit et matrice de reprise soumis à validation, non validé humainement
 
 **Date :** 2026-12-30
 
@@ -10,13 +10,13 @@
 
 **Document parent :** ADR-0009 — activités, contrats C# minimaux
 
-**Périmètre :** contrats C#, file persistée, registre explicite, runtime différé et activation Godot par défaut pour `harvest`, `assign_job` et `add_stock` ; contenu de préhistoire et délai d’une seconde simulée ; la touche E reste directe. Aucune validation humaine, Windows, CI distante ou J06 complète.
+**Périmètre :** contrats C#, file persistée, registre explicite, runtime différé et activation Godot par défaut pour `harvest`, `assign_job` et `add_stock` ; contenu de préhistoire et délai d’une seconde simulée ; la touche E reste directe pour les autres ressources et les sessions legacy, tandis que le fruit validé peut être routé vers la file. Le complément de routage fruit et sa matrice de reprise ne constituent pas une validation humaine, Windows, CI distante ou J06 complète.
 
 ## Contexte
 
 ADR-0009 impose que les effets différés ne soient ni exécutés ni cachés dans des callbacks avant que leur représentation, leur échéance et leur application soient spécifiées. L'exécuteur historique ne connaît que les actions immédiates `harvest`, `assign_job` et `add_stock`. Il ne fournit pas à lui seul de file d'effets, d'échéance ou de port d'application.
 
-Le prototype technique de file persistée, de registre explicite et de runtime différé a été publié sur `main` dans `35ad120`. La présente décision active ce socle dans la composition Godot : `BuildScheduler` enregistre `ActivityRuntime` pour les sessions neuves et les captures compatibles, et `ScheduleActivity` planifie une demande du joueur courant avec `ActivityRuntimeComposition.DefaultDelay`, soit une seconde simulée. Le chemin direct `TryInteract → TryHarvest → Harvesting.Take` de la touche E est conservé et n'est pas routé vers la file.
+Le prototype technique de file persistée, de registre explicite et de runtime différé a été publié sur `main` dans `35ad120`. La décision initiale active ce socle dans la composition Godot : `BuildScheduler` enregistre `ActivityRuntime` pour les sessions neuves et les captures compatibles, et `ScheduleActivity` planifie une demande du joueur courant avec `ActivityRuntimeComposition.DefaultDelay`, soit une seconde simulée. Le chemin direct `TryInteract → TryHarvest → Harvesting.Take` reste conservé pour les autres ressources et les sessions legacy. Le complément local décrit plus bas route seulement un fruit dont le contrat d’activité est valide vers la file ; un contrat fruit existant mais invalide ne peut plus retomber silencieusement sur `Harvesting.Take`.
 
 Le document de préhistoire ajoute les activités `prehistoire.activity.assign_gatherer`, `prehistoire.activity.harvest_fruit` et `prehistoire.activity.add_fruit`. Le joueur neuf reçoit le métier de l'ère (`prehistoire.job.gatherer` pour la préhistoire) pour rendre la récolte différée valide ; les joueurs restaurés ne sont pas rétrofitted. Les brouillons Drive, notamment la famille J06 dont l'origine reste `Proposé`, demeurent des références de cadrage et non une validation J06.
 
@@ -82,6 +82,16 @@ DeferredActivityEffectApplication.Apply(
 - L'applier doit être transactionnel : un refus, un échec ou une annulation qu'il retourne ou lève ne doit pas laisser de mutation partielle. Core garantit l'absence d'appel pour les refus anticipés ; la transaction de l'applier est son contrat explicite.
 - Les événements produits par l'application restent des `IDomainEvent` déjà survenus ; ils ne sont pas confondus avec les effets planifiés.
 
+## Complément local — routage E du fruit (prototype)
+
+Le changement de portée par rapport à la version 1.0 est soumis à validation technique ; il ne vaut pas validation du porteur. Le routeur `GetDeferredFruitHarvestRoute` distingue trois issues :
+
+- **Direct** : la cible n’est pas le fruit courant, l’activité `harvest_fruit` est absente, ou le runtime est absent pour une activité valide (compatibilité legacy). Les autres ressources, notamment le silex, et la pierre conservent leurs chemins existants.
+- **Différé** : la cible est un gisement du fruit courant, l’activité existe et est un `harvest` de ce fruit de quantité 1, le runtime est présent et le joueur possède le métier de production correspondant. `ScheduleActivity` planifie alors l’effet avec le délai d’une seconde simulée.
+- **Refusé** : l’activité fruit existe mais son contrat est illisible ou incompatible (quelle que soit la présence du runtime), ou un runtime moderne ne trouve pas le métier de production requis. La pression E est consommée avec une notice et un journal ; elle ne planifie rien et n’appelle pas `Harvesting.Take`.
+
+Un échec de `ScheduleActivity` est également consommé sans repli direct. L’indice E affiche « planifier la récolte » uniquement pour le cas différé valide. Aucun demi-cercle, aucune fenêtre contextuelle et aucune mécanique d’action différée générale ne sont ajoutés.
+
 ## Prototype et activation Godot — état technique
 
 Le socle publié dans `35ad120` est maintenant relié à la composition hôte dans les points suivants :
@@ -107,6 +117,6 @@ Le câblage et les tests automatisés ne prouvent pas l'exécution Godot complè
 
 Les tests Core couvrent la copie défensive des paramètres, les identités invalides, les échéances avant création et hors plage, les entrées malformées, les doublons, le filtrage et l'ordre des effets dus, l'absence de mutation après refus, la propagation d'une référence absente, l'annulation avant appel, la propagation du résultat et le confinement des exceptions. Les tests Simulation couvrent le codec et la validation de la file. Les tests Composition locaux couvrent le délai nul, le refus métier sans mutation, l'applicateur absent, le rollback d'un lot, la capture/restauration du composant de file, les round-trips de session en mémoire et SQLite du runtime et les références régionales. Cette passe ajoute la preuve du délai d'une seconde simulée pour `assign_job` et `add_stock`, ainsi que la validation des trois entrées de préhistoire.
 
-Sur l'arbre de travail local du 2026-12-30, les suites complètes donnent **1 917/1 917 tests en Debug et en Release** ; Composition donne **279/279** et `ActivityRuntimeTests` **10/10**. Les builds Release de la solution et de `Libert.Host` sont à **0 avertissement/0 erreur**. Ces mesures incluent le prototype publié dans `35ad120`, le câblage Godot écrit et les round-trips de session en mémoire et SQLite ; elles ne valident ni J06, ni l'exécution Godot, ni le parcours humain Windows, ni la CI distante.
+Pour le complément local du 2026-12-30, les builds Debug et Release de la solution .NET racine et de `Libert.Host` sont à **0 avertissement/0 erreur**, et les **1 917/1 917 tests .NET passent en Debug comme en Release** (Composition : **279/279** dans chaque configuration). Les hooks Godot headless donnent **19/19** pour `--deferred-activity-test`, **5/5** pour `--activity-test`, **23/23** pour `--world-test`, **3/3** pour `--resume-test` et `--carried-resume-test` ; `--checkpoint-test` sort avec le code 0 après les contrôles de slots, de métier et de runtime présent/absent. Les variantes `--dynamic-world` de reprise et checkpoint sortent aussi avec le code 0. La campagne `HookCampaign` complète donne **17/17 hooks verts**. Le test négatif prouve qu’une activité fruit déclarée mais incompatible est refusée sans écriture directe ni file.
 
-Le statut est `Accepté` pour les contrats et le câblage runtime explicitement validés. Il ne vaut pas validation J06 complète, validation humaine, Windows ou CI distante. Les tests verts ne prouvent pas l'exécution Godot complète.
+La CI distante n’est pas rejouée dans cette passe. Ces builds, tests et hooks ne valent pas validation humaine du parcours joueur, Windows ou J06 complète. Le socle initial demeure `Accepté` ; le routage fruit et la matrice de reprise restent soumis à validation humaine, Windows et CI distante. Aucun run CI distant n’est revendiqué dans cette passe.

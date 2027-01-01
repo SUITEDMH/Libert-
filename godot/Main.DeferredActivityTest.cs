@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Godot;
 using Libert.Characters;
 using Libert.Composition;
@@ -5,14 +6,15 @@ using Libert.Content;
 using Libert.Core.Entities;
 using Libert.Core.Identity;
 using Libert.Economy;
+using Libert.Simulation.Activities;
 using Libert.World;
 
 namespace Libert.Host;
 
 /// <summary>
-/// Headless proof for the J06 vertical slice "ramasser". The hook schedules the
-/// real prehistoric fruit activity and lets the registered simulation runtime
-/// apply it; it never calls the direct E gathering path.
+/// Headless proof for the J06 vertical slice "ramasser". The hook uses the real
+/// E interaction to schedule the prehistoric fruit activity, then lets the
+/// registered simulation runtime apply it instead of harvesting inline.
 /// </summary>
 public partial class Main
 {
@@ -203,28 +205,67 @@ public partial class Main
         _deferredActivityStockBefore = stockBefore.Value;
         _deferredActivityNodeQuantityBefore = nodeResource.Value.Quantity;
 
-        // This is the only activity request made by the hook. E remains on its
-        // existing TryInteract -> TryHarvest -> Harvesting.Take path.
-        var scheduled = ScheduleActivity(activityId, node);
-        if (scheduled.IsFailure)
+        if (!CheckInvalidFruitActivityDoesNotUseDirectHarvest(node))
         {
-            _hooks.Check(false, $"planifier {activityId} doit réussir "
-                + $"({scheduled.Error?.Code})");
             FinishDeferredActivityTest();
             return;
         }
 
-        _deferredActivityScheduled = true;
-        _deferredActivityScheduledTick = tick;
-        _deferredActivityDueAt = scheduled.Value.DueAt.Ticks;
+        // E outside reach must not schedule or harvest the fruit. Use a position
+        // far from every resource and the camp stone, then return to the node.
+        var nodeLocation = store.Get<Location>(node);
+        var movedAway = nodeLocation.IsSuccess && store.Set(
+            _habitant, new Location(new WorldPosition(-100, -100))).IsSuccess;
+        if (!movedAway)
+        {
+            _hooks.Check(false, "le joueur doit pouvoir se placer hors portée du fruit");
+            FinishDeferredActivityTest();
+            return;
+        }
+        TryInteract();
+        var outOfRangeQueueEmpty = _hooks.Check(runtime.PendingCount == 0,
+            "E hors portée ne doit pas planifier de récolte");
+        var stockAfterOutOfRange = Stocks.Quantity(store, _habitant, fruit);
+        var outOfRangeWorldUnchanged = _hooks.Check(
+            stockAfterOutOfRange.IsSuccess
+                && stockAfterOutOfRange.Value == _deferredActivityStockBefore
+                && Harvesting.Remaining(store, node) == _deferredActivityNodeQuantityBefore,
+            "E hors portée ne doit modifier ni le stock ni le gisement");
+        if (!outOfRangeQueueEmpty || !outOfRangeWorldUnchanged)
+        {
+            FinishDeferredActivityTest();
+            return;
+        }
+        if (!store.Set(_habitant, nodeLocation.Value).IsSuccess)
+        {
+            _hooks.Check(false, "le joueur doit revenir à portée du fruit");
+            FinishDeferredActivityTest();
+            return;
+        }
 
-        _hooks.Check(scheduled.Value.EffectId == ActivityRuntime.HarvestEffectId,
+        // Exercise the actual player entry point. This must route only the fruit
+        // through ScheduleActivity; the direct path remains covered separately.
+        TryInteract();
+        _deferredActivityScheduledTick = tick;
+        var queued = store.Get<DeferredActivityEffectQueue>(_habitant);
+        var pending = queued.IsSuccess ? queued.Value.Effects : [];
+        if (!_hooks.Check(pending.Length == 1,
+                "E doit planifier exactement une récolte différée sur le fruit"))
+        {
+            FinishDeferredActivityTest();
+            return;
+        }
+        _deferredActivityScheduled = true;
+        var scheduled = pending[0];
+        _deferredActivityDueAt = scheduled.DueAt.Ticks;
+
+        _hooks.Check(scheduled.EffectId == ActivityRuntime.HarvestEffectId,
             "la demande doit produire l’effet activity.harvest");
-        _hooks.Check(scheduled.Value.Context.Definition.Id == activityId
-                && scheduled.Value.Context.Target == node,
+        _hooks.Check(scheduled.Context.Definition.Id == activityId
+                && scheduled.Context.Target == node,
             "la demande doit conserver l’activité et le gisement cibles");
-        _hooks.Check(scheduled.Value.DueAt.Ticks
-                == scheduled.Value.Context.Instant.Ticks
+        _hooks.Check(scheduled.DueAt.Ticks
+                == scheduled.Context.Instant.Ticks
                     + ActivityRuntimeComposition.DefaultDelay.Ticks,
             "l’échéance doit être une seconde de simulation après la demande");
         _hooks.Check(runtime.PendingCount == 1,
@@ -245,9 +286,93 @@ public partial class Main
             + $"{_deferredActivityNodeQuantityBefore}");
     }
 
+    /// <summary>
+    /// A declared but incompatible fruit activity is a refusal, not permission
+    /// to use the legacy direct write. The JSON is only changed in memory and
+    /// the host catalog is restored before the real scheduling scenario begins.
+    /// </summary>
+    private bool CheckInvalidFruitActivityDoesNotUseDirectHarvest(EntityId node)
+    {
+        var originalCatalog = _catalog!;
+        var store = _store!;
+        try
+        {
+            using var file = Godot.FileAccess.Open(
+                _contentDocumentPath, Godot.FileAccess.ModeFlags.Read);
+            if (file is null)
+            {
+                _hooks.Check(false, "le catalogue de test invalide doit être lisible");
+                return false;
+            }
+
+            var document = JsonNode.Parse(file.GetAsText()) as JsonObject;
+            if (document?["contents"] is not JsonArray contents)
+            {
+                _hooks.Check(false, "le catalogue de test doit contenir ses entrées");
+                return false;
+            }
+
+            JsonObject? activity = null;
+            foreach (var entry in contents)
+            {
+                if (entry is JsonObject candidate
+                    && candidate["id"]?.GetValue<string>() == _deferredActivityId.Value)
+                {
+                    activity = candidate;
+                    break;
+                }
+            }
+            if (activity?["parameters"] is not JsonObject parameters
+                || parameters["action"] is not JsonObject action
+                || action["value"] is null)
+            {
+                _hooks.Check(false, "l’activité fruit de test doit être modifiable en mémoire");
+                return false;
+            }
+
+            // add_stock is valid content, but it is not the harvest contract
+            // for this E route. This exercises the fallback guard without
+            // relying on a malformed JSON document.
+            action["value"] = "add_stock";
+            var loaded = ContentCatalog.Load(document.ToJsonString());
+            if (loaded.IsFailure)
+            {
+                _hooks.Check(false, $"le catalogue de test doit rester lisible ({loaded.Error?.Code})");
+                return false;
+            }
+            _catalog = loaded.Value;
+
+            var stockBefore = Stocks.Quantity(store, _habitant, _deferredActivityFruit);
+            var remainingBefore = Harvesting.Remaining(store, node);
+            var route = GetDeferredFruitHarvestRoute(node);
+            var handled = TryHarvest();
+            var stockAfter = Stocks.Quantity(store, _habitant, _deferredActivityFruit);
+            var remainingAfter = Harvesting.Remaining(store, node);
+            var unchanged = route == DeferredFruitHarvestRoute.Refused
+                && handled
+                && stockBefore.IsSuccess && stockAfter.IsSuccess
+                && stockAfter.Value == stockBefore.Value
+                && remainingAfter == remainingBefore
+                && _activityRuntime!.PendingCount == 0;
+            _hooks.Check(unchanged,
+                "une activité fruit invalide doit être refusée sans récolte directe ni file");
+            return unchanged;
+        }
+        catch (Exception exception)
+        {
+            _hooks.Check(false, $"le contrôle d’activité fruit invalide a échoué : {exception.Message}");
+            return false;
+        }
+        finally
+        {
+            _catalog = originalCatalog;
+        }
+    }
+
     private void FinishDeferredActivityTest()
     {
         _deferredActivityFinished = true;
+        Log($"activité différée : {_hooks.Summary()}");
         GetTree().Quit(_hooks.Passed ? 0 : 1);
     }
 }

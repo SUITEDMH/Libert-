@@ -176,8 +176,13 @@ public partial class Main
             return null;
 
         // What the hand finds first is what the key does: the ground before the stone.
-        if (NearestNode() is not null)
-            return "E : récolter";
+        if (NearestNode() is { } node)
+            return GetDeferredFruitHarvestRoute(node) switch
+            {
+                DeferredFruitHarvestRoute.Deferred => "E : planifier la récolte",
+                DeferredFruitHarvestRoute.Refused => "E : récolte différée indisponible",
+                _ => "E : récolter"
+            };
 
         if (_stone == default)
             return null;

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Godot;
 using Libert.AI;
 using Libert.Characters;
@@ -119,8 +120,10 @@ public partial class Main
                 asyncOptions: new DynamicRegionAsyncOptions(
                     () => SessionCodecs.Build()));
         }
-        var scheduler = BuildScheduler(restoredStore, codecs, randomness, () => _habitant,
-            dynamicRegions: restoredDynamic, restoreCapture: capture).Scheduler;
+        var restoredComposition = BuildScheduler(
+            restoredStore, codecs, randomness, () => _habitant,
+            dynamicRegions: restoredDynamic, restoreCapture: capture);
+        var scheduler = restoredComposition.Scheduler;
         var restoredSession = new SessionCoordinator(
             capture.SessionId, scheduler, randomness: randomness, saveOptions: null);
 
@@ -176,6 +179,12 @@ public partial class Main
         Log($"reprise-test : apparence après, {appearanceAfter}");
 
         var problems = new List<string>();
+        var sourceWorld = _dynamicRegions?.ArchiveStore ?? store;
+        var restoredWorld = restoredDynamic?.ArchiveStore ?? restoredStore;
+        problems.AddRange(CheckActivityRuntimeRestoration(
+            capture, sourceWorld, restoredWorld, restoredComposition, player.Value,
+            expectRuntime: ActivityRuntimeComposition.ShouldRegisterForCapture(capture),
+            compareSourceCapture: true));
         if (_catalog is not null
             && !SameContentVersions(capture.ContentVersions, _catalog.DefinitionVersions))
             problems.Add("les versions de contenu restaurées diffèrent du catalogue");
@@ -185,9 +194,6 @@ public partial class Main
             problems.Add("les familles ou appartenances diffèrent après restauration");
         if (appearanceBefore != appearanceAfter)
             problems.Add("l'apparence restaurée diffère");
-
-        var sourceWorld = _dynamicRegions?.ArchiveStore ?? store;
-        var restoredWorld = restoredDynamic?.ArchiveStore ?? restoredStore;
 
         if (_carriedResumeTest)
         {
@@ -230,6 +236,9 @@ public partial class Main
 
         await restoredSession.StopAsync();
 
+        problems.AddRange(await CheckActivityRuntimeWithoutRuntimeAsync(
+            capture, sourceWorld));
+
         // The host also exercises the selective API on the real composed world,
         // in an isolated store. This does not replace the full resume above and
         // does not write to the player's save database.
@@ -242,6 +251,7 @@ public partial class Main
         if (problems.Count == 0)
         {
             _hooks.Check(true, "le personnage, l'apparence, le monde, l'horloge et les PNJ");
+            _hooks.Check(true, "le métier et le runtime sont restaurés selon la capture, présente ou absente");
             if (regionRestoreProblems is not null)
                 _hooks.Check(true, "restauration partielle d'une région dans le store hôte");
         }
@@ -260,6 +270,164 @@ public partial class Main
         Log($"reprise-test : {_hooks.Summary()}");
         SetNotice($"Reprise en échec : {problems[0]}");
         GetTree().Quit(1);
+    }
+
+    private sealed record ActivityRestoreProbe(
+        EntityStore World,
+        HostSchedulerComposition Composition);
+
+    /// <summary>Compares the business occupation and the actual runtime
+    /// registration with the policy of the exact capture being restored.</summary>
+    private List<string> CheckActivityRuntimeRestoration(
+        SessionCapture capture,
+        EntityStore sourceWorld,
+        EntityStore restoredWorld,
+        HostSchedulerComposition restoredComposition,
+        EntityId restoredPlayer,
+        bool expectRuntime,
+        bool compareSourceCapture)
+    {
+        var problems = new List<string>();
+        var sourceOccupation = sourceWorld.Get<Occupation>(_habitant);
+        var restoredOccupation = restoredWorld.Get<Occupation>(restoredPlayer);
+        if (sourceOccupation.IsSuccess != restoredOccupation.IsSuccess
+            || (sourceOccupation.IsSuccess && restoredOccupation.IsSuccess
+                && sourceOccupation.Value.Job != restoredOccupation.Value.Job))
+            problems.Add("le métier du joueur diffère après restauration");
+
+        var activitySystemId = ContentId.Parse(ActivityRuntimeComposition.SystemId);
+        var sourceHasActivityRuntime = _activityRuntime is not null;
+        var captureHasActivityRuntime = capture.Systems.Any(
+            entry => entry.SystemId == activitySystemId);
+        var restoredHasActivityRuntime = restoredComposition.ActivityRuntime is not null;
+        var restoredHasActivityRegistration = restoredComposition.Scheduler.States.ContainsKey(
+            activitySystemId);
+        var policy = ActivityRuntimeComposition.ShouldRegisterForCapture(capture);
+        if (policy != expectRuntime)
+            problems.Add("la politique de capture ne correspond pas au cas de test");
+        if (restoredHasActivityRuntime != expectRuntime
+            || restoredHasActivityRegistration != expectRuntime)
+            problems.Add("la présence du runtime d’activités diffère après restauration");
+
+        // A marked capture has an explicit runtime presence. Legacy captures
+        // without content versions retain their documented compatibility
+        // fallback and are therefore checked only by the policy above.
+        if (capture.ContentVersions is not null)
+        {
+            if (captureHasActivityRuntime != expectRuntime)
+                problems.Add("la capture ne correspond pas au runtime attendu");
+            if (compareSourceCapture && sourceHasActivityRuntime != captureHasActivityRuntime)
+                problems.Add("la capture des activités ne correspond pas au runtime source");
+        }
+        return problems;
+    }
+
+    /// <summary>Restores a marked modern capture with the activity system
+    /// deliberately removed. The entity state must survive, while the runtime
+    /// and its scheduler registration must remain absent.</summary>
+    private async Task<List<string>> CheckActivityRuntimeWithoutRuntimeAsync(
+        SessionCapture capture, EntityStore sourceWorld)
+    {
+        var problems = new List<string>();
+        var activitySystemId = ContentId.Parse(ActivityRuntimeComposition.SystemId);
+        if (capture.Systems.Any(entry => entry.SystemId == activitySystemId)
+            && _activityRuntime is null)
+        {
+            problems.Add("la variante sans runtime doit avoir un runtime source présent");
+            return problems;
+        }
+        var contentVersions = capture.ContentVersions ?? _catalog?.DefinitionVersions;
+        if (contentVersions is null)
+        {
+            problems.Add("la variante sans runtime exige des versions de contenu marquées");
+            return problems;
+        }
+
+        var withoutRuntime = capture with
+        {
+            Systems = capture.Systems
+                .Where(entry => entry.SystemId != activitySystemId)
+                .ToImmutableArray(),
+            ContentVersions = contentVersions
+        };
+        if (ActivityRuntimeComposition.ShouldRegisterForCapture(withoutRuntime))
+        {
+            problems.Add("la variante sans runtime doit rester sans runtime selon la politique");
+            return problems;
+        }
+
+        var probe = await RestoreActivityProbeAsync(withoutRuntime, "sans runtime");
+        if (probe is null)
+        {
+            problems.Add("la restauration sans runtime a été refusée");
+            return problems;
+        }
+
+        problems.AddRange(CheckActivityRuntimeRestoration(
+            withoutRuntime, sourceWorld, probe.World, probe.Composition, _habitant,
+            expectRuntime: false, compareSourceCapture: false));
+        var codecs = SessionCodecs.Build();
+        var sourceState = new EntityStoreSystem(sourceWorld, codecs).CaptureState();
+        var restoredState = new EntityStoreSystem(probe.World, codecs).CaptureState();
+        if (sourceState != restoredState)
+            problems.Add("l’état métier diffère dans la restauration sans runtime");
+        return problems;
+    }
+
+    /// <summary>Builds and restores an isolated composed session, then stops it.
+    /// The returned store and composition are the evidence for the matrix.</summary>
+    private async Task<ActivityRestoreProbe?> RestoreActivityProbeAsync(
+        SessionCapture capture, string label)
+    {
+        var restoredStore = new EntityStore();
+        var codecs = SessionCodecs.Build();
+        var randomness = new SimulationRandomness();
+        DynamicRegionStreamer? restoredDynamic = null;
+        SessionCoordinator? session = null;
+        try
+        {
+            if (_dynamicWorld)
+            {
+                restoredDynamic = new DynamicRegionStreamer(
+                    restoredStore, codecs, focusProvider: () => _habitant,
+                    radiusCells: _simulationRadius,
+                    asyncOptions: new DynamicRegionAsyncOptions(
+                        () => SessionCodecs.Build()));
+            }
+            var composition = BuildScheduler(
+                restoredStore, codecs, randomness, () => _habitant,
+                dynamicRegions: restoredDynamic, restoreCapture: capture);
+            session = new SessionCoordinator(
+                capture.SessionId, composition.Scheduler,
+                randomness: randomness, saveOptions: null);
+            var opened = await session.InitializeRestoredAsync(capture);
+            if (opened.IsFailure)
+            {
+                Log($"reprise-test : restauration {label} refusée : {opened.Error?.Code}");
+                return null;
+            }
+            if (restoredDynamic is not null)
+            {
+                var projected = restoredDynamic.Update();
+                if (projected.IsFailure)
+                {
+                    Log($"reprise-test : projection {label} refusée : {projected.Error?.Code}");
+                    return null;
+                }
+            }
+            return new ActivityRestoreProbe(
+                restoredDynamic?.ArchiveStore ?? restoredStore, composition);
+        }
+        catch (Exception exception)
+        {
+            Log($"reprise-test : restauration {label} en exception : {exception.Message}");
+            return null;
+        }
+        finally
+        {
+            if (session is not null)
+                await session.StopAsync();
+        }
     }
 
     /// <summary>Puts the stone in the player's hands through the real use case,
