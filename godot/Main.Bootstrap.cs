@@ -121,6 +121,16 @@ public partial class Main
                 continue;
             }
 
+            if (argument == "--market-legacy-init")
+            {
+                if (_marketLegacyInitialization)
+                    throw new InvalidOperationException(
+                        "L'option --market-legacy-init ne peut pas être répétée.");
+                _marketLegacyInitialization = true;
+                Log("reprise : initialisation explicite du marché legacy demandée");
+                continue;
+            }
+
             if (argument == "--transition-test")
             {
                 _testEnterAtTick = 2;
@@ -461,7 +471,12 @@ public partial class Main
         var codecs = SessionCodecs.Build();
         var selectedCapture = useStartupCapture ? RestorableCapture() : capture;
         if (selectedCapture is null)
+        {
+            if (_marketLegacyInitialization)
+                throw new InvalidOperationException(
+                    "L'option --market-legacy-init exige une capture restaurée, pas une partie neuve.");
             MaterializeMarket(store, allowCreate: true);
+        }
 
         var randomness = new SimulationRandomness();
         if (_dynamicWorld)
@@ -503,10 +518,15 @@ public partial class Main
         if (!restored.IsSuccess)
             throw new InvalidOperationException(
                 $"Reprise impossible : {restored.Error?.Code} - {restored.Error?.Message}");
-        // A capture is restored verbatim. In particular, an era with a market
-        // block cannot acquire a fresh demand table merely because an older
-        // save does not contain one yet.
-        MaterializeMarket(store, allowCreate: false);
+        // A capture is restored verbatim unless the caller explicitly requested
+        // the legacy market initialization. RestoreState has restored the complete
+        // capture into the active store (and the dynamic archive) before the first
+        // projection; only at this point may the explicit stock photograph be taken.
+        // An era with a market block cannot acquire a fresh demand table merely
+        // because an older save lacks one.
+        MaterializeMarket(store, allowCreate: false,
+            initializeLegacy: _marketLegacyInitialization,
+            isComplete: true);
         var migration = NpcObjectiveComposition.MigrateRestoredComponents(
             store, selectedCapture, _catalog?.WorldContent);
         if (migration.IsSuccess && _dynamicRegions is not null)

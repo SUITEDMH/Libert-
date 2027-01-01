@@ -128,6 +128,8 @@ Dans une fenêtre, l'hôte ouvre le panneau **Reprendre une partie** avant de cr
 
 La reprise appelle `SessionResume.DecideAsync` avec le slot choisi. Si le slot est vide, si son snapshot le plus récent est illisible ou si ses métadonnées ne concordent pas, le panneau reste ouvert avec la raison : il ne retombe jamais sur une ancienne sauvegarde ou sur un autre slot. Une nouvelle partie n'est démarrée que sur demande explicite. Les hooks headless, les benchmarks et `--new-game`/`--no-saves` conservent le parcours non interactif.
 
+Pour une capture écrite avant le socle marché, la reprise standard refuse toujours `economy.market_state_missing`. L'option explicite **`--market-legacy-init`** autorise uniquement cette reprise à créer l'entité technique, avec la demande `Dbase` et une photographie persistée des stocks personnels et familiaux ; elle refuse une partie neuve et ne modifie aucun stock. Les captures 9A sans photographie de référence restent lisibles et ne sont pas complétées automatiquement.
+
 Ce choix concerne la **reprise**. Les écritures automatiques et la fermeture continuent d'utiliser le writer `default` sans nom ; **F5** écrit une sauvegarde manuelle nommée dans ce slot et **F6** utilise le slot `checkpoint`. `--slots-test` utilise `user://test/slots-test.db`, vérifie le vrai panneau et les refus adversariaux, et n'ouvre pas la base du joueur.
 
 ```bash

@@ -161,6 +161,74 @@ public sealed class MarketTests
     }
 
     [Fact]
+    public void MarketStateCodec_RoundTripsStockReferenceAndReadsLegacyShape()
+    {
+        var codec = new MarketStateCodec();
+        var state = State(7, 8, 9, 10) with
+        {
+            StockReference = new Dictionary<ContentId, long>
+            {
+                [Fruit] = 12, [Stone] = 0, [Meat] = 3, [Flint] = 4,
+            }.ToImmutableDictionary(),
+        };
+
+        var back = codec.Read(codec.Write(state));
+        Assert.True(back.IsSuccess, back.Error?.Message);
+        Assert.NotNull(back.Value.StockReference);
+        Assert.Equal(12, back.Value.StockReference![Fruit]);
+        Assert.Equal(0, back.Value.StockReference[Stone]);
+
+        var legacy = codec.Read(codec.Write(State(7, 8, 9, 10)));
+        Assert.True(legacy.IsSuccess, legacy.Error?.Message);
+        Assert.Null(legacy.Value.StockReference);
+    }
+
+    [Fact]
+    public void CreateLegacy_CapturesStockReferenceWithoutChangingStocks()
+    {
+        var store = new EntityStore();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        Assert.True(Stocks.Add(store, first, Fruit, 2).IsSuccess);
+        Assert.True(Stocks.Add(store, second, Fruit, 3).IsSuccess);
+        Assert.True(Stocks.Add(store, first, Meat, 1).IsSuccess);
+        var firstBefore = store.Get<Stock>(first).Value.Lines.ToArray();
+        var secondBefore = store.Get<Stock>(second).Value.Lines.ToArray();
+
+        var created = MarketStateService.CreateLegacy(store, Rules());
+
+        Assert.True(created.IsSuccess, created.Error?.Message);
+        var state = MarketStateService.Read(store, created.Value, Rules()).Value;
+        Assert.Equal(10, state.Demand[Fruit]);
+        Assert.NotNull(state.StockReference);
+        Assert.Equal(5, state.StockReference![Fruit]);
+        Assert.Equal(1, state.StockReference[Meat]);
+        Assert.Equal(0, state.StockReference[Stone]);
+        Assert.Equal(0, state.StockReference[Flint]);
+        Assert.Equal(firstBefore, store.Get<Stock>(first).Value.Lines.ToArray());
+        Assert.Equal(secondBefore, store.Get<Stock>(second).Value.Lines.ToArray());
+    }
+
+    [Fact]
+    public void CreateLegacy_RefusesStockTotalOverflowWithoutCreation()
+    {
+        var store = new EntityStore();
+        var first = store.Create().Value;
+        var second = store.Create().Value;
+        Assert.True(store.Set(first, new Stock([new StockLine(Fruit, long.MaxValue)])).IsSuccess);
+        Assert.True(store.Set(second, new Stock([new StockLine(Fruit, 1)])).IsSuccess);
+        var version = store.StateVersion;
+
+        var created = MarketStateService.CreateLegacy(store, Rules());
+
+        Assert.True(created.IsFailure);
+        Assert.Equal("economy.quantity_overflow", created.Error?.Code);
+        Assert.Equal(version, store.StateVersion);
+        Assert.Equal(2, store.Count);
+        Assert.Empty(store.With<MarketState>());
+    }
+
+    [Fact]
     public void MarketState_RefusesAnotherEra()
     {
         var rules = Rules();

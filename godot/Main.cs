@@ -133,6 +133,7 @@ public partial class Main : Control
     private readonly HookReport _hooks = new();
     private bool _heardBirth;
     private bool _newGame;
+    private bool _marketLegacyInitialization;
     private ContentEditorPanel? _contentPanel;
     private bool _contentToggleWasDown;
     private int _activityStep;

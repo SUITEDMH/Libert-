@@ -59,7 +59,10 @@ public static class Market
             updated[resource] = (long)next;
         }
 
-        return Result<MarketState>.Success(new MarketState(state.Era, updated.ToImmutable()));
+        return Result<MarketState>.Success(new MarketState(state.Era, updated.ToImmutable())
+        {
+            StockReference = state.StockReference,
+        });
     }
 
     internal static Result ValidateForRules(MarketState state, MarketRuleSet rules)
@@ -91,6 +94,25 @@ public static class Market
             if (!rules.Resources.ContainsKey(resource))
                 return Failure("economy.market_state_invalid",
                     $"Demand contains unknown resource '{resource}'.");
+        }
+        if (state.StockReference is not null)
+        {
+            if (state.StockReference.Count != rules.Resources.Count)
+                return Failure("economy.market_state_invalid",
+                    "The stock reference does not match the era resources.");
+            foreach (var resource in rules.Resources.Keys)
+            {
+                if (!state.StockReference.TryGetValue(resource, out var quantity)
+                    || quantity < 0)
+                    return Failure("economy.market_state_invalid",
+                        $"Stock reference for '{resource}' is missing or invalid.");
+            }
+            foreach (var resource in state.StockReference.Keys)
+            {
+                if (!rules.Resources.ContainsKey(resource))
+                    return Failure("economy.market_state_invalid",
+                        $"Stock reference contains unknown resource '{resource}'.");
+            }
         }
         return Result.Success();
     }
