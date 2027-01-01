@@ -541,6 +541,11 @@ public partial class Main
         // left alone that fills up again.
         if (_worldTest)
             RunWorldTest(tick);
+
+        // --deferred-activity-test: schedule the real fruit activity and let the
+        // registered runtime apply it; the direct E path above is untouched.
+        if (_deferredActivityTest)
+            RunDeferredActivityTest(tick);
     }
 
     /// <summary>Creates the climate only for a new world.</summary>

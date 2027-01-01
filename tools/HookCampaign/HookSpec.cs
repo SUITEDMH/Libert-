@@ -16,6 +16,8 @@ public sealed record HookSpec(string Name, string Argument, string Proves)
             "la salle 3D s'ouvre au tick demande puis se ferme"),
         new("activity", "--activity-test",
             "entrer, agir, quitter : refus hors portee, ramassage, depot et reprise de la pierre"),
+        new("deferred-activity", "--deferred-activity-test",
+            "ramasser un fruit via harvest_differe : file, echeance et application au tick simule"),
         new("appearance", "--appearance-test",
             "la tenue a des caracteristiques, deux changements les changent, la salle s'ouvre"),
         new("economy", "--economy-test",

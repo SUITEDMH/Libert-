@@ -156,6 +156,11 @@ public partial class Main
                 _activityTest = true;
                 Log("hook de test : pierre du camp et interaction E");
             }
+            else if (argument == "--deferred-activity-test")
+            {
+                _deferredActivityTest = true;
+                Log("hook de test : ramasser un fruit par activité différée");
+            }
             else if (argument == "--collision-test")
             {
                 _collisionTest = true;
