@@ -18,6 +18,7 @@ public sealed class DynamicRegionAsyncPreparationTests
     [Fact]
     public async Task Prepare_UsesADetachedSnapshotAndRunsCodecWorkOnWorkers()
     {
+        var applicationThreadId = Environment.CurrentManagedThreadId;
         var world = new WorldFixture();
         using var probe = new ProbeProbe();
         var mainCodecs = BuildCodecs(null);
@@ -33,7 +34,8 @@ public sealed class DynamicRegionAsyncPreparationTests
         {
             var enqueued = service.Enqueue(request);
             Assert.True(enqueued.IsSuccess, enqueued.Error?.Message);
-            Assert.True(probe.ReadStarted.Wait(Patience), "The worker codec was not called.");
+            Assert.True(await probe.ReadStarted.WaitAsync(Patience),
+                "The worker codec was not called.");
 
             // Replacing an immutable component after the fast capture must not
             // alter the snapshot being prepared by the worker.
@@ -54,9 +56,9 @@ public sealed class DynamicRegionAsyncPreparationTests
             Assert.NotEmpty(probe.ReadThreads);
             Assert.NotEmpty(probe.WriteThreads);
             Assert.All(probe.ReadThreads, thread => Assert.NotEqual(
-                Environment.CurrentManagedThreadId, thread));
+                applicationThreadId, thread));
             Assert.All(probe.WriteThreads, thread => Assert.NotEqual(
-                Environment.CurrentManagedThreadId, thread));
+                applicationThreadId, thread));
         }
         finally
         {
@@ -83,7 +85,8 @@ public sealed class DynamicRegionAsyncPreparationTests
         {
             var enqueued = service.Enqueue(request);
             Assert.True(enqueued.IsSuccess, enqueued.Error?.Message);
-            Assert.True(probe.ReadStarted.Wait(Patience), "The worker codec was not called.");
+            Assert.True(await probe.ReadStarted.WaitAsync(Patience),
+                "The worker codec was not called.");
             enqueued.Value.Cancel();
             probe.AllowRead.Set();
 
@@ -131,7 +134,8 @@ public sealed class DynamicRegionAsyncPreparationTests
         {
             var first = streamer.Update();
             Assert.True(first.IsSuccess, first.Error?.Message);
-            Assert.True(probe.ReadStarted.Wait(Patience), "Preparation did not start.");
+            Assert.True(await probe.ReadStarted.WaitAsync(Patience),
+                "Preparation did not start.");
             Assert.Equal(0, streamer.LastPreparedApplicationThreadId);
 
             // A blocked worker must not make the ordinary synchronous update
@@ -143,8 +147,10 @@ public sealed class DynamicRegionAsyncPreparationTests
 
             probe.AllowRead.Set();
             var applied = false;
+            var updateThreadId = 0;
             for (var attempt = 0; attempt < 100; attempt++)
             {
+                updateThreadId = Environment.CurrentManagedThreadId;
                 var updated = streamer.Update();
                 Assert.True(updated.IsSuccess, updated.Error?.Message);
                 if (streamer.LastPreparedApplicationThreadId != 0)
@@ -156,7 +162,7 @@ public sealed class DynamicRegionAsyncPreparationTests
             }
 
             Assert.True(applied, "The prepared projection was never applied.");
-            Assert.Equal(Environment.CurrentManagedThreadId,
+            Assert.Equal(updateThreadId,
                 streamer.LastPreparedApplicationThreadId);
         }
         finally
@@ -195,7 +201,7 @@ public sealed class DynamicRegionAsyncPreparationTests
 
             var preparation = streamer.PendingPreparationCompletion;
             Assert.NotNull(preparation);
-            Assert.True(probe.ReadStarted.Wait(Patience),
+            Assert.True(await probe.ReadStarted.WaitAsync(Patience),
                 "The budgeted preparation did not start.");
             Assert.Equal(1, factoryCalls);
 
@@ -227,10 +233,11 @@ public sealed class DynamicRegionAsyncPreparationTests
             Assert.Equal(1, factoryCalls);
 
             estimate = TimeSpan.Zero;
+            var updateThreadId = Environment.CurrentManagedThreadId;
             var applied = streamer.Update();
             Assert.True(applied.IsSuccess, applied.Error?.Message);
             Assert.False(applied.Value.Deferred);
-            Assert.Equal(Environment.CurrentManagedThreadId,
+            Assert.Equal(updateThreadId,
                 streamer.LastPreparedApplicationThreadId);
             Assert.True(world.Store.Contains(world.NearNpc));
             Assert.False(world.Store.Contains(world.FarNpc));
@@ -264,7 +271,7 @@ public sealed class DynamicRegionAsyncPreparationTests
             Assert.True(first.Value.Deferred);
             var firstPreparation = streamer.PendingPreparationCompletion;
             Assert.NotNull(firstPreparation);
-            Assert.True(probe.ReadStarted.Wait(Patience),
+            Assert.True(await probe.ReadStarted.WaitAsync(Patience),
                 "The first budgeted preparation did not start.");
             probe.AllowRead.Set();
             await firstPreparation.WaitAsync(Patience);
@@ -298,10 +305,11 @@ public sealed class DynamicRegionAsyncPreparationTests
             Assert.Equal(2, factoryCalls);
 
             estimate = TimeSpan.Zero;
+            var updateThreadId = Environment.CurrentManagedThreadId;
             var applied = streamer.Update(new WorldPosition(105, 105));
             Assert.True(applied.IsSuccess, applied.Error?.Message);
             Assert.False(applied.Value.Deferred);
-            Assert.Equal(Environment.CurrentManagedThreadId,
+            Assert.Equal(updateThreadId,
                 streamer.LastPreparedApplicationThreadId);
             Assert.False(world.Store.Contains(world.NearNpc));
             Assert.False(world.Store.Contains(world.NearRegion));
@@ -340,7 +348,7 @@ public sealed class DynamicRegionAsyncPreparationTests
             Assert.False(initial.Value.Deferred);
             Assert.True(world.Store.Contains(world.NearNpc));
             Assert.False(world.Store.Contains(world.FarNpc));
-            Assert.True(probe.ReadStarted.Wait(Patience),
+            Assert.True(await probe.ReadStarted.WaitAsync(Patience),
                 "The initial preparation did not start.");
             probe.AllowRead.Set();
             var initialPreparation = streamer.PendingPreparationCompletion;
@@ -363,7 +371,7 @@ public sealed class DynamicRegionAsyncPreparationTests
             var deferred = streamer.Update();
             Assert.True(deferred.IsSuccess, deferred.Error?.Message);
             Assert.True(deferred.Value.Deferred);
-            Assert.True(probe.ReadStarted.Wait(Patience),
+            Assert.True(await probe.ReadStarted.WaitAsync(Patience),
                 "The deferred preparation did not start.");
             Assert.True(world.Store.Contains(world.NearNpc));
             Assert.False(world.Store.Contains(world.FarNpc));
@@ -436,7 +444,7 @@ public sealed class DynamicRegionAsyncPreparationTests
         {
             var initial = streamer.Update();
             Assert.True(initial.IsSuccess, initial.Error?.Message);
-            Assert.True(probe.ReadStarted.Wait(Patience),
+            Assert.True(await probe.ReadStarted.WaitAsync(Patience),
                 "The initial preparation did not start.");
             probe.AllowRead.Set();
             var preparation = streamer.PendingPreparationCompletion;
@@ -561,16 +569,55 @@ public sealed class DynamicRegionAsyncPreparationTests
 
     private sealed record ProbeComponent(int Value) : IEntityComponent;
 
+    private sealed class AsyncManualResetEvent
+    {
+        private readonly object _sync = new();
+        private TaskCompletionSource<bool> _completion = NewCompletion();
+
+        public void Set()
+        {
+            lock (_sync)
+                _completion.TrySetResult(true);
+        }
+
+        public void Reset()
+        {
+            lock (_sync)
+            {
+                if (_completion.Task.IsCompleted)
+                    _completion = NewCompletion();
+            }
+        }
+
+        public async Task<bool> WaitAsync(TimeSpan timeout)
+        {
+            Task<bool> completion;
+            lock (_sync)
+                completion = _completion.Task;
+            try
+            {
+                await completion.WaitAsync(timeout).ConfigureAwait(false);
+                return true;
+            }
+            catch (TimeoutException)
+            {
+                return false;
+            }
+        }
+
+        private static TaskCompletionSource<bool> NewCompletion()
+            => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     private sealed class ProbeProbe : IDisposable
     {
-        public ManualResetEventSlim ReadStarted { get; } = new();
+        public AsyncManualResetEvent ReadStarted { get; } = new();
         public ManualResetEventSlim AllowRead { get; } = new();
         public ConcurrentBag<int> ReadThreads { get; } = [];
         public ConcurrentBag<int> WriteThreads { get; } = [];
 
         public void Dispose()
         {
-            ReadStarted.Dispose();
             AllowRead.Dispose();
         }
     }

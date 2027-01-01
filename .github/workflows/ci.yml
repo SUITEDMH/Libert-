@@ -38,4 +38,21 @@ jobs:
       - name: Compilation
         run: dotnet build Libert.sln --configuration ${{ matrix.configuration }}
       - name: Tests
-        run: dotnet test Libert.sln --configuration ${{ matrix.configuration }} --no-build
+        shell: pwsh
+        run: |
+          $configuration = '${{ matrix.configuration }}'
+          $dlls = @(
+            Get-ChildItem -Path 'tests' -Recurse -Filter '*.Tests.dll' -File |
+              Where-Object {
+                $_.Directory.Name -eq $configuration -and
+                $_.Directory.Parent.Name -eq 'net10.0' -and
+                $_.Directory.Parent.Parent.Name -eq 'bin'
+              } |
+              ForEach-Object FullName |
+              Sort-Object -Unique
+          )
+          if ($dlls.Count -eq 0) {
+            throw "No test assemblies found for $configuration"
+          }
+          & dotnet vstest @dlls
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
