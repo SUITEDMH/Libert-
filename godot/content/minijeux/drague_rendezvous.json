@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "drague_rendezvous",
+  "nom": "Drague et rendez-vous",
+  "description": "Engager la conversation, lire les signaux, respecter les limites et proposer une activité. Le refus est une réponse valide.",
+  "categorie": "Relations",
+  "jouable": true,
+  "seuil_reussite": 65.0,
+  "tags": [
+    "relations",
+    "dialogue",
+    "consentement"
+  ],
+  "recompenses": {
+    "fatigue": 3.0,
+    "reputation": 2.0,
+    "revenus": 0.0,
+    "relation": 4.0
+  },
+  "etapes": [
+    {
+      "id": "approche",
+      "titre": "Approcher",
+      "instruction": "Choisir un moment et un lieu appropriés.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "conversation",
+      "titre": "Converser",
+      "instruction": "Écouter puis répondre, dans le bon ordre.",
+      "duree": 5.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "bas",
+        "haut",
+        "gauche",
+        "droite"
+      ]
+    },
+    {
+      "id": "signaux",
+      "titre": "Lire les signaux",
+      "instruction": "Validez quand l'attention est la plus forte.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.55,
+      "largeur": 0.16,
+      "vitesse": 0.7,
+      "tolerance": 0.22
+    },
+    {
+      "id": "proposition",
+      "titre": "Proposer",
+      "instruction": "Quelle réponse est toujours acceptable ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Proposer une activité",
+        "Insister",
+        "Accepter un refus"
+      ],
+      "bonne": "Accepter un refus"
+    }
+  ]
+}

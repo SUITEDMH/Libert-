@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "peche",
+  "nom": "Pêche",
+  "description": "Observer le poisson, choisir le moment, viser le lancer, puis gérer la tension de la ligne.",
+  "categorie": "Ressources",
+  "jouable": true,
+  "seuil_reussite": 55.0,
+  "tags": [
+    "nourriture",
+    "rivière",
+    "patience"
+  ],
+  "recompenses": {
+    "fatigue": 6.0,
+    "reputation": 1.0,
+    "revenus": 7.0,
+    "peche": 4.0
+  },
+  "etapes": [
+    {
+      "id": "preparer",
+      "titre": "Préparer la ligne",
+      "instruction": "Nœud, appât et lancer.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "observer",
+      "titre": "Observer le poisson",
+      "instruction": "Validez quand le poisson passe dans la zone.",
+      "duree": 3.0,
+      "seuil": 0.4,
+      "type": "precision",
+      "centre": 0.45,
+      "largeur": 0.22,
+      "vitesse": 0.5,
+      "tolerance": 0.3
+    },
+    {
+      "id": "lancer",
+      "titre": "Lancer",
+      "instruction": "Zone plus étroite et plus rapide.",
+      "duree": 2.5,
+      "seuil": 0.4,
+      "type": "precision",
+      "centre": 0.6,
+      "largeur": 0.12,
+      "vitesse": 0.9,
+      "tolerance": 0.18
+    },
+    {
+      "id": "tendre",
+      "titre": "Tension",
+      "instruction": "Maintenez ESPACE ou le clic pour monter, relâchez pour descendre.",
+      "duree": 8.0,
+      "seuil": 0.4,
+      "type": "observation",
+      "mode": "tension",
+      "centre": 0.5,
+      "largeur": 0.3
+    }
+  ]
+}

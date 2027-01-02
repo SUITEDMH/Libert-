@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "exploration_3d",
+  "nom": "Exploration (3D)",
+  "description": "S'orienter, gérer l'équipement, franchir un obstacle, chercher un abri. Séquence 3D ponctuelle, non implémentée dans ce lot.",
+  "categorie": "Monde",
+  "jouable": false,
+  "raison_non_jouable": "Activité 3D (Exploration) : dépend du plan 3D et des animations, voir docs/architecture/MINIJEUX-plan-3d.md.",
+  "seuil_reussite": 60.0,
+  "tags": [
+    "3D",
+    "exploration"
+  ],
+  "recompenses": {
+    "fatigue": 9.0,
+    "reputation": 2.0,
+    "revenus": 3.0,
+    "orientation": 4.0
+  },
+  "etapes": [
+    {
+      "id": "equipement",
+      "titre": "S'équiper",
+      "instruction": "Choisir la tenue et le matériel.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "orientation",
+      "titre": "S'orienter",
+      "instruction": "Viser la bonne direction.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.5,
+      "largeur": 0.2,
+      "vitesse": 0.6,
+      "tolerance": 0.28
+    },
+    {
+      "id": "franchir",
+      "titre": "Franchir",
+      "instruction": "Enchaîner les gestes d'escalade.",
+      "duree": 6.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "haut",
+        "gauche",
+        "haut",
+        "droite"
+      ]
+    },
+    {
+      "id": "abri",
+      "titre": "Chercher un abri",
+      "instruction": "Quel abri choisir ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Paroi abritée",
+        "Sous le vent",
+        "À découvert"
+      ],
+      "bonne": "Paroi abritée"
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "musique_danse",
+  "nom": "Musique et danse",
+  "description": "Suivre le tempo, répéter une chorégraphie, improviser et se produire devant un public.",
+  "categorie": "Arts",
+  "jouable": true,
+  "seuil_reussite": 60.0,
+  "produit": "Représentation",
+  "tags": [
+    "art",
+    "rythme"
+  ],
+  "recompenses": {
+    "fatigue": 6.0,
+    "reputation": 5.0,
+    "revenus": 4.0,
+    "musique": 5.0
+  },
+  "etapes": [
+    {
+      "id": "accorder",
+      "titre": "Accorder",
+      "instruction": "Préparer l'instrument et la posture.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "tempo",
+      "titre": "Suivre le tempo",
+      "instruction": "Validez sur le tempo.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.5,
+      "largeur": 0.2,
+      "vitesse": 0.7,
+      "tolerance": 0.25
+    },
+    {
+      "id": "choregraphie",
+      "titre": "Chorégraphie",
+      "instruction": "Reproduisez la séquence.",
+      "duree": 6.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "gauche",
+        "haut",
+        "droite",
+        "bas",
+        "gauche",
+        "haut"
+      ]
+    },
+    {
+      "id": "improviser",
+      "titre": "Improviser",
+      "instruction": "Variation libre : rester dans la zone.",
+      "duree": 3.0,
+      "seuil": 0.55,
+      "type": "precision",
+      "centre": 0.45,
+      "largeur": 0.12,
+      "vitesse": 0.95,
+      "tolerance": 0.16
+    },
+    {
+      "id": "production",
+      "titre": "Production",
+      "instruction": "Quel est le public visé ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Assemblée",
+        "Cercle intime",
+        "Personne"
+      ],
+      "bonne": "Cercle intime"
+    }
+  ]
+}

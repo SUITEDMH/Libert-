@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://Main.cs" id="1"]
+[ext_resource type="Script" path="res://MiniJeux/MiniJeuxOverlay.cs" id="2"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -30,3 +31,6 @@ offset_bottom = 300.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 20
 text = "Libert - démarrage…"
+
+[node name="MiniJeuxOverlay" type="Control" parent="."]
+script = ExtResource("2")

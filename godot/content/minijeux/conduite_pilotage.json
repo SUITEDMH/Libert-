@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "conduite_pilotage",
+  "nom": "Conduite et pilotage (3D)",
+  "description": "Inspection, navigation, météo, manœuvres et gestion d'urgence. Séquence 3D, non implémentée dans ce lot.",
+  "categorie": "Transport",
+  "jouable": false,
+  "raison_non_jouable": "Activité 3D (Conduite) : dépend du plan 3D et des animations, voir docs/architecture/MINIJEUX-plan-3d.md.",
+  "seuil_reussite": 60.0,
+  "tags": [
+    "3D",
+    "transport",
+    "réaliste"
+  ],
+  "recompenses": {
+    "fatigue": 6.0,
+    "reputation": 2.0,
+    "revenus": 8.0,
+    "conduite": 5.0
+  },
+  "etapes": [
+    {
+      "id": "inspection",
+      "titre": "Inspection",
+      "instruction": "Vérifier l'état du véhicule.",
+      "duree": 3.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "demarrage",
+      "titre": "Démarrage",
+      "instruction": "Dosage de l'embrayage et de l'accélérateur.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.5,
+      "largeur": 0.18,
+      "vitesse": 0.6,
+      "tolerance": 0.25
+    },
+    {
+      "id": "navigation",
+      "titre": "Navigation",
+      "instruction": "Lire la route et anticiper.",
+      "duree": 8.0,
+      "seuil": 0.5,
+      "type": "observation",
+      "mode": "lecture"
+    },
+    {
+      "id": "manoeuvre",
+      "titre": "Manœuvre",
+      "instruction": "Enchaîner les commandes.",
+      "duree": 6.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "gauche",
+        "droite",
+        "bas",
+        "haut"
+      ]
+    },
+    {
+      "id": "urgence",
+      "titre": "Urgence",
+      "instruction": "Quel réflexe prioritaire ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Freiner en ligne droite",
+        "Braquage brutal",
+        "Couper le contact"
+      ],
+      "bonne": "Freiner en ligne droite"
+    }
+  ]
+}

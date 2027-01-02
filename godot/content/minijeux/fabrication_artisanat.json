@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "fabrication_artisanat",
+  "nom": "Artisanat et réparation",
+  "description": "Mesurer, assembler, façonner, ajuster, contrôler la qualité. Convient à la forge, à la poterie et à la réparation.",
+  "categorie": "Fabrication",
+  "jouable": true,
+  "seuil_reussite": 60.0,
+  "produit": "Outil réparé",
+  "tags": [
+    "artisanat",
+    "fabrication"
+  ],
+  "recompenses": {
+    "fatigue": 10.0,
+    "reputation": 3.0,
+    "revenus": 9.0,
+    "artisanat": 5.0
+  },
+  "etapes": [
+    {
+      "id": "preparer",
+      "titre": "Préparer l'établi",
+      "instruction": "Sortir les outils et la pièce à réparer.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "mesurer",
+      "titre": "Mesurer",
+      "instruction": "Validez quand la mesure est dans la tolérance.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.4,
+      "largeur": 0.18,
+      "vitesse": 0.6,
+      "tolerance": 0.25
+    },
+    {
+      "id": "assembler",
+      "titre": "Assembler",
+      "instruction": "Reproduisez la séquence de montage.",
+      "duree": 6.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "haut",
+        "gauche",
+        "bas",
+        "droite"
+      ]
+    },
+    {
+      "id": "ajuster",
+      "titre": "Ajuster",
+      "instruction": "Travailler finement : zone étroite.",
+      "duree": 3.0,
+      "seuil": 0.55,
+      "type": "precision",
+      "centre": 0.55,
+      "largeur": 0.1,
+      "vitesse": 0.95,
+      "tolerance": 0.16
+    },
+    {
+      "id": "controler",
+      "titre": "Contrôle qualité",
+      "instruction": "La pièce est-elle conforme ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Conforme",
+        "À reprendre",
+        "À jeter"
+      ],
+      "bonne": "Conforme"
+    }
+  ]
+}

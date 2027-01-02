@@ -183,3 +183,17 @@ godot --headless --path godot --quit-after 1000 -- --new-game --no-saves --socia
 ```
 
 Attendu : `social-test : 10 vérification(s), toutes tenues`.
+
+## Mini-jeux (F9)
+
+**F9** ouvre l'écran des mini-jeux : dix activités 2D jouables, lues depuis `content/minijeux/`.
+Pendant l'écran, la simulation et les déplacements sont suspendus. Commandes et intégration :
+`docs/architecture/MINIJEUX-integration-godot.md`.
+
+Test headless (sans fenêtre) :
+
+```
+Godot_v4.8-stable_mono_linux.x86_64 --headless --path godot -- --minijeux-test
+```
+
+Le test joue chaque fiche jouable avec le joueur scripté et affiche `N/N vérifications réussies`.

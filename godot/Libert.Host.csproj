@@ -16,5 +16,6 @@
     <ProjectReference Include="../src/Libert.Economy/Libert.Economy.csproj" />
     <ProjectReference Include="../src/Libert.Economy.Contracts/Libert.Economy.Contracts.csproj" />
     <ProjectReference Include="../src/Libert.World/Libert.World.csproj" />
+    <ProjectReference Include="../src/Libert.MiniJeux/Libert.MiniJeux.csproj" />
   </ItemGroup>
 </Project>

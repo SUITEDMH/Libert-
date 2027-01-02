@@ -337,6 +337,9 @@ public partial class Main : Control
         PollWorldPanelKey();
         if (_worldPanel?.Visible == true)
             return;
+        // Pendant un mini-jeu, la simulation et les touches du monde sont suspendues.
+        if (Libert.Host.MiniJeuxUi.MiniJeuxOverlay.EstOuvert)
+            return;
 
         if (_viewBenchmarkRunning)
             return;

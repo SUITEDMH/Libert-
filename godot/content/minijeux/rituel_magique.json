@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "rituel_magique",
+  "nom": "Rituel magique (univers fantasy)",
+  "description": "Définir un objectif, choisir le lieu et le moment, disposer les composants dans le bon ordre, reproduire les gestes, maintenir la concentration, puis faire un choix final.",
+  "categorie": "Magie",
+  "jouable": true,
+  "seuil_reussite": 65.0,
+  "produit": "Effet rituel",
+  "tags": [
+    "magie",
+    "fantasy"
+  ],
+  "recompenses": {
+    "fatigue": 15.0,
+    "reputation": 3.0,
+    "revenus": 0.0,
+    "rituel": 6.0
+  },
+  "etapes": [
+    {
+      "id": "objectif",
+      "titre": "Définir l'objectif",
+      "instruction": "Choisir un objectif unique et mesurable.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "composants",
+      "titre": "Disposer les composants",
+      "instruction": "Ordre des composants fictifs.",
+      "duree": 6.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "gauche",
+        "bas",
+        "droite",
+        "haut"
+      ]
+    },
+    {
+      "id": "gestes",
+      "titre": "Gestes et symboles",
+      "instruction": "Reproduisez la séquence de gestes.",
+      "duree": 6.0,
+      "seuil": 0.65,
+      "type": "sequence",
+      "sequence": [
+        "haut",
+        "haut",
+        "gauche",
+        "bas",
+        "droite"
+      ]
+    },
+    {
+      "id": "concentration",
+      "titre": "Concentration",
+      "instruction": "Maintenir l'intensité dans la zone.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.5,
+      "largeur": 0.12,
+      "vitesse": 0.9,
+      "tolerance": 0.16
+    },
+    {
+      "id": "choix_final",
+      "titre": "Choix final",
+      "instruction": "Puissance, coût ou risque : que sacrifiez-vous ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Puissance",
+        "Coût",
+        "Risque"
+      ],
+      "bonne": "Coût"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "commerce",
+  "nom": "Commerce et négociation",
+  "description": "Évaluer la demande, fixer un prix, négocier, fidéliser et gérer le stock et la réputation.",
+  "categorie": "Économie",
+  "jouable": true,
+  "seuil_reussite": 60.0,
+  "produit": "Vente",
+  "tags": [
+    "économie",
+    "dialogue"
+  ],
+  "recompenses": {
+    "fatigue": 5.0,
+    "reputation": 3.0,
+    "revenus": 12.0,
+    "commerce": 5.0
+  },
+  "etapes": [
+    {
+      "id": "etale",
+      "titre": "Préparer l'étal",
+      "instruction": "Disposer la marchandise et les moyens de paiement.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "evaluation",
+      "titre": "Évaluer la demande",
+      "instruction": "Estimer le prix juste.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.5,
+      "largeur": 0.2,
+      "vitesse": 0.6,
+      "tolerance": 0.28
+    },
+    {
+      "id": "negociation",
+      "titre": "Négocier",
+      "instruction": "Enchaîner les arguments dans le bon ordre.",
+      "duree": 5.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "droite",
+        "haut",
+        "gauche",
+        "bas"
+      ]
+    },
+    {
+      "id": "conclure",
+      "titre": "Conclure",
+      "instruction": "Quelle issue proposer ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Prix ferme",
+        "Remise et fidélisation",
+        "Refuser la vente"
+      ],
+      "bonne": "Remise et fidélisation"
+    }
+  ]
+}

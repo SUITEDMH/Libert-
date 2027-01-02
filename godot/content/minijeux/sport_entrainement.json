@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "sport_entrainement",
+  "nom": "Sport et entraînement",
+  "description": "Échauffement, efforts chronométrés, coordination et récupération. Le rythme et la régularité priment.",
+  "categorie": "Corps",
+  "jouable": true,
+  "seuil_reussite": 60.0,
+  "tags": [
+    "corps",
+    "endurance"
+  ],
+  "recompenses": {
+    "fatigue": 14.0,
+    "reputation": 2.0,
+    "revenus": 0.0,
+    "athletisme": 5.0
+  },
+  "etapes": [
+    {
+      "id": "echauffement",
+      "titre": "Échauffement",
+      "instruction": "Préparer articulations et muscles.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "effort1",
+      "titre": "Effort",
+      "instruction": "Validez dans la zone d'intensité.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.5,
+      "largeur": 0.22,
+      "vitesse": 0.6,
+      "tolerance": 0.28
+    },
+    {
+      "id": "coordination",
+      "titre": "Coordination",
+      "instruction": "Reproduisez la séquence de mouvements.",
+      "duree": 5.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "haut",
+        "gauche",
+        "bas",
+        "droite",
+        "haut"
+      ]
+    },
+    {
+      "id": "effort2",
+      "titre": "Deuxième effort",
+      "instruction": "Maintenir l'intensité, zone plus étroite.",
+      "duree": 3.0,
+      "seuil": 0.55,
+      "type": "precision",
+      "centre": 0.6,
+      "largeur": 0.12,
+      "vitesse": 0.9,
+      "tolerance": 0.18
+    },
+    {
+      "id": "recuperation",
+      "titre": "Récupération",
+      "instruction": "Quel geste de récupération privilégier ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Respiration et étirement",
+        "Reprendre plus fort",
+        "S'arrêter net"
+      ],
+      "bonne": "Respiration et étirement"
+    }
+  ]
+}

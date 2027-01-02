@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "agriculture_elevage",
+  "nom": "Agriculture et élevage",
+  "description": "Préparer le sol, semer, irriguer, observer les ravageurs, récolter au bon moment, trier et vendre.",
+  "categorie": "Ressources",
+  "jouable": true,
+  "seuil_reussite": 60.0,
+  "produit": "Récolte",
+  "tags": [
+    "agriculture",
+    "saison"
+  ],
+  "recompenses": {
+    "fatigue": 12.0,
+    "reputation": 2.0,
+    "revenus": 8.0,
+    "agriculture": 5.0
+  },
+  "etapes": [
+    {
+      "id": "preparer",
+      "titre": "Amender le sol",
+      "instruction": "Apporter compost et outils.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "semer",
+      "titre": "Semer",
+      "instruction": "Semer à la bonne densité.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.5,
+      "largeur": 0.2,
+      "vitesse": 0.5,
+      "tolerance": 0.3
+    },
+    {
+      "id": "irriguer",
+      "titre": "Irriguer",
+      "instruction": "Dosage de l'eau : ni trop, ni trop peu.",
+      "duree": 3.0,
+      "seuil": 0.55,
+      "type": "precision",
+      "centre": 0.55,
+      "largeur": 0.14,
+      "vitesse": 0.7,
+      "tolerance": 0.22
+    },
+    {
+      "id": "observations",
+      "titre": "Observer les ravageurs",
+      "instruction": "Validez dès que le signal apparaît.",
+      "duree": 4.0,
+      "seuil": 0.5,
+      "type": "observation",
+      "mode": "reaction"
+    },
+    {
+      "id": "recolter",
+      "titre": "Récolter",
+      "instruction": "Reproduisez le geste de récolte.",
+      "duree": 6.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "bas",
+        "gauche",
+        "haut",
+        "droite"
+      ]
+    },
+    {
+      "id": "trier",
+      "titre": "Trier",
+      "instruction": "Quel lot mettre de côté ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Lot sain",
+        "Lot abîmé",
+        "Tout mélanger"
+      ],
+      "bonne": "Lot abîmé"
+    }
+  ]
+}

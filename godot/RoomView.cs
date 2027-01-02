@@ -109,6 +109,8 @@ public partial class RoomView : Node3D
     {
         if (_cube is null || _camera is null)
             return;
+        if (Libert.Host.MiniJeuxUi.MiniJeuxOverlay.EstOuvert)
+            return;
 
         var x = 0f;
         var z = 0f;

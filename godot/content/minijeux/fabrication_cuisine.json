@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "fabrication_cuisine",
+  "nom": "Cuisine et pâtisserie",
+  "description": "Préparer, doser, mélanger, cuire et dresser. Le geste et le timing font la qualité.",
+  "categorie": "Fabrication",
+  "jouable": true,
+  "seuil_reussite": 60.0,
+  "produit": "Galette d'amidon",
+  "tags": [
+    "artisanat",
+    "alimentation",
+    "préhistoire"
+  ],
+  "recompenses": {
+    "fatigue": 8.0,
+    "reputation": 2.0,
+    "revenus": 6.0,
+    "cuisine": 4.0
+  },
+  "etapes": [
+    {
+      "id": "preparer",
+      "titre": "Réunir les ingrédients",
+      "instruction": "Amener eau, farine et graisse sur le plan de travail.",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "doser",
+      "titre": "Doser",
+      "instruction": "Validez dans la zone pour doser juste.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.5,
+      "largeur": 0.2,
+      "vitesse": 0.5,
+      "tolerance": 0.3
+    },
+    {
+      "id": "melanger",
+      "titre": "Mélanger",
+      "instruction": "Reproduisez le geste de mélange dans le bon ordre.",
+      "duree": 6.0,
+      "seuil": 0.6,
+      "type": "sequence",
+      "sequence": [
+        "gauche",
+        "haut",
+        "droite",
+        "haut",
+        "bas"
+      ]
+    },
+    {
+      "id": "cuire",
+      "titre": "Cuire",
+      "instruction": "Surveillez la chaleur : validez dans la zone verte.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "precision",
+      "centre": 0.65,
+      "largeur": 0.12,
+      "vitesse": 0.85,
+      "tolerance": 0.18
+    },
+    {
+      "id": "dresser",
+      "titre": "Dressage",
+      "instruction": "Quel est l'état de la préparation ?",
+      "duree": 2.0,
+      "seuil": 1.0,
+      "type": "diagnostic",
+      "options": [
+        "Trop cuite",
+        "À point",
+        "Pas assez cuite"
+      ],
+      "bonne": "À point"
+    }
+  ]
+}

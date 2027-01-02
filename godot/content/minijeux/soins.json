@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "date": "2027-01-02",
+  "id": "soins",
+  "nom": "Soins et diagnostic",
+  "description": "Interroger, observer, examiner, hiérarchiser les hypothèses et prioriser les soins.",
+  "categorie": "Santé",
+  "jouable": true,
+  "seuil_reussite": 65.0,
+  "tags": [
+    "santé",
+    "diagnostic",
+    "abstrait"
+  ],
+  "recompenses": {
+    "fatigue": 7.0,
+    "reputation": 4.0,
+    "revenus": 10.0,
+    "soins": 5.0
+  },
+  "etapes": [
+    {
+      "id": "accueil",
+      "titre": "Accueillir",
+      "instruction": "Installer le patient.",
+      "duree": 1.0,
+      "seuil": 1.0,
+      "type": "preparation"
+    },
+    {
+      "id": "observer",
+      "titre": "Observer",
+      "instruction": "Noter les symptômes.",
+      "duree": 3.0,
+      "seuil": 1.0,
+      "type": "observation",
+      "mode": "lecture",
+      "informations": [
+        "Fièvre",
+        "Toux grasse",
+        "Douleur au flanc",
+        "Fatigue"
+      ]
+    },
+    {
+      "id": "examens",
+      "titre": "Examens",
+      "instruction": "Prescrire les examens utiles dans le budget.",
+      "duree": 6.0,
+      "seuil": 0.5,
+      "type": "examens",
+      "examens": [
+        "Prise de sang",
+        "Écoute au stéthoscope",
+        "Radiographie",
+        "Analyse d'urine"
+      ],
+      "budget": 2,
+      "bon_examen": "Écoute au stéthoscope"
+    },
+    {
+      "id": "diagnostic",
+      "titre": "Diagnostic",
+      "instruction": "Choisir la cause la plus probable.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "diagnostic",
+      "options": [
+        "Pneumonie",
+        "Entorse",
+        "Fatigue simple"
+      ],
+      "bonne": "Pneumonie"
+    },
+    {
+      "id": "traitement",
+      "titre": "Traitement",
+      "instruction": "Prioriser le geste qui sauve.",
+      "duree": 3.0,
+      "seuil": 0.5,
+      "type": "diagnostic",
+      "options": [
+        "Repos et boisson",
+        "Antibiotiques",
+        "Attelle"
+      ],
+      "bonne": "Antibiotiques"
+    }
+  ]
+}
