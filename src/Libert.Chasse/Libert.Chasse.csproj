@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Libert.Chasse</RootNamespace>
+    <AssemblyName>Libert.Chasse</AssemblyName>
+  </PropertyGroup>
+</Project>
