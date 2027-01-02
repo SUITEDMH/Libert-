@@ -37,6 +37,7 @@ Une fonctionnalité décrite dans la vision ou la documentation n'est pas réput
 - [Gouvernance et responsabilités](docs/gouvernance/RESPONSABILITES.md)
 - [Organisation Git et contributions](CONTRIBUTING.md)
 - [Feuille de route](docs/ROADMAP.md)
+- [Mini-jeux : ADR-0012](docs/decisions/ADR-0012-minijeux-moteur-generique.md)
 
 ## Compiler et tester
 
@@ -63,6 +64,8 @@ src/Libert.Core/          Identifiants, résultats, temps simulé et événement
 src/Libert.Simulation/    Systèmes, ordonnanceur, horloge et session
 src/Libert.Persistence/   Sauvegardes SQLite
 src/Libert.Composition/   Point de composition : captures de session vers SQLite
+src/Libert.MiniJeux/        Mini-jeux : lecture des fiches, jauges, parties et récompenses (sans Godot)
+prototypes/               Prototypes autonomes (mini-jeux en HTML)
 tests/                    Tests automatisés, un projet par bibliothèque
 .github/                  Vérification automatique des PR
 ```

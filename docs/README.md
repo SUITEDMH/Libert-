@@ -25,6 +25,12 @@
 | [ADR-0009](decisions/ADR-0009-activites-contrats-minimaux.md) | Contrats C# minimaux des activités | Accepté |
 | [ADR-0010](decisions/ADR-0010-transition-budgets-et-lod.md) | Budgets de transition et LOD de présentation | Périmètre accepté ; calibration proposée |
 | [ADR-0011](decisions/ADR-0011-activites-effets-differes.md) | Contrats et activation runtime des effets différés d’activités | Accepté |
+| [ADR-0012](decisions/ADR-0012-minijeux-moteur-generique.md) | Mini-jeux : moteur générique, règles pures, fiches versionnées | Proposé |
+| [Analyses de fluidité des mini-jeux](conception/MINIJEUX-analyse-fluidite.md) | Critères et analyse par mini-jeu du premier lot | Proposé |
+| [Intégration Godot des mini-jeux](architecture/MINIJEUX-integration-godot.md) | Écran F9, fiches, export, vérifications | Proposé |
+| [Comparatifs techniques](architecture/MINIJEUX-comparatifs-techniques.md) | Conduite, animation, combat : options et recommandation | Proposé |
+| [Plan 3D](architecture/MINIJEUX-plan-3d.md) | Combats, chasse, conduite, gestes : architecture et phasage | Proposé |
+| [Assets 3D](architecture/MINIJEUX-assets-mixamo.md) | Pipeline Mixamo vers Godot 4, licences et manifeste | Proposé |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |
 | [Feuille de route](ROADMAP.md) | Étapes de réalisation | Prévisionnel |
 

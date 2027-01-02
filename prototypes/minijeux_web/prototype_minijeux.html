@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liberté Totale : prototype des mini-jeux</title>
+<style>
+  :root{
+    --fond:#17110c; --encre:#f3e6c8; --sombre:#2a1c10; --bord:#d9c79c; --accent:#e0a34a;
+    --panneau:#241a10; --vert:#6bbf6b; --rouge:#c86a5a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--fond);color:var(--encre);font-family:"Trebuchet MS",Verdana,sans-serif;
+       padding:18px;min-height:100vh}
+  #app{max-width:1000px;margin:0 auto}
+  h1{font-size:26px;color:var(--accent);letter-spacing:.5px;margin-bottom:4px}
+  .soustitre{color:#c9b48c;font-size:14px;margin-bottom:18px}
+  .panneau{background:var(--panneau);border:3px solid var(--bord);border-radius:8px;
+           box-shadow:inset 0 0 26px #0009,0 8px 24px #000a;padding:18px;margin-bottom:14px}
+  .bouton{display:block;width:100%;text-align:left;background:#3a2a18;color:var(--encre);
+          border:2px solid var(--bord);border-radius:6px;padding:12px 14px;margin:6px 0;
+          font-size:17px;cursor:pointer;font-family:inherit}
+  .bouton:hover{background:#4d3820;border-color:var(--accent)}
+  .bouton:disabled{opacity:.45;cursor:default}
+  .bouton.petit{width:auto;display:inline-block;margin:6px 8px 0 0;padding:9px 16px;font-size:15px}
+  .etiquette{font-size:15px;color:#d9c79c;margin:8px 0}
+  .gros{font-size:22px;color:var(--encre);margin-bottom:8px}
+  .phase{font-size:13px;text-transform:uppercase;letter-spacing:2px;color:var(--accent);margin-bottom:6px}
+  .compteur{float:right;color:#c9b48c;font-size:14px}
+  canvas{display:block;width:100%;background:#120c07;border:2px solid var(--bord);border-radius:6px;margin-top:8px}
+  .rangee{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .pastille{display:inline-block;min-width:44px;text-align:center;padding:10px 8px;border:2px solid var(--bord);
+            border-radius:6px;background:#2c2013;font-size:22px}
+  .pastille.fait{background:#3d5a34;color:#dff0d8}
+  .pastille.courant{border-color:var(--accent);color:var(--accent)}
+  .score{font-size:34px;color:var(--accent);margin:10px 0}
+  .ok{color:var(--vert)} .ko{color:var(--rouge)}
+  .note{color:#a99672;font-size:13px;margin-top:10px}
+  .colonne{display:flex;gap:10px;flex-wrap:wrap}
+  .colonne>div{flex:1;min-width:220px}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>Liberté Totale : prototype des mini-jeux</h1>
+  <div class="soustitre">Prototype jouable (une seule fichier). Les mêmes règles que le projet Godot 4 / C#.</div>
+  <div id="contenu"><div class="panneau" id="menu"></div></div>
+</div>
+
+<script>
+"use strict";
+
+/* ============ utilitaires ============ */
+const $ = (s) => document.querySelector(s);
+const contenu = $("#contenu");
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const borne = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function effacer(){ contenu.innerHTML = ""; }
+function panneau(){ const p = document.createElement("div"); p.className = "panneau"; contenu.appendChild(p); return p; }
+function texte(t, cls){ const d = document.createElement("div"); d.className = cls || "etiquette"; d.textContent = t; return d; }
+function bouton(label, action, petit){ const b = document.createElement("button"); b.className = "bouton" + (petit ? " petit" : ""); b.textContent = label; b.onclick = action; return b; }
+
+/* ============ jauge de précision ============ */
+function jauge(opts){
+  return new Promise((resolve) => {
+    const p = panneau();
+    p.appendChild(texte(opts.instruction || "", "gros"));
+    p.appendChild(texte("Espace ou clic pour valider.", "note"));
+    const cv = document.createElement("canvas");
+    cv.width = 900; cv.height = 150;
+    p.appendChild(cv);
+    const ctx = cv.getContext("2d");
+    const centre = opts.centre ?? 0.5, largeur = opts.largeur ?? 0.2,
+          vitesse = opts.vitesse ?? 0.6, tolerance = opts.tolerance ?? 0.3;
+    let pos = 0, dir = 1, actif = true, fin = false;
+    const marge = 54, W = cv.width - marge*2, y = cv.height/2;
+
+    function dessiner(){
+      ctx.clearRect(0,0,cv.width,cv.height);
+      ctx.fillStyle = "#1c130b"; ctx.fillRect(marge, y-14, W, 28);
+      const zx = marge + (centre - largeur/2)*W;
+      ctx.fillStyle = "rgba(107,191,107,.85)"; ctx.fillRect(zx, y-14, largeur*W, 28);
+      const cx = marge + pos*W;
+      ctx.strokeStyle = "#e0a34a"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(cx, y-24); ctx.lineTo(cx, y+24); ctx.stroke();
+      ctx.strokeStyle = "#d9c79c"; ctx.lineWidth = 2; ctx.strokeRect(marge, y-14, W, 28);
+    }
+    function boucle(){
+      if(!actif) return;
+      pos += dir * vitesse * (1/60);
+      if(pos >= 1){ pos = 1; dir = -1; } else if(pos <= 0){ pos = 0; dir = 1; }
+      dessiner();
+      requestAnimationFrame(boucle);
+    }
+    function valider(){
+      if(fin) return; fin = true; actif = false;
+      const dist = Math.abs(pos - centre), m = largeur/2;
+      const score = 1 - borne((dist - m)/Math.max(tolerance, .001), 0, 1);
+      resolve(Math.max(0, score));
+    }
+    function surTouche(e){ if(e.code === "Space" || e.code === "Enter"){ e.preventDefault(); valider(); } }
+    function surClic(){ valider(); }
+    window.addEventListener("keydown", surTouche);
+    cv.addEventListener("pointerdown", surClic);
+    dessiner(); boucle();
+    // nettoyage
+    const obs = new MutationObserver(()=>{ if(!document.body.contains(cv)){ window.removeEventListener("keydown", surTouche); obs.disconnect(); } });
+    obs.observe(document.body, {childList:true, subtree:true});
+  });
+}
+
+/* ============ jauge de tension (pêche) ============ */
+function tension(opts){
+  return new Promise((resolve) => {
+    const p = panneau();
+    p.appendChild(texte(opts.instruction || "Maintenez ESPACE (ou le clic) pour monter, relâchez pour descendre.", "gros"));
+    const cv = document.createElement("canvas");
+    cv.width = 900; cv.height = 150; p.appendChild(cv);
+    const ctx = cv.getContext("2d");
+    const centre = opts.centre ?? 0.5, largeur = opts.largeur ?? 0.3, duree = (opts.duree ?? 8)*1000;
+    const marge = 54, W = cv.width - marge*2, y = cv.height/2;
+    let pos = .5, maintien = false, t0 = performance.now(), temps = 0, dansZone = 0, actif = true, fin = false, sens = 1;
+    function dessiner(){
+      ctx.clearRect(0,0,cv.width,cv.height);
+      ctx.fillStyle = "#1c130b"; ctx.fillRect(marge, y-14, W, 28);
+      const zx = marge + (centre - largeur/2)*W;
+      ctx.fillStyle = "rgba(107,191,107,.85)"; ctx.fillRect(zx, y-14, largeur*W, 28);
+      const cx = marge + pos*W;
+      ctx.strokeStyle = "#e0a34a"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(cx, y-24); ctx.lineTo(cx, y+24); ctx.stroke();
+      ctx.strokeStyle = "#d9c79c"; ctx.lineWidth = 2; ctx.strokeRect(marge, y-14, W, 28);
+      const prog = borne(temps/duree, 0, 1);
+      ctx.fillStyle = "#3a2c1c"; ctx.fillRect(marge, y+26, W, 6);
+      ctx.fillStyle = "#e0a34a"; ctx.fillRect(marge, y+26, W*prog, 6);
+    }
+    function boucle(){
+      if(!actif) return;
+      const maintenant = performance.now();
+      const dt = (maintenant - t0)/1000; t0 = maintenant;
+      const dep = (maintien ? .55 : -.45) + sens*.12;
+      pos += dep*dt;
+      if(pos >= 1){ pos = 1; sens = -1; } else if(pos <= 0){ pos = 0; sens = 1; } else if(Math.random() < .01) sens = -sens;
+      temps += dt*1000;
+      if(Math.abs(pos - centre) <= largeur/2) dansZone += dt*1000;
+      dessiner();
+      if(temps >= duree){
+        actif = false; fin = true;
+        resolve(borne(dansZone/duree, 0, 1));
+        return;
+      }
+      requestAnimationFrame(boucle);
+    }
+    function tDown(e){ if(e.code==="Space"||e.code==="Enter"){ maintien = true; e.preventDefault(); } }
+    function tUp(e){ if(e.code==="Space"||e.code==="Enter") maintien = false; }
+    cv.addEventListener("pointerdown", ()=> maintien = true);
+    window.addEventListener("pointerup", ()=> maintien = false);
+    window.addEventListener("keydown", tDown); window.addEventListener("keyup", tUp);
+    dessiner(); boucle();
+    const obs = new MutationObserver(()=>{ if(!document.body.contains(cv)){ window.removeEventListener("keydown",tDown); window.removeEventListener("keyup",tUp); obs.disconnect(); } });
+    obs.observe(document.body,{childList:true,subtree:true});
+  });
+}
+
+/* ============ séquence de gestes ============ */
+function sequence(cible){
+  return new Promise((resolve) => {
+    const p = panneau();
+    p.appendChild(texte("Reproduisez la séquence dans le bon ordre.", "gros"));
+    const apercu = document.createElement("div"); apercu.className = "rangee"; p.appendChild(apercu);
+    const symboles = ["gauche","haut","droite","bas"], fleches = ["←","↑","→","↓"];
+    let index = 0, erreurs = 0;
+    const pastilles = cible.map((s,i)=>{
+      const sp = symboles.indexOf(s);
+      const d = document.createElement("span"); d.className = "pastille" + (i===0?" courant":"");
+      d.textContent = sp>=0 ? fleches[sp] : s; apercu.appendChild(d); return d;
+    });
+    const statut = texte("Étape 1 / "+cible.length, "etiquette"); p.appendChild(statut);
+    const rangee = document.createElement("div"); rangee.className = "rangee"; p.appendChild(rangee);
+    function maj(){
+      pastilles.forEach((d,i)=>{ d.className = "pastille" + (i<index?" fait":(i===index?" courant":"")); });
+      statut.textContent = "Étape " + Math.min(index+1,cible.length) + " / " + cible.length + " : " + erreurs + " erreur(s)";
+    }
+    symboles.forEach((s,i)=>{
+      const b = bouton(fleches[i]+"  "+s, ()=>{
+        if(s === cible[index]) index++; else erreurs++;
+        if(index >= cible.length){
+          const score = borne(1 - erreurs/Math.max(1,cible.length), 0, 1);
+          resolve(score);
+        } else maj();
+      }, true);
+      rangee.appendChild(b);
+    });
+    maj();
+  });
+}
+
+/* ============ observation (temps de réaction) ============ */
+function observation(){
+  return new Promise((resolve) => {
+    const p = panneau();
+    p.appendChild(texte("Attendez le signal…", "gros"));
+    const b = bouton("Maintenant !", ()=>{
+      const reaction = (performance.now() - t0)/1000;
+      resolve(borne(1 - reaction/1.2, 0, 1));
+    }, true); b.disabled = true; b.style.opacity = .4; p.appendChild(b);
+    const delai = 800 + Math.random()*1600;
+    const t0 = performance.now() + delai;
+    setTimeout(()=>{ b.disabled = false; b.style.opacity = 1; }, delai);
+  });
+}
+
+/* ============ résultat ============ */
+function resultat(titre, details, score, seuil){
+  effacer();
+  const p = panneau();
+  p.appendChild(texte("Résultat", "phase"));
+  const ok = score >= seuil;
+  const s = document.createElement("div"); s.className = "score " + (ok?"ok":"ko");
+  s.textContent = (ok?"Réussite":"Échec") + " : " + Math.round(score) + "/100";
+  p.appendChild(s);
+  p.appendChild(texte(details, "etiquette"));
+  p.appendChild(bouton("Retour au menu", ()=> menu()));
+  contenu.prepend(p);
+}
+
+/* ============ helpers de choix ============ */
+function moyenne(scores){
+  if(!scores.length) return 0;
+  return scores.reduce((a,s)=>a+s[1],0)/scores.length;
+}
+function detail(scores){
+  return scores.map(s => "• " + s[0] + " : " + Math.round(s[1]*100) + " %").join("\n");
+}
+function continuer(titre, texteAide){
+  return new Promise(res=>{
+    const p = panneau();
+    p.appendChild(texte(titre, "phase"));
+    p.appendChild(texte(texteAide, "gros"));
+    p.appendChild(bouton("Continuer", res, true));
+  });
+}
+function choixUnique(question, options, correct){
+  return new Promise(res=>{
+    const p = panneau();
+    p.appendChild(texte(question, "gros"));
+    options.forEach(op=>{
+      p.appendChild(bouton(op, ()=> res(op === correct ? 1 : 0.25)));
+    });
+  });
+}
+function examens(listeExamens, budget, bon){
+  return new Promise(res=>{
+    const p = panneau();
+    p.appendChild(texte("Examens : choisissez les plus utiles (budget " + budget + ").", "gros"));
+    const compteur = texte("Budget : 0 / " + budget, "compteur");
+    p.appendChild(compteur);
+    const choisis = new Set();
+    let dep = 0;
+    listeExamens.forEach(ex=>{
+      const b = bouton(ex + "  (1)", ()=>{
+        if(choisis.has(ex)){ choisis.delete(ex); dep--; b.textContent = ex + "  (1)"; }
+        else if(dep < budget){ choisis.add(ex); dep++; b.textContent = ex + "  ✓"; }
+        else return;
+        compteur.textContent = "Budget : " + dep + " / " + budget;
+      });
+      p.appendChild(b);
+    });
+    p.appendChild(bouton("Valider les examens", ()=>{
+      const bonnes = choisis.has(bon) ? 1 : 0;
+      const inutiles = choisis.size - bonnes;
+      res(borne(1 - .34*inutiles, 0, 1) * (bonnes > 0 ? 1 : .4));
+    }, true));
+  });
+}
+
+/* ============ mini-jeu 1 : fabrication ============ */
+async function fabrication(){
+  effacer();
+  const scores = [];
+
+  await new Promise(res=>{
+    const p = panneau();
+    p.appendChild(texte("Fabrication : cuisine et pâtisserie", "phase"));
+    p.appendChild(texte("Préparation : réunir les ingrédients, l'outil et le feu.", "gros"));
+    ["Réunir les ingrédients","Préparer l'outil","Allumer le feu"].forEach(n=>{
+      const b = bouton("Préparer : " + n, ()=>{ b.disabled = true; b.textContent = "Préparé : " + n; });
+      p.appendChild(b);
+    });
+    p.appendChild(bouton("Commencer l'exécution", res, true));
+  });
+  scores.push(["preparer", 1]);
+
+  scores.push(["doser", await jauge({instruction:"Doser : validez dans la zone.", centre:.5, largeur:.2, vitesse:.5, tolerance:.3})]);
+  scores.push(["melanger", await sequence(["gauche","haut","droite","haut","bas"])]);
+  scores.push(["cuire", await jauge({instruction:"Cuire : surveillez la chaleur.", centre:.65, largeur:.12, vitesse:.85, tolerance:.18})]);
+  scores.push(["dresser", await choixUnique("Dressage : état de la préparation ?", ["Trop cuite","À point","Pas assez cuite"], "À point")]);
+
+  const q = Math.round(moyenne(scores)*100);
+  resultat("Fabrication : cuisine", detail(scores), q, 60);
+}
+
+/* ============ mini-jeu 2 : pêche ============ */
+async function peche(){
+  effacer();
+  const scores = [];
+  scores.push(["observer", await jauge({instruction:"Observer : validez quand le poisson passe dans la zone.", centre:.45, largeur:.22, vitesse:.5, tolerance:.3})]);
+  scores.push(["lancer", await jauge({instruction:"Lancer : zone étroite et rapide.", centre:.6, largeur:.12, vitesse:.9, tolerance:.18})]);
+  scores.push(["tendre", await tension({instruction:"Tension de la ligne : restez dans la zone verte.", centre:.5, largeur:.3, duree:8})]);
+  const q = Math.round(moyenne(scores)*100);
+  resultat("Pêche", detail(scores), q, 55);
+}
+
+/* ============ mini-jeu 3 : soins ============ */
+async function soins(){
+  effacer();
+  const scores = [];
+  scores.push(["accueil", await continuer("Soins et diagnostic", "Un patient arrive : fièvre, toux grasse, douleur au flanc, fatigue.")]);
+  scores.push(["examens", await examens(["Prise de sang","Écoute au stéthoscope","Radiographie","Analyse d'urine"], 2, "Écoute au stéthoscope")]);
+  scores.push(["diagnostic", await choixUnique("Diagnostic : cause la plus probable ?", ["Pneumonie","Entorse","Fatigue simple"], "Pneumonie")]);
+  scores.push(["traitement", await choixUnique("Traitement : prioriser le geste qui sauve.", ["Repos et boisson","Antibiotiques","Attelle"], "Antibiotiques")]);
+  const q = Math.round(moyenne(scores)*100);
+  resultat("Soins", detail(scores), q, 65);
+}
+
+/* ============ menu ============ */
+function menu(){
+  effacer();
+  const p = panneau();
+  p.appendChild(texte("Mini-jeux jouables", "gros"));
+  p.appendChild(bouton("Fabrication : cuisine et pâtisserie", fabrication));
+  p.appendChild(bouton("Pêche", peche));
+  p.appendChild(bouton("Soins et diagnostic", soins));
+
+  const p2 = panneau();
+  p2.appendChild(texte("Présents dans le projet Godot (données prêtes)", "phase"));
+  ["Agriculture et élevage","Sport et entraînement","Musique et danse","Rituel magique",
+   "Commerce et négociation","Drague et rendez-vous","Conduite et pilotage (3D)","Exploration (3D)"
+  ].forEach(n => p2.appendChild(texte("• " + n)));
+  p2.appendChild(texte("Ce prototype ne sert qu'à valider le gameplay ; il n'est pas intégré au moteur.", "note"));
+}
+menu();
+</script>
+</body>
+</html>
