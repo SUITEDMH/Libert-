@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Libert.MiniJeux</RootNamespace>
+    <AssemblyName>Libert.MiniJeux</AssemblyName>
+  </PropertyGroup>
+</Project>
