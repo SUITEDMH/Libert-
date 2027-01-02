@@ -115,7 +115,10 @@ public static class ContentProvenanceReport
                 yield return $"resource={resource}";
             if (activity.Job is { } jobId)
                 yield return $"job={jobId}";
-            if (activity.Action is ContentActivityAction.Harvest or ContentActivityAction.AddStock)
+            if (activity.Action is ContentActivityAction.Harvest
+                or ContentActivityAction.AddStock
+                or ContentActivityAction.Dig
+                or ContentActivityAction.Fell)
                 yield return "quantity=" + activity.Quantity.ToString(CultureInfo.InvariantCulture);
             yield return "mode=" + Clean(activity.Mode);
             yield break;
@@ -168,6 +171,10 @@ public static class ContentProvenanceReport
             ContentActivityAction.Harvest => "harvest",
             ContentActivityAction.AssignJob => "assign_job",
             ContentActivityAction.AddStock => "add_stock",
+            ContentActivityAction.Dig => "dig",
+            ContentActivityAction.Fell => "fell",
+            ContentActivityAction.Sort => "sort",
+            ContentActivityAction.Transport => "transport",
             _ => "unknown"
         };
 

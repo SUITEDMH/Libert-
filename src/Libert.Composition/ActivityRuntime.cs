@@ -21,6 +21,10 @@ public sealed class ActivityRuntime : ISimulationSystem
     public static readonly ContentId HarvestEffectId = ContentId.Parse("activity.harvest");
     public static readonly ContentId AssignJobEffectId = ContentId.Parse("activity.assign_job");
     public static readonly ContentId AddStockEffectId = ContentId.Parse("activity.add_stock");
+    public static readonly ContentId DigEffectId = ContentId.Parse("activity.dig");
+    public static readonly ContentId FellEffectId = ContentId.Parse("activity.fell");
+    public static readonly ContentId SortEffectId = ContentId.Parse("activity.sort");
+    public static readonly ContentId TransportEffectId = ContentId.Parse("activity.transport");
 
     private readonly EntityStore _store;
     private readonly ContentCatalog _catalog;
@@ -121,6 +125,10 @@ public sealed class ActivityRuntime : ISimulationSystem
                 ContentActivityAction.Harvest => HarvestEffectId,
                 ContentActivityAction.AssignJob => AssignJobEffectId,
                 ContentActivityAction.AddStock => AddStockEffectId,
+                ContentActivityAction.Dig => DigEffectId,
+                ContentActivityAction.Fell => FellEffectId,
+                ContentActivityAction.Sort => SortEffectId,
+                ContentActivityAction.Transport => TransportEffectId,
                 _ => (ContentId?)null
             };
             if (effectId is not { } selectedEffectId)
@@ -306,6 +314,14 @@ public sealed class ActivityRuntime : ISimulationSystem
             new ContentEffectApplier(store, catalog, ContentActivityAction.AssignJob));
         Register(registry, AddStockEffectId,
             new ContentEffectApplier(store, catalog, ContentActivityAction.AddStock));
+        Register(registry, DigEffectId,
+            new ContentEffectApplier(store, catalog, ContentActivityAction.Dig));
+        Register(registry, FellEffectId,
+            new ContentEffectApplier(store, catalog, ContentActivityAction.Fell));
+        Register(registry, SortEffectId,
+            new ContentEffectApplier(store, catalog, ContentActivityAction.Sort));
+        Register(registry, TransportEffectId,
+            new ContentEffectApplier(store, catalog, ContentActivityAction.Transport));
         return registry;
     }
 

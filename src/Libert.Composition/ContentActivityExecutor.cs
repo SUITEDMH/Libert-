@@ -8,6 +8,7 @@ using Libert.Core.Identity;
 using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
+using Libert.World;
 
 namespace Libert.Composition;
 
@@ -58,9 +59,17 @@ public static class ContentActivityExecutor
 
             return definition.Action switch
             {
-                ContentActivityAction.Harvest => Harvest(store, catalog, context, definition, correlationId),
+                ContentActivityAction.Harvest => Extract(store, catalog, context,
+                    definition, correlationId, requireJob: true, completeCareer: true),
+                ContentActivityAction.Dig => Extract(store, catalog, context,
+                    definition, correlationId, requireJob: false, completeCareer: false),
+                ContentActivityAction.Fell => Extract(store, catalog, context,
+                    definition, correlationId, requireJob: false, completeCareer: false),
                 ContentActivityAction.AssignJob => AssignJob(store, catalog, context, definition, correlationId),
                 ContentActivityAction.AddStock => AddStock(store, catalog, context, definition, correlationId),
+                ContentActivityAction.Sort => Sort(store, context, definition, correlationId),
+                ContentActivityAction.Transport => Transport(store, catalog, context,
+                    definition, correlationId, fetched.Value.Era),
                 _ => Refused(MakeError("activity.unsupported_action",
                     $"L'action de '{context.Definition.Id}' n'est pas prise en charge."))
             };
@@ -73,19 +82,21 @@ public static class ContentActivityExecutor
         }
     }
 
-    private static ActivityResult Harvest(
+    private static ActivityResult Extract(
         EntityStore store,
         ContentCatalog catalog,
         ActivityContext context,
         ContentActivityDefinition definition,
-        Guid? correlationId)
+        Guid? correlationId,
+        bool requireJob,
+        bool completeCareer)
     {
         if (context.Target is not { } target)
             return Refused(MakeError("activity.target_required",
-                "Une activité harvest exige une cible."));
+                "Une activité d'extraction exige une cible."));
         if (target == context.Actor)
             return Refused(MakeError("economy.self_harvest",
-                "Un acteur ne peut pas se récolter lui-même."));
+                "Un acteur ne peut pas s'extraire lui-même."));
         if (!store.Contains(target))
             return Refused(MakeError("entity.unknown",
                 $"La cible '{target}' n'existe pas."));
@@ -101,32 +112,107 @@ public static class ContentActivityExecutor
             return Refused(MakeError("economy.depleted",
                 $"Il ne reste que {node.Value.Quantity} unité(s) sur la cible."));
 
-        var occupation = store.Get<Occupation>(context.Actor);
-        if (occupation.IsFailure)
-            return Refused(MakeError("activity.job_required",
-                "Une récolte exige d'abord un métier assigné."));
-        var jobEntry = catalog.Get(occupation.Value.Job);
-        if (jobEntry.IsFailure || jobEntry.Value.Category != ContentCategory.Job)
-            return Refused(MakeError("activity.job_unknown",
-                $"Le métier '{occupation.Value.Job}' est absent du catalogue."));
-        var job = ContentJobDefinition.FromEntry(jobEntry.Value, catalog.Version, catalog);
-        if (job.IsFailure)
-            return Refused(job.Error!);
-        if (job.Value.Produces != resource)
-            return Refused(MakeError("activity.production_mismatch",
-                $"Le métier '{occupation.Value.Job}' ne produit pas '{resource}'."));
+        ContentJobDefinition? selectedJob = null;
+        if (requireJob)
+        {
+            var occupation = store.Get<Occupation>(context.Actor);
+            if (occupation.IsFailure)
+                return Refused(MakeError("activity.job_required",
+                    "Une récolte exige d'abord un métier assigné."));
+            var jobEntry = catalog.Get(occupation.Value.Job);
+            if (jobEntry.IsFailure || jobEntry.Value.Category != ContentCategory.Job)
+                return Refused(MakeError("activity.job_unknown",
+                    $"Le métier '{occupation.Value.Job}' est absent du catalogue."));
+            var job = ContentJobDefinition.FromEntry(
+                jobEntry.Value, catalog.Version, catalog);
+            if (job.IsFailure)
+                return Refused(job.Error!);
+            if (job.Value.Produces != resource)
+                return Refused(MakeError("activity.production_mismatch",
+                    $"Le métier '{occupation.Value.Job}' ne produit pas '{resource}'."));
+            selectedJob = job.Value;
+        }
 
         return ExecuteTransactional(store, context, definition, correlationId, transactionStore =>
         {
-            var taken = Harvesting.Take(transactionStore, context.Actor, target, definition.Quantity);
+            var taken = InventoryOperations.Extract(transactionStore, context.Actor,
+                target, resource, definition.Quantity);
             if (taken.IsFailure)
                 return Result.Failure(taken.Error!);
+            if (!completeCareer)
+                return Result.Success();
+            if (selectedJob is not { } job)
+                return Result.Failure(MakeError("activity.job_required",
+                    "La carrière de récolte est indisponible."));
             var career = CareerProgression.CompleteWork(
-                transactionStore, context.Actor, job.Value);
+                transactionStore, context.Actor, job);
             return career.IsSuccess
                 ? Result.Success()
                 : Result.Failure(career.Error!);
         });
+    }
+
+    private static ActivityResult Sort(
+        EntityStore store,
+        ActivityContext context,
+        ContentActivityDefinition definition,
+        Guid? correlationId)
+        => ExecuteTransactional(store, context, definition, correlationId,
+            transactionStore => InventoryOperations.Sort(transactionStore, context.Actor));
+
+    private static ActivityResult Transport(
+        EntityStore store,
+        ContentCatalog catalog,
+        ActivityContext context,
+        ContentActivityDefinition definition,
+        Guid? correlationId,
+        ContentId? era)
+    {
+        if (context.Target is not { } target)
+            return Refused(MakeError("activity.target_required",
+                "Une activité transport exige un objet cible."));
+        if (target == context.Actor)
+            return Refused(MakeError("world.carried_object_invalid_interaction",
+                "Un objet ne peut pas être porté par lui-même."));
+        if (!store.Contains(target))
+            return Refused(MakeError("entity.unknown",
+                $"L'objet '{target}' n'existe pas."));
+
+        var reach = ReadInteractionReach(catalog, era);
+        if (reach.IsFailure)
+            return Refused(reach.Error!);
+        return ExecuteTransactional(store, context, definition, correlationId, transactionStore =>
+        {
+            var interaction = CarriedObjectInteractions.TryInteract(
+                transactionStore, context.Actor, target, reach.Value);
+            if (interaction.IsFailure)
+                return Result.Failure(interaction.Error!);
+            if (interaction.Value == CarriedObjectInteractionStatus.OutOfReach)
+                return Result.Failure(MakeError("world.out_of_reach",
+                    "L'objet est hors de portée de l'acteur."));
+            return Result.Success();
+        });
+    }
+
+    private static Result<long> ReadInteractionReach(
+        ContentCatalog catalog,
+        ContentId? era)
+    {
+        if (era is not { } eraId)
+            return Result<long>.Failure(MakeError("activity.reach_unavailable",
+                "Le transport exige une ère déclarant interaction_reach_cells."));
+        var eraEntry = catalog.Get(eraId);
+        if (eraEntry.IsFailure || eraEntry.Value.Category != ContentCategory.Era)
+            return Result<long>.Failure(MakeError("activity.reach_unavailable",
+                "L'ère de l'activité est introuvable."));
+        var parameter = eraEntry.Value.Parameter("interaction_reach_cells");
+        if (parameter.IsFailure || parameter.Value.Number is not { } reach
+            || reach < 0 || reach > long.MaxValue || reach != decimal.Truncate(reach))
+        {
+            return Result<long>.Failure(MakeError("activity.reach_unavailable",
+                "La portée d'interaction doit être un entier positif ou nul."));
+        }
+        return Result<long>.Success((long)reach);
     }
 
     private static ActivityResult AssignJob(

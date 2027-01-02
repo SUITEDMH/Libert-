@@ -9,7 +9,11 @@ public enum ContentActivityAction : byte
 {
     Harvest,
     AssignJob,
-    AddStock
+    AddStock,
+    Dig,
+    Fell,
+    Sort,
+    Transport
 }
 
 /// <summary>
@@ -62,6 +66,10 @@ public sealed record ContentActivityDefinition(
             "harvest" => ContentActivityAction.Harvest,
             "assign_job" => ContentActivityAction.AssignJob,
             "add_stock" => ContentActivityAction.AddStock,
+            "dig" => ContentActivityAction.Dig,
+            "fell" => ContentActivityAction.Fell,
+            "sort" => ContentActivityAction.Sort,
+            "transport" => ContentActivityAction.Transport,
             _ => (ContentActivityAction?)null
         };
         if (action is not { } parsedAction)
@@ -139,6 +147,15 @@ public sealed record ContentActivityDefinition(
             if (resource is not null || quantityDeclared)
                 return Failure("content.invalid_parameter",
                     $"Une activité assign_job n'accepte ni resource ni quantity.");
+        }
+        else if (parsedAction is ContentActivityAction.Sort or ContentActivityAction.Transport)
+        {
+            // Le tri porte sur tout le stock. Le transport porte sur l'entité
+            // cible et son CarriedBy/Location : ni l'un ni l'autre n'a besoin
+            // d'une ressource ou d'une quantité implicite.
+            if (resource is not null || job is not null || quantityDeclared)
+                return Failure("content.invalid_parameter",
+                    $"Une activité {rawAction} n'accepte ni resource, ni job, ni quantity.");
         }
         else
         {
