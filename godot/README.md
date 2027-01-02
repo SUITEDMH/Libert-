@@ -197,3 +197,11 @@ Godot_v4.8-stable_mono_linux.x86_64 --headless --path godot -- --minijeux-test
 ```
 
 Le test joue chaque fiche jouable avec le joueur scripté et affiche `N/N vérifications réussies`.
+
+Test d'interface (à travers l'écran réel, à la souris et au clavier) :
+
+```
+xvfb-run -a -s "-screen 0 1280x720x24" Godot_v4.8-stable_mono_linux.x86_64 --path godot --rendering-driver opengl3 -- --minijeux-test-interface
+```
+
+Le test choisit « Nouvelle partie » dans le panneau d'emplacement, ouvre F9 par la touche, clique dans le menu, répond aux diagnostics et aux examens à la souris, puis joue les autres étapes au clavier. Il exige que chaque fiche soit réussie sans étape ratée. Il affiche `N/N vérifications réussies` et quitte avec 0 si tout passe. Il ne doit pas tourner en `--headless` : la fenêtre y fait 64×64 et l'écran ne se met pas en page.

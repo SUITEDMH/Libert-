@@ -16,6 +16,7 @@
 | Scène | `godot/scenes/main.tscn` (nœud `MiniJeuxOverlay`) | écran ajouté comme dernier enfant, donc dessiné au-dessus. |
 | Tests unitaires | `tests/Libert.MiniJeux.Tests/` | 41 tests xUnit, inclus dans `Libert.sln`. |
 | Test headless | `godot/ --minijeux-test` | exécution réelle dans Godot 4.8 (voir §6). |
+| Test d'interface | `godot/ --minijeux-test-interface` sous `xvfb-run` (pas `--headless`) | clics et touches à travers l'écran F9, 10 fiches jouables, diagnostics et examens à la souris. |
 | Prototype web | `prototypes/minijeux_web/prototype_minijeux.html` | démonstration autonome, sans Godot. |
 
 Cette séparation suit les principes directeurs du README (évolutivité par configuration) et le

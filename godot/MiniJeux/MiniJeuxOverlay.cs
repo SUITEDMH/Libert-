@@ -48,7 +48,9 @@ public partial class MiniJeuxOverlay : Control
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        // Plein cadre : ancres ET offsets à zéro. Un simple SetAnchorsPreset laissait l'écran à 0×0
+        // dans la scène principale (offsets -1280/-720), et le panneau sortait de la fenêtre.
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
         ChargerContenu();
         Construire();
@@ -57,6 +59,11 @@ public partial class MiniJeuxOverlay : Control
         if (OS.GetCmdlineUserArgs().Contains(ArgumentTest))
         {
             CallDeferred(nameof(LancerTestHeadless));
+        }
+
+        if (OS.GetCmdlineUserArgs().Contains(ArgumentTestInterface))
+        {
+            CallDeferred(nameof(LancerTestInterface));
         }
     }
 
@@ -93,6 +100,13 @@ public partial class MiniJeuxOverlay : Control
         }
         else if (evenement is InputEventMouseButton souris && souris.ButtonIndex == MouseButton.Left)
         {
+            // Un clic sur un bouton de choix (diagnostic, examens) appartient à ce bouton : on le laisse
+            // passer à l'interface. Consommé ici, il ne l'atteignait jamais, et l'étape expirait à 0.
+            if (SurBoutonDeChoix(souris.GlobalPosition))
+            {
+                return;
+            }
+
             TraiterClic(souris);
             GetViewport().SetInputAsHandled();
         }
@@ -100,15 +114,21 @@ public partial class MiniJeuxOverlay : Control
 
     public override void _Process(double delta)
     {
-        if (!EstOuvert || _partie is null || _partie.Etat != MiniJeuEtatPartie.EnCours)
+        if (!EstOuvert || _partie is null)
         {
             return;
         }
 
-        _partie.Avancer(delta);
-        RafraichirEtape();
-        _zone.QueueRedraw();
-        _statut.Text = $"Temps : {_partie.TempsTotal:F1} s   Étape {_partie.IndexEtape + 1}/{_partie.Definition.Etapes.Count}";
+        if (_partie.Etat == MiniJeuEtatPartie.EnCours)
+        {
+            _partie.Avancer(delta);
+            RafraichirEtape();
+            _zone.QueueRedraw();
+            _statut.Text = $"Temps : {_partie.TempsTotal:F1} s   Étape {_partie.IndexEtape + 1}/{_partie.Definition.Etapes.Count}";
+        }
+
+        // Une dernière étape peut finir par une entrée (clic, touche) hors de cette boucle :
+        // le résultat doit s'afficher dans les deux cas. AfficherResultat vide _partie, donc une seule fois.
         if (_partie.Etat == MiniJeuEtatPartie.Terminee)
         {
             AfficherResultat();
@@ -403,6 +423,9 @@ public partial class MiniJeuxOverlay : Control
             _partie.BasculerExamen(etape.Examens[chiffre]);
         }
     }
+
+    private bool SurBoutonDeChoix(Vector2 position) =>
+        _choix.GetChildren().OfType<Button>().Any(bouton => bouton.IsVisibleInTree() && bouton.GetGlobalRect().HasPoint(position));
 
     private void TraiterClic(InputEventMouseButton souris)
     {
