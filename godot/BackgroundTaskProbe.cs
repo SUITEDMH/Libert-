@@ -334,9 +334,12 @@ internal sealed class BackgroundTaskProbe : IDisposable
         }
 
         // Join before disposing the signals: a worker must never wake up on a
-        // disposed semaphore or token.
+        // disposed semaphore or token. These workers only wait for cancellation
+        // or process a bounded payload, so waiting for their actual termination
+        // is bounded by their current work item; ignoring a timed-out Join would
+        // dispose the synchronization primitives underneath a live worker.
         foreach (var thread in _threads)
-            thread.Join(2_000);
+            thread.Join();
 
         _cts.Dispose();
         _signal.Dispose();

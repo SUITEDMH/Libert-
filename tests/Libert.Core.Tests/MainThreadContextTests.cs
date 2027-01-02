@@ -137,6 +137,42 @@ public sealed class MainThreadContextTests
     }
 
     [Fact]
+    public void SendTimeout_DoesNotRunTheQueuedCallbackLater()
+    {
+        var context = new MainThreadContext(TimeSpan.FromMilliseconds(20));
+        var callbackRuns = 0;
+        Exception? failure = null;
+        using var senderDone = new ManualResetEventSlim();
+
+        var sender = new Thread(() =>
+        {
+            try
+            {
+                context.Send(_ => Interlocked.Increment(ref callbackRuns), null);
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+            finally
+            {
+                senderDone.Set();
+            }
+        });
+        sender.Start();
+
+        Assert.True(senderDone.Wait(TimeSpan.FromSeconds(5)), "Le sender n'a pas expiré.");
+        Assert.True(sender.Join(TimeSpan.FromSeconds(5)), "Le sender ne s'est pas arrêté.");
+        Assert.IsType<InvalidOperationException>(failure);
+
+        var errors = new List<Exception>();
+        context.Drain(errors.Add);
+
+        Assert.Equal(0, callbackRuns);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
     public void DrainOnAnEmptyQueue_DoesNothing()
     {
         var context = new MainThreadContext();

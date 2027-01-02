@@ -14,6 +14,9 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../godot/BackgroundTaskProbe.cs" Link="BackgroundTaskProbe.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Libert.Core/Libert.Core.csproj" />
     <ProjectReference Include="../../src/Libert.Content/Libert.Content.csproj" />
     <ProjectReference Include="../../src/Libert.Economy.Contracts/Libert.Economy.Contracts.csproj" />
