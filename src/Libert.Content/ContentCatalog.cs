@@ -577,7 +577,10 @@ public sealed class ContentCatalog
         }
         if (entry.Category == ContentCategory.Activity)
         {
-            foreach (var key in new[] { "resource", "job" })
+            foreach (var key in new[]
+            {
+                "resource", "job", "output", "remainder", "tool", "consumable", "byproduct"
+            })
             {
                 if (entry.Parameters.TryGetValue(key, out var parameter)
                     && ContentId.TryParse(parameter.Text, out var referencedId))

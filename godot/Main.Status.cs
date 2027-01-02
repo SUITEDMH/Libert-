@@ -43,6 +43,7 @@ public partial class Main
             + $"\n{SaveLine()}"
             + "\nDéplacement : ZQSD / WASD / flèches"
             + " - P : changer la tenue"
+            + " - J : gestes J06"
             + " - C : contenu"
             + " - H : famille - F : alliance - G : conflit - K : escalade - T : testament"
             + " - F5 : sauvegarder - F6 : checkpoint - F7 : historique - F8 : mondes"

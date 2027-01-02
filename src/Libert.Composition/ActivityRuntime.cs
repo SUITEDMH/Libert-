@@ -6,6 +6,7 @@ using Libert.Core.Messaging;
 using Libert.Core.Results;
 using Libert.Core.Time;
 using Libert.Simulation.Activities;
+using Libert.Simulation.Randomness;
 using Libert.Simulation.Systems;
 
 namespace Libert.Composition;
@@ -25,21 +26,31 @@ public sealed class ActivityRuntime : ISimulationSystem
     public static readonly ContentId FellEffectId = ContentId.Parse("activity.fell");
     public static readonly ContentId SortEffectId = ContentId.Parse("activity.sort");
     public static readonly ContentId TransportEffectId = ContentId.Parse("activity.transport");
+    public static readonly ContentId ExtractEffectId = ContentId.Parse("activity.extraire");
+    public static readonly ContentId HuntEffectId = ContentId.Parse("activity.abattre_proie");
+    public static readonly ContentId FishEffectId = ContentId.Parse("activity.pecher");
+    public static readonly ContentId TrapEffectId = ContentId.Parse("activity.pieger");
+    public static readonly ContentId ButcherEffectId = ContentId.Parse("activity.depecer");
+    public static readonly ContentId SortByStateEffectId = ContentId.Parse("activity.trier_par_etat");
+    public static readonly ContentId StoreEffectId = ContentId.Parse("activity.ranger");
 
     private readonly EntityStore _store;
     private readonly ContentCatalog _catalog;
     private readonly DomainEventDispatcher? _events;
+    private readonly SimulationRandomness? _randomness;
     private readonly Func<EntityStore, DeferredActivityEffectApplierRegistry> _applierFactory;
 
     public ActivityRuntime(
         EntityStore store,
         ContentCatalog catalog,
         DomainEventDispatcher? events = null,
-        Func<EntityStore, DeferredActivityEffectApplierRegistry>? applierFactory = null)
+        Func<EntityStore, DeferredActivityEffectApplierRegistry>? applierFactory = null,
+        SimulationRandomness? randomness = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _events = events;
+        _randomness = randomness;
         _applierFactory = applierFactory
             ?? (working => CreateDefaultRegistry(working, catalog));
     }
@@ -79,8 +90,25 @@ public sealed class ActivityRuntime : ISimulationSystem
 
     /// <summary>Executes an activity immediately and publishes its facts.</summary>
     public ActivityResult ExecuteImmediate(ActivityContext context)
+        => ExecuteImmediate(context, Guid.NewGuid());
+
+    /// <summary>
+    /// Executes one immediate attempt with an explicit correlation id. The
+    /// session random seed is read at execution time, after session start or
+    /// restore, while a runtime used without a coordinator keeps a deterministic
+    /// session-id fallback in the executor.
+    /// </summary>
+    public ActivityResult ExecuteImmediate(ActivityContext context, Guid correlationId)
     {
-        var result = ContentActivityExecutor.Execute(_store, _catalog, context);
+        if (correlationId == Guid.Empty)
+            return ActivityResult.Refused(MakeError(
+                "activity.correlation_invalid", "L'identifiant de corrélation ne peut pas être vide."));
+
+        var result = ContentActivityExecutor.Execute(
+            _store, _catalog, context, correlationId, _randomness?.SessionSeed);
+        LastError = result.Status is ActivityResultStatus.Refused or ActivityResultStatus.Failed
+            ? result.Error
+            : null;
         Publish(result.Events);
         return result;
     }
@@ -129,6 +157,13 @@ public sealed class ActivityRuntime : ISimulationSystem
                 ContentActivityAction.Fell => FellEffectId,
                 ContentActivityAction.Sort => SortEffectId,
                 ContentActivityAction.Transport => TransportEffectId,
+                ContentActivityAction.Extract => ExtractEffectId,
+                ContentActivityAction.Hunt => HuntEffectId,
+                ContentActivityAction.Fish => FishEffectId,
+                ContentActivityAction.Trap => TrapEffectId,
+                ContentActivityAction.Butcher => ButcherEffectId,
+                ContentActivityAction.SortByState => SortByStateEffectId,
+                ContentActivityAction.Store => StoreEffectId,
                 _ => (ContentId?)null
             };
             if (effectId is not { } selectedEffectId)
@@ -304,24 +339,27 @@ public sealed class ActivityRuntime : ISimulationSystem
         return Result<PendingBatch>.Success(new PendingBatch(owners, due.Value));
     }
 
-    private static DeferredActivityEffectApplierRegistry CreateDefaultRegistry(
+    private DeferredActivityEffectApplierRegistry CreateDefaultRegistry(
         EntityStore store, ContentCatalog catalog)
     {
         var registry = new DeferredActivityEffectApplierRegistry();
-        Register(registry, HarvestEffectId,
-            new ContentEffectApplier(store, catalog, ContentActivityAction.Harvest));
-        Register(registry, AssignJobEffectId,
-            new ContentEffectApplier(store, catalog, ContentActivityAction.AssignJob));
-        Register(registry, AddStockEffectId,
-            new ContentEffectApplier(store, catalog, ContentActivityAction.AddStock));
-        Register(registry, DigEffectId,
-            new ContentEffectApplier(store, catalog, ContentActivityAction.Dig));
-        Register(registry, FellEffectId,
-            new ContentEffectApplier(store, catalog, ContentActivityAction.Fell));
-        Register(registry, SortEffectId,
-            new ContentEffectApplier(store, catalog, ContentActivityAction.Sort));
-        Register(registry, TransportEffectId,
-            new ContentEffectApplier(store, catalog, ContentActivityAction.Transport));
+        ContentEffectApplier Applier(ContentActivityAction action)
+            => new(store, catalog, action, () => _randomness?.SessionSeed);
+
+        Register(registry, HarvestEffectId, Applier(ContentActivityAction.Harvest));
+        Register(registry, AssignJobEffectId, Applier(ContentActivityAction.AssignJob));
+        Register(registry, AddStockEffectId, Applier(ContentActivityAction.AddStock));
+        Register(registry, DigEffectId, Applier(ContentActivityAction.Dig));
+        Register(registry, FellEffectId, Applier(ContentActivityAction.Fell));
+        Register(registry, SortEffectId, Applier(ContentActivityAction.Sort));
+        Register(registry, TransportEffectId, Applier(ContentActivityAction.Transport));
+        Register(registry, ExtractEffectId, Applier(ContentActivityAction.Extract));
+        Register(registry, HuntEffectId, Applier(ContentActivityAction.Hunt));
+        Register(registry, FishEffectId, Applier(ContentActivityAction.Fish));
+        Register(registry, TrapEffectId, Applier(ContentActivityAction.Trap));
+        Register(registry, ButcherEffectId, Applier(ContentActivityAction.Butcher));
+        Register(registry, SortByStateEffectId, Applier(ContentActivityAction.SortByState));
+        Register(registry, StoreEffectId, Applier(ContentActivityAction.Store));
         return registry;
     }
 
@@ -402,13 +440,18 @@ public sealed class ActivityRuntime : ISimulationSystem
         private readonly EntityStore _store;
         private readonly ContentCatalog _catalog;
         private readonly ContentActivityAction _expectedAction;
+        private readonly Func<ulong?>? _sessionSeed;
 
         public ContentEffectApplier(
-            EntityStore store, ContentCatalog catalog, ContentActivityAction expectedAction)
+            EntityStore store,
+            ContentCatalog catalog,
+            ContentActivityAction expectedAction,
+            Func<ulong?>? sessionSeed = null)
         {
             _store = store;
             _catalog = catalog;
             _expectedAction = expectedAction;
+            _sessionSeed = sessionSeed;
         }
 
         public ActivityResult Apply(
@@ -435,7 +478,7 @@ public sealed class ActivityRuntime : ISimulationSystem
                 effect.Context.Definition, effect.Context.SessionId,
                 effect.Context.Actor, appliedAt, effect.Context.Target);
             return ContentActivityExecutor.Execute(
-                _store, _catalog, context, effect.CorrelationId);
+                _store, _catalog, context, effect.CorrelationId, _sessionSeed?.Invoke());
         }
     }
 }

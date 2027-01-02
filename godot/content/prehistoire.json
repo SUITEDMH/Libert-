@@ -112,6 +112,31 @@
         "prehistoire.item.meat",
         "prehistoire.job.gatherer",
         "prehistoire.job.hunter",
+        "prehistoire.item.argile",
+        "prehistoire.item.ocre",
+        "prehistoire.item.os",
+        "prehistoire.item.moelle",
+        "prehistoire.item.graisse",
+        "prehistoire.item.os_traite",
+        "prehistoire.item.bois",
+        "prehistoire.item.proie",
+        "prehistoire.item.proie_abattue",
+        "prehistoire.item.racines",
+        "prehistoire.item.graines",
+        "prehistoire.item.fibres",
+        "prehistoire.item.champignons",
+        "prehistoire.item.coquillages",
+        "prehistoire.item.oeufs",
+        "prehistoire.item.bois_mort",
+        "prehistoire.item.paille",
+        "prehistoire.item.poisson",
+        "prehistoire.item.appat",
+        "prehistoire.item.lance",
+        "prehistoire.item.baton_peche",
+        "prehistoire.item.piege",
+        "prehistoire.item.peau",
+        "prehistoire.item.viande_alteree",
+        "prehistoire.job.collector",
         "prehistoire.simulation.weather",
         "prehistoire.simulation.incidents",
         "prehistoire.simulation.regrowth"
@@ -389,6 +414,283 @@
       }
     },
     {
+      "id": "prehistoire.item.argile",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "argile"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.ocre",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "ocre"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.os",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "os"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.moelle",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "moelle"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.graisse",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "graisse"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.os_traite",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "os traité"
+        },
+        "state": {
+          "value": "utilisable"
+        },
+        "quality": { "value": 60 }
+      }
+    },
+    {
+      "id": "prehistoire.item.bois",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "bois"
+        },
+        "state": {
+          "value": "utilisable"
+        },
+        "quality": {
+          "value": 50
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.proie",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "proie sauvage"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.proie_abattue",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "proie abattue"
+        },
+        "state": {
+          "value": "utilisable"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.racines",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "racines et tubercules"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.graines",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "graines sauvages"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.fibres",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "fibres"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.champignons",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "champignons"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.coquillages",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "coquillages"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.oeufs",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "œufs"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.bois_mort",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "bois mort"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.paille",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "paille et herbe"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.poisson",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "poisson"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.appat",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "appât"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.lance",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "lance"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.baton_peche",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "bâton de pêche"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.piege",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "piège"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.peau",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "peau"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.item.viande_alteree",
+      "category": "item",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "viande altérée"
+        },
+        "state": {
+          "value": "degrade"
+        },
+        "quality": {
+          "value": 20
+        }
+      }
+    },
+    {
+      "id": "prehistoire.job.collector",
+      "category": "job",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "cueilleur polyvalent"
+        },
+        "produces_any": {
+          "value": 1,
+          "min": 0,
+          "max": 1
+        }
+      }
+    },
+    {
       "id": "prehistoire.job.gatherer",
       "category": "job",
       "era": "prehistoire.era.base",
@@ -411,6 +713,22 @@
         },
         "produces": {
           "value": "prehistoire.item.meat"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.assign_collector",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Devenir cueilleur polyvalent"
+        },
+        "action": {
+          "value": "assign_job"
+        },
+        "job": {
+          "value": "prehistoire.job.collector"
         }
       }
     },
@@ -465,6 +783,577 @@
         },
         "quantity": {
           "value": 1
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a01",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Creuser une fosse d’argile"
+        },
+        "action": {
+          "value": "dig"
+        },
+        "resource": {
+          "value": "prehistoire.item.argile"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a02",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Extraire un bloc de silex"
+        },
+        "action": {
+          "value": "dig"
+        },
+        "resource": {
+          "value": "prehistoire.item.flint"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a03",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Récupérer de l’ocre"
+        },
+        "action": {
+          "value": "dig"
+        },
+        "resource": {
+          "value": "prehistoire.item.ocre"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a04",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Extraire la moelle et la graisse"
+        },
+        "action": {
+          "value": "extraire"
+        },
+        "resource": {
+          "value": "prehistoire.item.os"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        },
+        "output": {
+          "value": "prehistoire.item.graisse"
+        },
+        "output_quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        },
+        "byproduct": {
+          "value": "prehistoire.item.moelle"
+        },
+        "byproduct_quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        },
+        "remainder": {
+          "value": "prehistoire.item.os_traite"
+        },
+        "remainder_quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a05",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Abattre un arbre"
+        },
+        "action": {
+          "value": "fell"
+        },
+        "resource": {
+          "value": "prehistoire.item.bois"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a06",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Abattre une proie"
+        },
+        "action": {
+          "value": "abattre_proie"
+        },
+        "resource": {
+          "value": "prehistoire.item.proie"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        },
+        "remainder": {
+          "value": "prehistoire.item.proie_abattue"
+        },
+        "remainder_quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        },
+        "tool": {
+          "value": "prehistoire.item.lance"
+        },
+        "consumable": {
+          "value": "prehistoire.item.appat"
+        },
+        "success_chance": {
+          "value": 0.65,
+          "min": 0,
+          "max": 1
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a07",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ramasser un fruit"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.fruit"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a08",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ramasser des racines et tubercules"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.racines"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a09",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Récolter des graines et céréales sauvages"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.graines"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a10",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ramasser des feuilles et des fibres"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.fibres"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a11",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ramasser des champignons"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.champignons"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a12",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ramasser des coquillages"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.coquillages"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a13",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ramasser des œufs"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.oeufs"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a14",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ramasser du bois mort et des branchages"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.bois_mort"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a15",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ramasser de la paille et de l’herbe"
+        },
+        "action": {
+          "value": "harvest"
+        },
+        "resource": {
+          "value": "prehistoire.item.paille"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a16",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Pêcher"
+        },
+        "action": {
+          "value": "pecher"
+        },
+        "resource": {
+          "value": "prehistoire.item.poisson"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        },
+        "tool": {
+          "value": "prehistoire.item.baton_peche"
+        },
+        "consumable": {
+          "value": "prehistoire.item.appat"
+        },
+        "success_chance": {
+          "value": 0.6,
+          "min": 0,
+          "max": 1
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a17",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Installer un piège et capturer une proie"
+        },
+        "action": {
+          "value": "pieger"
+        },
+        "resource": {
+          "value": "prehistoire.item.proie"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        },
+        "tool": {
+          "value": "prehistoire.item.piege"
+        },
+        "consumable": {
+          "value": "prehistoire.item.appat"
+        },
+        "success_chance": {
+          "value": 0.55,
+          "min": 0,
+          "max": 1
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a18",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Dépecer et traiter une proie"
+        },
+        "action": {
+          "value": "depecer"
+        },
+        "resource": {
+          "value": "prehistoire.item.proie_abattue"
+        },
+        "quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        },
+        "output": {
+          "value": "prehistoire.item.meat"
+        },
+        "output_quantity": {
+          "value": 2,
+          "min": 1,
+          "max": 1000
+        },
+        "byproduct": {
+          "value": "prehistoire.item.peau"
+        },
+        "byproduct_quantity": {
+          "value": 1,
+          "min": 1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a19",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Trier les ressources par identifiant"
+        },
+        "action": {
+          "value": "sort"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a20",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Séparer les ressources par état ou qualité"
+        },
+        "action": {
+          "value": "trier_par_etat"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a21",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Ranger les objets au stock"
+        },
+        "action": {
+          "value": "ranger"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a22",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Porter une charge jusqu’au camp"
+        },
+        "action": {
+          "value": "transport"
+        },
+        "destination": {
+          "value": "camp"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a23",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Transporter du bois"
+        },
+        "action": {
+          "value": "transport"
+        },
+        "destination": {
+          "value": "camp"
+        },
+        "resource_any_of": {
+          "value": "prehistoire.item.bois"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a24",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Transporter de la viande ou une proie"
+        },
+        "action": {
+          "value": "transport"
+        },
+        "destination": {
+          "value": "camp"
+        },
+        "resource_any_of": {
+          "value": "prehistoire.item.meat|prehistoire.item.proie_abattue"
+        }
+      }
+    },
+    {
+      "id": "prehistoire.activity.j06_a25",
+      "category": "activity",
+      "era": "prehistoire.era.base",
+      "parameters": {
+        "label": {
+          "value": "Rapporter les ressources collectées au point de stockage"
+        },
+        "action": {
+          "value": "transport"
+        },
+        "destination": {
+          "value": "camp"
+        },
+        "mode": {
+          "value": "deliver_stock"
         }
       }
     },
@@ -698,6 +1587,171 @@
         "position": { "x": 60, "y": 60 },
         "quantity": 2,
         "capacity": 4
+      },
+      {
+        "id": "prehistoire.resource.clay_camp",
+        "item": "prehistoire.item.argile",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 20,
+          "y": 20
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.ochre_camp",
+        "item": "prehistoire.item.ocre",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 22,
+          "y": 20
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.bone_camp",
+        "item": "prehistoire.item.os",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 24,
+          "y": 20
+        },
+        "quantity": 1,
+        "capacity": 1
+      },
+      {
+        "id": "prehistoire.resource.wood_forest",
+        "item": "prehistoire.item.bois",
+        "region": "prehistoire.region.forest",
+        "position": {
+          "x": 52,
+          "y": 52
+        },
+        "quantity": 1,
+        "capacity": 1
+      },
+      {
+        "id": "prehistoire.resource.prey_forest",
+        "item": "prehistoire.item.proie",
+        "region": "prehistoire.region.forest",
+        "position": {
+          "x": 55,
+          "y": 55
+        },
+        "quantity": 1,
+        "capacity": 1
+      },
+      {
+        "id": "prehistoire.resource.fallen_prey_camp",
+        "item": "prehistoire.item.proie_abattue",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 25,
+          "y": 22
+        },
+        "quantity": 1,
+        "capacity": 1
+      },
+      {
+        "id": "prehistoire.resource.roots_camp",
+        "item": "prehistoire.item.racines",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 26,
+          "y": 20
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.grains_camp",
+        "item": "prehistoire.item.graines",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 28,
+          "y": 20
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.fibres_camp",
+        "item": "prehistoire.item.fibres",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 30,
+          "y": 20
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.mushrooms_camp",
+        "item": "prehistoire.item.champignons",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 32,
+          "y": 20
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.shells_shore",
+        "item": "prehistoire.item.coquillages",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 89,
+          "y": 30
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.eggs_camp",
+        "item": "prehistoire.item.oeufs",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 34,
+          "y": 20
+        },
+        "quantity": 1,
+        "capacity": 1
+      },
+      {
+        "id": "prehistoire.resource.dead_wood_camp",
+        "item": "prehistoire.item.bois_mort",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 36,
+          "y": 20
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.straw_camp",
+        "item": "prehistoire.item.paille",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 38,
+          "y": 20
+        },
+        "quantity": 2,
+        "capacity": 3
+      },
+      {
+        "id": "prehistoire.resource.fish_water",
+        "item": "prehistoire.item.poisson",
+        "region": "prehistoire.region.base",
+        "position": {
+          "x": 91,
+          "y": 40
+        },
+        "quantity": 2,
+        "capacity": 3
       }
     ],
     "families": [

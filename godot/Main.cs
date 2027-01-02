@@ -338,6 +338,8 @@ public partial class Main : Control
         if (_worldPanel?.Visible == true)
             return;
 
+        PollJ06Commands();
+
         if (_viewBenchmarkRunning)
             return;
         if (_viewBenchmark && !_viewBenchmarkStarted
@@ -392,6 +394,8 @@ public partial class Main : Control
                     }
 
                     _taskProbe?.Advance();
+                    if (_j06ActivityTest && _session.LastCompletedTickIndex is { } j06Tick)
+                        RunJ06ActivityTest(j06Tick);
 
                     // Personalization key, edge-triggered and usable with
                     // the room open so the 3D cube recolors live.
@@ -441,6 +445,7 @@ public partial class Main : Control
                     }
 
                     UpdateStoneState();
+                    UpdateCarriedObjects();
                     UpdateRoomNpcs();
 
                     // The label is rebuilt a few times per second, not on every

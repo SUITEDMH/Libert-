@@ -161,6 +161,16 @@ public partial class Main
                 _deferredActivityTest = true;
                 Log("hook de test : ramasser un fruit par activité différée");
             }
+            else if (argument == "--j06-activity-test")
+            {
+                _j06ActivityTest = true;
+                Log("hook de test : panneau J06 et exécution immediate d’un geste");
+            }
+            else if (argument == "--j06-deferred-restore-test")
+            {
+                _j06DeferredRestoreTest = true;
+                Log("hook de test : rejeu d’une chasse J06 après sauvegarde restaurée");
+            }
             else if (argument == "--collision-test")
             {
                 _collisionTest = true;
@@ -453,7 +463,8 @@ public partial class Main
         {
             var catalog = _catalog
                 ?? throw new InvalidOperationException("Catalogue de contenus non chargé.");
-            activityRuntime = new ActivityRuntime(store, catalog, eventDispatcher);
+            activityRuntime = new ActivityRuntime(
+                store, catalog, eventDispatcher, randomness: randomness);
             var activityRegistration = scheduler.Register(activityRuntime);
             if (!activityRegistration.IsSuccess)
                 throw new InvalidOperationException(

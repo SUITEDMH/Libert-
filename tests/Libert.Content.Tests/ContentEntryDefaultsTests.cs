@@ -37,7 +37,7 @@ public sealed class ContentEntryDefaultsTests
     }
 
     [Theory]
-    [InlineData("Bois", "item", "prehistoire.item.bois")]
+    [InlineData("Bambou", "item", "prehistoire.item.bambou")]
     [InlineData("Épée en silex", "item", "prehistoire.item.epee_en_silex")]
     [InlineData("Corde", "appearance", "prehistoire.appearance.corde")]
     [InlineData("  Peau  de  bête ", "item", "prehistoire.item.peau_de_bete")]
@@ -52,16 +52,16 @@ public sealed class ContentEntryDefaultsTests
     public void SuggestId_NeverCollidesWithAnExistingEntry()
     {
         var ids = ShippedIds().ToList();
-        var first = ContentEntryDefaults.SuggestId("Bois", "item", ids);
-        Assert.Equal("prehistoire.item.bois", first);
+        var first = ContentEntryDefaults.SuggestId("Bambou", "item", ids);
+        Assert.Equal("prehistoire.item.bambou", first);
 
         ids.Add(first);
-        Assert.Equal("prehistoire.item.bois_2",
-            ContentEntryDefaults.SuggestId("Bois", "item", ids));
+        Assert.Equal("prehistoire.item.bambou_2",
+            ContentEntryDefaults.SuggestId("Bambou", "item", ids));
 
-        ids.Add("prehistoire.item.bois_2");
-        Assert.Equal("prehistoire.item.bois_3",
-            ContentEntryDefaults.SuggestId("Bois", "item", ids));
+        ids.Add("prehistoire.item.bambou_2");
+        Assert.Equal("prehistoire.item.bambou_3",
+            ContentEntryDefaults.SuggestId("Bambou", "item", ids));
     }
 
     [Fact]

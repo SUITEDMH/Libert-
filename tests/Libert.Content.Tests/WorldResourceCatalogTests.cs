@@ -157,7 +157,7 @@ public sealed class WorldResourceCatalogTests
         Assert.Contains(prehistory.Value.WorldContent.Regions, region =>
             region.Id == ContentId.Parse("prehistoire.region.forest")
             && region.Parent == ContentId.Parse("prehistoire.region.base"));
-        Assert.Equal(4, prehistory.Value.WorldContent.Resources.Length);
+        Assert.Equal(19, prehistory.Value.WorldContent.Resources.Length);
         Assert.Contains(prehistory.Value.WorldContent.Resources, resource =>
             resource.Item == ContentId.Parse("prehistoire.item.flint")
             && resource.Region == ContentId.Parse("prehistoire.region.forest"));

@@ -139,6 +139,13 @@ public sealed class J06eActivityTests
         Assert.Equal("content.invalid_parameter", sort.Error?.Code);
         Assert.True(transport.IsFailure);
         Assert.Equal("content.invalid_parameter", transport.Error?.Code);
+        var transportResource = ContentActivityDefinition.FromEntry(Activity(
+            "test.activity.transport_resource_bad",
+            ImmutableDictionary<string, ContentParameter>.Empty
+                .Add("action", Text("transport"))
+                .Add("resource", Text("test.item.clay"))), catalog.Version, catalog);
+        Assert.True(transportResource.IsFailure);
+        Assert.Equal("content.invalid_parameter", transportResource.Error?.Code);
     }
 
     [Fact]

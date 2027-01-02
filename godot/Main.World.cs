@@ -263,7 +263,7 @@ public partial class Main
             return false;
         var job = ContentJobDefinition.FromEntry(
             jobEntry.Value, _catalog.Version, _catalog);
-        return job.IsSuccess && job.Value.Produces == fruit;
+        return job.IsSuccess && (job.Value.Produces == fruit || job.Value.ProducesAny);
     }
 
     /// <summary>Schedules an already validated fruit route. Failure is handled
@@ -343,7 +343,7 @@ public partial class Main
     /// </summary>
     private void TryInteract()
     {
-        if (_store is null)
+        if (J06PanelVisible || _store is null)
             return;
 
         // A node within reach is gathered first: the ground is what the hand finds.
@@ -545,12 +545,13 @@ public partial class Main
     {
         var enterDown = Input.IsPhysicalKeyPressed(Key.Enter)
             || Input.IsPhysicalKeyPressed(Key.KpEnter);
-        if (enterDown && !_enterWasDown && _room is null)
+        var roomInputSuppressed = J06PanelVisible || _j06InputHandledThisFrame;
+        if (!roomInputSuppressed && enterDown && !_enterWasDown && _room is null)
             TryEnterRoom();
         _enterWasDown = enterDown;
 
         var escapeDown = Input.IsPhysicalKeyPressed(Key.Escape);
-        if (escapeDown && !_escapeWasDown && _room is not null)
+        if (!roomInputSuppressed && escapeDown && !_escapeWasDown && _room is not null)
             ExitRoom();
         _escapeWasDown = escapeDown;
 

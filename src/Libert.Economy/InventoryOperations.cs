@@ -5,6 +5,9 @@ using Libert.Core.Results;
 
 namespace Libert.Economy;
 
+/// <summary>The content-owned ordering key used by the J06 state sort.</summary>
+public readonly record struct InventorySortKey(string State, decimal Quality);
+
 /// <summary>
 /// The inventory gestures shared by direct interactions and content activities.
 /// Extraction keeps the node/stock distinction: units leave a <see
@@ -63,6 +66,62 @@ public static class InventoryOperations
         var stored = store.Set(holder, new Stock(sorted));
         return stored.IsSuccess ? Result.Success() : Result.Failure(stored.Error!);
     }
+
+    /// <summary>
+    /// Orders stock lines by content-owned state and quality without changing
+    /// any quantity. Usable lines precede degraded lines; quality is descending
+    /// inside each group and the canonical resource id is the final tie-breaker.
+    /// The key reader can refuse an unknown item or an invalid state before any
+    /// write, just like <see cref="Sort"/> refuses a malformed stock.
+    /// </summary>
+    public static Result SortByState(
+        EntityStore store,
+        EntityId holder,
+        Func<ContentId, Result<InventorySortKey>> keyReader)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(keyReader);
+        if (!store.Contains(holder))
+            return Failure("entity.unknown", $"Entity '{holder}' does not exist.");
+
+        var current = store.Get<Stock>(holder);
+        if (current.IsFailure)
+        {
+            if (current.Error?.Code == "entity.component_missing")
+                return Result.Success();
+            return Result.Failure(current.Error!);
+        }
+
+        var validation = Stocks.Validate(current.Value);
+        if (validation.IsFailure)
+            return validation;
+
+        var keyed = new List<(StockLine Line, InventorySortKey Key)>(current.Value.Lines.Length);
+        foreach (var line in current.Value.Lines)
+        {
+            var key = keyReader(line.Resource);
+            if (key.IsFailure)
+                return Result.Failure(key.Error!);
+            keyed.Add((line, key.Value));
+        }
+
+        var sorted = keyed
+            .OrderBy(entry => StateRank(entry.Key.State))
+            .ThenByDescending(entry => entry.Key.Quality)
+            .ThenBy(entry => entry.Line.Resource.Value, StringComparer.Ordinal)
+            .Select(entry => entry.Line)
+            .ToImmutableArray();
+        if (sorted.SequenceEqual(current.Value.Lines))
+            return Result.Success();
+
+        var stored = store.Set(holder, new Stock(sorted));
+        return stored.IsSuccess ? Result.Success() : Result.Failure(stored.Error!);
+    }
+
+    private static int StateRank(string? state)
+        => string.Equals(state, "utilisable", StringComparison.OrdinalIgnoreCase) ? 0
+            : string.Equals(state, "degrade", StringComparison.OrdinalIgnoreCase) ? 1
+            : 2;
 
     private static Result Failure(string code, string message)
         => Result.Failure(new Error(code, message, ErrorSeverity.Error));

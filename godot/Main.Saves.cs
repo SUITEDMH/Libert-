@@ -70,6 +70,14 @@ public partial class Main
             return;
         }
 
+        if (_j06DeferredRestoreTest)
+        {
+            // This probe writes its capture only to its own user://test file.
+            // Do not even open the player database when the hook is run alone.
+            Log("sauvegardes : hook de rejeu J06 isolé, base du joueur non ouverte");
+            return;
+        }
+
         if (_noSaves && !_checkpointTest && !_namedSavesTest && !_worldSwitchTest
             && !_testamentTest)
         {

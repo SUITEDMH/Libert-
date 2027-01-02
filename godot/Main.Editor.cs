@@ -109,6 +109,13 @@ public partial class Main
         if (_resumeTest && !_resumeTestDone && _frameCount == 90 && _session is not null)
             _ = RunResumeTestAsync();
 
+        // --j06-deferred-restore-test: schedule a real risky J06 activity,
+        // capture its pending queue, restore the isolated SQLite save, and
+        // replay the same tick on the restored and paused source sessions.
+        if (_j06DeferredRestoreTest && !_j06DeferredRestoreDone
+            && _frameCount == 90 && _session is not null)
+            _ = RunJ06DeferredRestoreTestAsync();
+
         // --slots-test: the real panel and the real slot-resume API, on an
         // isolated database, including adversarial cross-slot and corruption cases.
         if (_slotsTest && !_slotsTestStarted && _frameCount == 90 && _session is not null)

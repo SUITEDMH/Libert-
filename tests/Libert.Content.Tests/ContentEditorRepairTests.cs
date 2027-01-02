@@ -30,6 +30,13 @@ public sealed class ContentEditorRepairTests
     private static string RepoDocument()
         => File.ReadAllText(RepoFile("godot/content/prehistoire.json"));
 
+    private static int SourceCount()
+    {
+        var loaded = ContentCatalog.Load(RepoDocument());
+        Assert.True(loaded.IsSuccess, loaded.Error?.Message);
+        return loaded.Value.Count;
+    }
+
     private static string NewTarget()
     {
         var folder = Path.Combine(Path.GetTempPath(),
@@ -129,7 +136,7 @@ public sealed class ContentEditorRepairTests
 
         var catalog = ContentCatalog.Load(File.ReadAllText(target));
         Assert.True(catalog.IsSuccess, catalog.Error?.Message);
-        Assert.Equal(25, catalog.Value.Count);
+        Assert.Equal(SourceCount(), catalog.Value.Count);
     }
 
     [Fact]
@@ -157,7 +164,7 @@ public sealed class ContentEditorRepairTests
 
         var catalog = ContentCatalog.Load(File.ReadAllText(target));
         Assert.True(catalog.IsSuccess, catalog.Error?.Message);
-        Assert.Equal(25, catalog.Value.Count);
+        Assert.Equal(SourceCount(), catalog.Value.Count);
     }
 
     [Fact]

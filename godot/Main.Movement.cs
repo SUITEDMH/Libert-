@@ -64,7 +64,7 @@ public partial class Main
     /// </summary>
     private void MovePlayer(double delta)
     {
-        if (_store is null || _player is null)
+        if (J06PanelVisible || _store is null || _player is null)
             return;
 
         var location = _store.Get<Location>(_habitant);

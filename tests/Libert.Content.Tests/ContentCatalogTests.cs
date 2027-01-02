@@ -268,7 +268,7 @@ public sealed class ContentCatalogTests
         var outfit = catalog.Get(ContentId.Parse("prehistoire.appearance.outfit"));
         Assert.True(outfit.IsSuccess);
         Assert.Equal(4, outfit.Value.References.Length);
-        Assert.Equal(21, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
+        Assert.Equal(72, catalog.OfEra(ContentId.Parse("prehistoire.era.base")).Length);
 
         // The era declares its systems in document order: the host builds
         // its registration list from exactly this sequence.
@@ -288,19 +288,15 @@ public sealed class ContentCatalogTests
         Assert.Equal(2, catalog.WorldContent.Regions.Length);
 
         var activities = catalog.OfCategory(ContentCategory.Activity).ToArray();
-        Assert.Equal(3, activities.Length);
-        Assert.Equal(
-            new[]
-            {
-                "prehistoire.activity.assign_gatherer",
-                "prehistoire.activity.harvest_fruit",
-                "prehistoire.activity.add_fruit"
-            },
-            activities.Select(entry => entry.Id.Value).ToArray());
-        Assert.Equal(
-            new[] { "assign_job", "harvest", "add_stock" },
-            activities.Select(entry =>
-                entry.Parameter("action").Value.AsText("action").Value).ToArray());
+        Assert.Equal(29, activities.Length);
+        Assert.Contains(activities, entry =>
+            entry.Id == ContentId.Parse("prehistoire.activity.assign_gatherer"));
+        Assert.Contains(activities, entry =>
+            entry.Id == ContentId.Parse("prehistoire.activity.harvest_fruit"));
+        Assert.Contains(activities, entry =>
+            entry.Id == ContentId.Parse("prehistoire.activity.add_fruit"));
+        Assert.Equal(25, activities.Count(entry => entry.Id.Value.StartsWith(
+            "prehistoire.activity.j06_a", StringComparison.Ordinal)));
         foreach (var activity in activities)
         {
             var parsed = ContentActivityDefinition.FromEntry(
@@ -310,10 +306,11 @@ public sealed class ContentCatalogTests
 
         // The jobs and resources of the base economy travel with the era.
         var jobs = catalog.OfCategory(ContentCategory.Job).ToArray();
-        Assert.Equal(2, jobs.Length);
-        Assert.Equal("cueilleur",
-            jobs[0].Parameter("label").Value.AsText("label").Value);
-        Assert.Equal(4, catalog.OfCategory(ContentCategory.Item).Length);
+        Assert.Equal(3, jobs.Length);
+        Assert.Contains(jobs, job =>
+            job.Parameter("label").Value.AsText("label").Value == "cueilleur");
+        Assert.Contains(jobs, job => job.Id == ContentId.Parse("prehistoire.job.collector"));
+        Assert.Equal(28, catalog.OfCategory(ContentCategory.Item).Length);
     }
 
     /// <summary>Walks up from the test bin directory to the repository

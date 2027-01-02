@@ -87,6 +87,7 @@ public static class ContentProvenanceReport
             else
             {
                 AddParameterReference(entry, "resource", references);
+                AddParameterReferences(entry, "resource_any_of", references);
                 AddParameterReference(entry, "job", references);
             }
         }
@@ -105,6 +106,8 @@ public static class ContentProvenanceReport
         {
             if (job.Produces is { } produced)
                 yield return $"produces={produced}";
+            if (job.ProducesAny)
+                yield return "produces_any=1";
             yield break;
         }
 
@@ -113,13 +116,36 @@ public static class ContentProvenanceReport
             yield return $"action={ActionName(activity.Action)}";
             if (activity.Resource is { } resource)
                 yield return $"resource={resource}";
+            if (activity.AcceptedResources.Length > 0)
+                yield return "resource_any_of=" + string.Join('|',
+                    activity.AcceptedResources.Select(resource => resource.Value));
+            if (activity.Destination is { } destination)
+                yield return $"destination={destination}";
             if (activity.Job is { } jobId)
                 yield return $"job={jobId}";
             if (activity.Action is ContentActivityAction.Harvest
                 or ContentActivityAction.AddStock
                 or ContentActivityAction.Dig
-                or ContentActivityAction.Fell)
+                or ContentActivityAction.Fell
+                or ContentActivityAction.Extract
+                or ContentActivityAction.Hunt
+                or ContentActivityAction.Fish
+                or ContentActivityAction.Trap
+                or ContentActivityAction.Butcher
+                or ContentActivityAction.Store)
                 yield return "quantity=" + activity.Quantity.ToString(CultureInfo.InvariantCulture);
+            if (activity.Output is { } output)
+                yield return $"output={output};output_quantity={activity.OutputQuantity}";
+            if (activity.Remainder is { } remainder)
+                yield return $"remainder={remainder};remainder_quantity={activity.RemainderQuantity}";
+            if (activity.Tool is { } tool)
+                yield return $"tool={tool}";
+            if (activity.Consumable is { } consumable)
+                yield return $"consumable={consumable}";
+            if (activity.Byproduct is { } byproduct)
+                yield return $"byproduct={byproduct};byproduct_quantity={activity.ByproductQuantity}";
+            if (activity.SuccessChance is { } chance)
+                yield return "success_chance=" + chance.ToString(CultureInfo.InvariantCulture);
             yield return "mode=" + Clean(activity.Mode);
             yield break;
         }
@@ -134,7 +160,12 @@ public static class ContentProvenanceReport
         }
         else if (entry.Category == ContentCategory.Activity)
         {
-            foreach (var name in new[] { "action", "resource", "job", "quantity", "mode" })
+            foreach (var name in new[]
+            {
+                "action", "resource", "resource_any_of", "destination", "job", "quantity", "mode",
+                "output", "output_quantity", "remainder", "remainder_quantity", "tool", "consumable",
+                "byproduct", "byproduct_quantity", "success_chance"
+            })
             {
                 if (entry.Parameters.TryGetValue(name, out var parameter))
                     yield return name + "=" + ParameterValue(parameter);
@@ -152,6 +183,21 @@ public static class ContentProvenanceReport
             || !ContentId.TryParse(text, out var reference))
             return;
         AddReference(references, reference);
+    }
+
+    private static void AddParameterReferences(
+        ContentEntry entry,
+        string name,
+        List<ContentId> references)
+    {
+        if (!entry.Parameters.TryGetValue(name, out var parameter)
+            || parameter.Text is not { } text)
+            return;
+        foreach (var raw in text.Split('|', StringSplitOptions.TrimEntries))
+        {
+            if (ContentId.TryParse(raw, out var reference))
+                AddReference(references, reference);
+        }
     }
 
     private static void AddReference(List<ContentId> references, ContentId reference)
@@ -175,6 +221,13 @@ public static class ContentProvenanceReport
             ContentActivityAction.Fell => "fell",
             ContentActivityAction.Sort => "sort",
             ContentActivityAction.Transport => "transport",
+            ContentActivityAction.Extract => "extraire",
+            ContentActivityAction.Hunt => "abattre_proie",
+            ContentActivityAction.Fish => "pecher",
+            ContentActivityAction.Trap => "pieger",
+            ContentActivityAction.Butcher => "depecer",
+            ContentActivityAction.SortByState => "trier_par_etat",
+            ContentActivityAction.Store => "ranger",
             _ => "unknown"
         };
 

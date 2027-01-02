@@ -14,7 +14,8 @@ public sealed record ContentJobDefinition(
     ContentId? RequiredSkill = null,
     int RequiredLevel = 0,
     ContentId? NextJob = null,
-    bool AutoAssign = false)
+    bool AutoAssign = false,
+    bool ProducesAny = false)
 {
     public static Result<ContentJobDefinition> FromEntry(
         ContentEntry entry,
@@ -34,7 +35,7 @@ public sealed record ContentJobDefinition(
 
         foreach (var key in entry.Parameters.Keys)
         {
-            if (key is not ("label" or "produces" or "xp_gain" or "xp_threshold"
+            if (key is not ("label" or "produces" or "produces_any" or "xp_gain" or "xp_threshold"
                 or "required_skill" or "required_level" or "next_job" or "auto_assign"))
                 return Failure("content.unsupported_job",
                     $"Le paramètre '{key}' n'est pas pris en charge pour le métier '{entry.Id}'.");
@@ -57,6 +58,18 @@ public sealed record ContentJobDefinition(
                     $"Le métier '{entry.Id}' ne peut produire qu'un objet, pas '{target.Value.Category}'.");
             produces = producedId;
         }
+
+        // A single generic collector can gather several resources without
+        // turning every gesture into a new profession. The flag is explicit:
+        // legacy jobs keep their exact produces/resource matching rule.
+        if (!TryInteger(entry, "produces_any", out var producesAnyValue, 0)
+            || producesAnyValue is not (0 or 1))
+            return Failure("content.out_of_range",
+                $"produces_any de '{entry.Id}' doit valoir 0 ou 1.");
+        var producesAny = producesAnyValue == 1;
+        if (producesAny && produces is not null)
+            return Failure("content.invalid_parameter",
+                $"produces_any de '{entry.Id}' ne se combine pas avec produces.");
 
         if (!TryInteger(entry, "xp_gain", out var xpGain, 1) || xpGain < 0)
             return Failure("content.out_of_range", $"xp_gain de '{entry.Id}' doit être positif ou nul.");
@@ -109,7 +122,7 @@ public sealed record ContentJobDefinition(
 
         return Result<ContentJobDefinition>.Success(new ContentJobDefinition(
             entry.Id, version, produces, entry.Metadata, xpGain, xpThreshold,
-            requiredSkill, (int)requiredLevel, nextJob, autoAssign));
+            requiredSkill, (int)requiredLevel, nextJob, autoAssign, producesAny));
     }
 
     private static bool TryInteger(
