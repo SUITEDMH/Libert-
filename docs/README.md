@@ -29,6 +29,7 @@
 | [Analyses de fluidité des mini-jeux](conception/MINIJEUX-analyse-fluidite.md) | Critères et analyse par mini-jeu du premier lot | Proposé |
 | [Intégration Godot des mini-jeux](architecture/MINIJEUX-integration-godot.md) | Écran F9, fiches, export, vérifications | Proposé |
 | [Comparatifs techniques](architecture/MINIJEUX-comparatifs-techniques.md) | Conduite, animation, combat : options et recommandation | Proposé |
+| [Mesures de fluidité](conception/MINIJEUX-mesures-fluidite.md) | Coût du moteur de règles mesuré en local (hors rendu) | Mesures locales |
 | [Plan 3D](architecture/MINIJEUX-plan-3d.md) | Combats, chasse, conduite, gestes : architecture et phasage | Proposé |
 | [Assets 3D](architecture/MINIJEUX-assets-mixamo.md) | Pipeline Mixamo vers Godot 4, licences et manifeste | Proposé |
 | [Responsabilités](gouvernance/RESPONSABILITES.md) | Gouvernance et rôles | Validé |

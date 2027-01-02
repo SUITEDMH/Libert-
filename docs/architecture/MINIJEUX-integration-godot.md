@@ -81,10 +81,22 @@ options font échouer la lecture avec un code stable (`minijeu.*`).
 
 ## 5. Export
 
-Le preset Android (`godot/export_presets.cfg`) inclut désormais `content/*.json` : sans ce
-filtre, Godot n'exporte pas les fichiers JSON non-ressources et les fiches manquent dans
-l'application. Le même filtre couvre les contenus existants (`prehistoire.json`, etc.), qui
-sont chargés de la même façon. **À vérifier** sur un export réel.
+Le preset Android (`godot/export_presets.cfg`) porte le filtre `content/*.json` en plus de
+`assets/characters/CHAR-001/*`. Ce filtre est explicite, mais **il n'est pas la cause de la
+présence des fiches dans le paquet** : un export Linux témoin, sans ce filtre, embarque aussi
+les 12 fiches et les contenus existants (`prehistoire.json`, `neolithique.json`, etc.). La cause
+exacte n'a pas été établie.
+
+Vérifications d'export réalisées (Linux x86_64, Godot 4.8 mono, paquet embarqué) :
+
+- avec le filtre : exécutable produit, 76 fichiers dans le paquet dont 12 fiches
+  `content/minijeux/*.json`, test `--minijeux-test` passé 16/16 ;
+- témoin sans le filtre : même résultat, 16/16. Le test ne distingue donc pas les deux cas.
+
+**Export Android non vérifié.** Godot 4.8 annonce le support C# sur Android comme
+expérimental, avec un runtime Mono de type linux-bionic. Les développeurs de Godot indiquent
+.NET 9 pour Android. Le projet cible .NET 10 : ce point reste à tester avant toute promesse
+de livraison mobile.
 
 ## 6. Vérifications réalisées
 
@@ -94,6 +106,7 @@ sont chargés de la même façon. **À vérifier** sur un export réel.
 | `dotnet test Libert.sln` | 1 971 tests, 0 échec (dont 41 mini-jeux) |
 | `dotnet build godot/Libert.Host.csproj` | 0 erreur, 0 avertissement |
 | Godot 4.8 mono headless, `--minijeux-test` | 16/16 vérifications : 12 fiches lues, 10 jouables gagnées par le joueur scripté, fiche 3D refusée, ouverture et fermeture de l'écran |
+| Export Linux x86_64 (Godot 4.8 mono, paquet embarqué), test `--minijeux-test` lancé sous écran virtuel | 16/16 ; témoin sans filtre JSON : 16/16 aussi (voir §5) |
 | Campagne de hooks (`tools/HookCampaign`, Godot 4.8 headless) | 17 hooks sur 17 verts, dont collision, transition, reprise, sauvegardes, multi-mondes |
 
 Non vérifié : affichage réel et ergonomie (aucun écran n'est disponible dans la sandbox),
