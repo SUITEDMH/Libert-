@@ -25,15 +25,15 @@ public sealed class MiniJeuLecteurTests
     }
 
     [Fact]
-    public void Dix_fiches_sont_jouables_et_les_deux_activites_3d_disent_pourquoi()
+    public void Onze_fiches_sont_jouables_et_l_activite_3d_restante_dit_pourquoi()
     {
         IReadOnlyList<MiniJeuDefinition> definitions = MiniJeuFixtures.FichesDuDepot()
             .Select(f => MiniJeuLecteur.Lire(File.ReadAllText(f)))
             .ToList();
 
-        Assert.Equal(10, definitions.Count(d => d.Jouable));
+        Assert.Equal(11, definitions.Count(d => d.Jouable));
         MiniJeuDefinition[] nonJouables = definitions.Where(d => !d.Jouable).ToArray();
-        Assert.Equal(new[] { "conduite_pilotage", "exploration_3d" }, nonJouables.Select(d => d.Id).OrderBy(i => i, StringComparer.Ordinal));
+        Assert.Equal(new[] { "exploration_3d" }, nonJouables.Select(d => d.Id).OrderBy(i => i, StringComparer.Ordinal));
         Assert.All(nonJouables, d => Assert.False(string.IsNullOrWhiteSpace(d.RaisonNonJouable)));
     }
 

@@ -186,7 +186,7 @@ Attendu : `social-test : 10 vérification(s), toutes tenues`.
 
 ## Mini-jeux (F9)
 
-**F9** ouvre l'écran des mini-jeux : dix activités 2D jouables, lues depuis `content/minijeux/`.
+**F9** ouvre l'écran des mini-jeux : onze activités 2D jouables (dont la conduite en version sans physique de véhicule), lues depuis `content/minijeux/`.
 Pendant l'écran, la simulation et les déplacements sont suspendus. Commandes et intégration :
 `docs/architecture/MINIJEUX-integration-godot.md`.
 

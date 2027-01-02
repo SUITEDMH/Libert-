@@ -11,12 +11,12 @@
 | Élément | Emplacement | Rôle |
 |---|---|---|
 | Règles pures | `src/Libert.MiniJeux/` | lecture des fiches, jauges, séquences, parties, récompenses. Aucune dépendance à Godot. |
-| Fiches | `godot/content/minijeux/*.json` | 12 fiches versionnées (10 jouables, 2 activités 3D en attente). |
+| Fiches | `godot/content/minijeux/*.json` | 12 fiches versionnées (11 jouables, dont la conduite en version 2D sans physique de véhicule ; 1 activité 3D en attente : l'exploration). |
 | Écran | `godot/MiniJeux/MiniJeuxOverlay.cs`, `MiniJeuZone.cs` | menu, affichage, saisie. Il lit le moteur, il ne porte aucune règle. |
 | Scène | `godot/scenes/main.tscn` (nœud `MiniJeuxOverlay`) | écran ajouté comme dernier enfant, donc dessiné au-dessus. |
 | Tests unitaires | `tests/Libert.MiniJeux.Tests/` | 41 tests xUnit, inclus dans `Libert.sln`. |
 | Test headless | `godot/ --minijeux-test` | exécution réelle dans Godot 4.8 (voir §6). |
-| Test d'interface | `godot/ --minijeux-test-interface` sous `xvfb-run` (pas `--headless`) | clics et touches à travers l'écran F9, 10 fiches jouables, diagnostics et examens à la souris. |
+| Test d'interface | `godot/ --minijeux-test-interface` sous `xvfb-run` (pas `--headless`) | clics et touches à travers l'écran F9, 11 fiches jouables, diagnostics et examens à la souris. |
 | Prototype web | `prototypes/minijeux_web/prototype_minijeux.html` | démonstration autonome, sans Godot. |
 
 Cette séparation suit les principes directeurs du README (évolutivité par configuration) et le

@@ -136,13 +136,32 @@ public sealed class MiniJeuPartieTests
     }
 
     [Fact]
-    public void Une_fiche_non_jouable_ne_demarre_pas()
+    public void La_conduite_en_version_2d_se_gagne_sans_faute()
     {
         MiniJeuDefinition conduite = MiniJeuFixtures.FichesDuDepot()
             .Select(f => MiniJeuLecteur.Lire(File.ReadAllText(f)))
             .First(d => d.Id == "conduite_pilotage");
+        var partie = new MiniJeuPartie(conduite, new Random(3));
+        partie.Demarrer();
 
-        Assert.Throws<InvalidOperationException>(() => new MiniJeuPartie(conduite, new Random(1)));
+        while (partie.Etat == MiniJeuEtatPartie.EnCours)
+        {
+            JouerEtapeParfaite(partie);
+        }
+
+        Assert.True(partie.Resultat().Reussite);
+        Assert.Equal(5, partie.Scores.Count);
+        Assert.All(partie.Scores, s => Assert.True(s.Reussite, $"étape ratée : {s.EtapeId}"));
+    }
+
+    [Fact]
+    public void Une_fiche_non_jouable_ne_demarre_pas()
+    {
+        MiniJeuDefinition exploration = MiniJeuFixtures.FichesDuDepot()
+            .Select(f => MiniJeuLecteur.Lire(File.ReadAllText(f)))
+            .First(d => d.Id == "exploration_3d");
+
+        Assert.Throws<InvalidOperationException>(() => new MiniJeuPartie(exploration, new Random(1)));
     }
 
     private static double ScoreExamens(MiniJeuDefinition definition, IEnumerable<string> choix)

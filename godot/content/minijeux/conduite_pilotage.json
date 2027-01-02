@@ -2,14 +2,12 @@
   "version": 1,
   "date": "2027-01-02",
   "id": "conduite_pilotage",
-  "nom": "Conduite et pilotage (3D)",
-  "description": "Inspection, navigation, météo, manœuvres et gestion d'urgence. Séquence 3D, non implémentée dans ce lot.",
+  "nom": "Conduite et pilotage",
+  "description": "Inspection, démarrage, lecture de route, manœuvre et réflexe d'urgence. Version 2D sans physique de véhicule : la conduite 3D reste à faire.",
   "categorie": "Transport",
-  "jouable": false,
-  "raison_non_jouable": "Activité 3D (Conduite) : dépend du plan 3D et des animations, voir docs/architecture/MINIJEUX-plan-3d.md.",
+  "jouable": true,
   "seuil_reussite": 60.0,
   "tags": [
-    "3D",
     "transport",
     "réaliste"
   ],
