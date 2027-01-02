@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Libert.Exploration</RootNamespace>
+    <AssemblyName>Libert.Exploration</AssemblyName>
+  </PropertyGroup>
+</Project>
